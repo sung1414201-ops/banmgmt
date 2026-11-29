@@ -186,6 +186,13 @@ body.qa-trash .qa-bk{display:none!important}
 #qaIos{position:fixed;left:12px;right:12px;bottom:calc(var(--bar) + var(--sab) + 12px);z-index:40;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:14px;line-height:1.5}
 #qaIos button{margin-top:8px;border:0;background:var(--pt);color:#fff;border-radius:16px;padding:6px 14px}
 @media print{#qaBar,#qaTools,#qaJump,.qaJump,#qSt,#qaIos{display:none!important}}
+
+/*KIND*/
+.qaKind{display:flex;gap:8px;margin:4px 0 12px}
+.qaKind button{flex:1;max-width:220px;padding:12px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.qaKind button small{font-weight:400;font-size:12px;margin-left:6px;opacity:.7}
+.qaKind button.on{background:var(--pt);border-color:var(--pt);color:#fff}
+.qaKindHead{margin:22px 0 4px;padding-bottom:6px;border-bottom:2px solid var(--pt);font-size:20px}
 </style></head><body>
 <header><button class="back" id="back" hidden>← 교재 목록</button><h1 id="home">빠른정답 모음</h1><small style="font-size:11px;opacity:.6;margin-left:6px;white-space:nowrap">클라우드판</small><span class="crumb" id="crumb"></span><span style="flex:1"></span><input id="q" placeholder="교재 검색 (예: 중2-1, 대수, 코어)"></header>
 <main id="app"></main>
@@ -597,7 +604,28 @@ route();
     app.querySelectorAll('.qaSec a.card').forEach(decorateCard);
   }
   function decorateHomeRefresh(){const y=scrollY;if(inFold())route();else home($('q').value);if(inFold())onRoute();scrollTo(0,y)}
-  const _home=home;home=function(f){_home(f);decorateHome()};
+  /*KIND*/ // 홈을 내신 / 정규 두 갈래로 (아래 목록에 없는 시리즈는 정규)
+  const NAESIN=['내신 Perfect','CMS 제작교재','서술형'];
+  const kindOf=name=>NAESIN.includes(name)?'내신':'정규';
+  let kind=get('qa_kind','내신');
+  function splitKind(f){
+    const app=$('app');if(!app)return;
+    const groups={'내신':[],'정규':[]};let cur=null;
+    [...app.children].forEach(el=>{if(el.classList.contains('ser'))cur=kindOf(el.textContent.trim());if(cur){groups[cur].push(el);el.remove()}});
+    if(!groups['내신'].length&&!groups['정규'].length)return;
+    if(f){ // 검색 중에는 두 갈래를 모두, 내신 먼저
+      ['내신','정규'].forEach(k=>{if(!groups[k].length)return;const h=document.createElement('h2');h.className='qaKindHead';h.textContent=k;app.appendChild(h);groups[k].forEach(el=>app.appendChild(el))});
+    }else groups[kind].forEach(el=>app.appendChild(el));
+  }
+  function kindTabs(f){
+    const app=$('app');if(!app||f)return;
+    const seen=QA_BOOKS();const n={'내신':0,'정규':0};seen.forEach(b=>n[kindOf(b.series)]++);
+    app.insertAdjacentHTML('afterbegin','<div class="qaKind" id="qaKind">'+['내신','정규'].map(k=>'<button type="button" data-k="'+k+'"'+(k===kind?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+k+'<small>'+n[k]+'권</small></button>').join('')+'</div>');
+    $('qaKind').onclick=e=>{const t=e.target.closest('button');if(!t||t.dataset.k===kind)return;kind=t.dataset.k;set('qa_kind',kind);home('');scrollTo(0,0)};
+  }
+  const QA_BOOKS=()=>BOOKS;
+  /*KIND-END*/
+  const _home=home;home=function(f){_home(f);splitKind(f);decorateHome();kindTabs(f)};
 
   /* ===== 라우팅 보강 ===== */
   function onRoute(){
