@@ -263,7 +263,7 @@ function unitHtml(u,ui){
     src='<span class="srclk">원본 PDF '+((u.p&&u.p.length)?u.p.map(p=>'<a href="'+base+'#page='+p+'" target="_blank">'+p+'쪽</a>').join(' · '):'<a href="'+base+'" target="_blank">열기</a>')+'</span>';}
   const paged=!!(u.s[0]&&u.s[0].pg);
   let h='<section class="unit'+(paged?' paged':'')+'" id="u'+ui+'"><h2>'+esc(u.t.join(' › '))+src+'</h2><div class="steps'+(paged?' paged':'')+'">';
-  for(const st of u.s){h+='<div class="step">'+(st.pg?'<div class="pgl">p.'+st.pg+'</div>':st.i?'<img class="band" src="'+IM(st.i)+'" alt="">':'<div class="nolab"></div>');
+  for(const st of u.s){h+='<div class="step">'+(st.pg?'<div class="pgl">p.'+st.pg+'</div>':'')+(st.i?'<img class="band" src="'+IM(st.i)+'" alt="">':st.pg?'':'<div class="nolab"></div>');
     for(const r of st.r){h+='<div class="row"><span class="no">'+r[0]+'</span><span class="ans">'+rm(r[1])+(r.length>2?r.slice(2).map(f=>'<img class="fig'+(f[3]?' crop':(f[2]>150?' big':''))+'" src="'+IM(f[0])+'"'+(f[3]?' style="width:'+Math.round(f[1]*1.5)+'px"':'')+' alt="">').join(''):'')+'</span></div>';}
     h+='</div>';}
   return h+'</div></section>';}
