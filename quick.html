@@ -60,6 +60,13 @@ main{padding:14px 16px 60px;max-width:1900px;margin:0 auto}
 sup,sub{font-size:.7em;line-height:0}
 .note{color:var(--sub);font-size:13px;margin:6px 0}
 @media print{header{display:none}.unit{break-inside:avoid}}
+/*GRP*/
+.fold{display:block;position:relative;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--pt);border-radius:12px;padding:14px 30px 14px 14px;cursor:pointer;min-height:64px}
+.fold:hover{border-color:var(--pt)}
+.fold:after{content:'›';position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:24px;color:var(--sub)}
+.fold b{display:block;font-size:calc(16px*var(--fs,1));line-height:1.3}
+.fold small{display:block;margin-top:5px;color:var(--sub)}
+.ser small.cnt{font-weight:400;color:var(--sub);margin-left:8px;font-size:13px}
 /* ===== 빠른정답 앱 레이어(폰·태블릿·PC 공용) — 클라우드판에만 덧씌움 ===== */
 :root{--hh:56px;--fs:1;--bar:58px;--r:14px;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;color-scheme:light dark;-webkit-tap-highlight-color:transparent}
@@ -204,12 +211,40 @@ function rm(s){
     else {o+=esc(s[i]);i++;}
   }return o;}
 const label=b=>b.series+' '+b.key;
+/*GRP*/
+const GRADE_ID={x01:'중2',x02:'중2',x50:'중2',x34:'중1',x35:'중1',x36:'중2',x37:'중2',x49:'고등'};
+function gradeOf(b){if(GRADE_ID[b.id])return GRADE_ID[b.id];const m=b.key.match(/중\s?([123])(?![0-9])/);if(m)return '중'+m[1];
+  const n=b.key.match(/(^|\s)([123])-[12]/);if(n)return '중'+n[2];return /공통수학|대수|미적|확률과\s?통계|확통|기하|수학\s?1|고등/.test(b.key+' '+b.series)?'고등':'그 밖'}
+const GRADE_ORD=['중1','중2','중3','고등','그 밖'];
+const bySort=(a,b)=>JSON.stringify(a.sort)<JSON.stringify(b.sort)?-1:(JSON.stringify(a.sort)>JSON.stringify(b.sort)?1:a.key.localeCompare(b.key,'ko'));
+function gradeSections(list,cards){let h='';for(const g of GRADE_ORD){const L=list.filter(b=>gradeOf(b)===g).sort(bySort);if(L.length)h+='<div class="ser">'+g+'<small class="cnt">'+L.length+'권</small></div>'+cards(L)}return h}
+function foldTile(href,name,list){const gs=GRADE_ORD.map(g=>[g,list.filter(b=>gradeOf(b)===g).length]).filter(x=>x[1]);
+  return '<a class="fold" href="'+href+'"><b>'+esc(name)+'</b><small>'+gs.map(x=>x[0]+' '+x[1]+'권').join(' · ')+'</small></a>'}
+/*GRP-END*/
+/*GRP*/
+const FOLD=[['mock','기출 예상 모의고사',['x20','x21','x30','x31']],
+  ['gwaje','기출 예상 모의고사 (과제편)',['x38','x39','x40','x41']],
+  ['y2425','24-25 실전 기출문제',['x26','x32','x27','x33','x28','x29']],
+  ['school','학교별 실전 기출문제',['x34','x35','x36','x37']],
+  ['bytype','기말 대비 유형별',['x22','x23','x24','x25']],
+  ['unit','단원별 평가·모의고사',['x44','x45','x46','x47','x48']],
+  ['go1','고1 3월 모의고사 유형별 합본',['x51','x52']],
+  ['set','유형별 문제 세트',['x01','x02','x49','x50']]];
+function foldOf(b){if(b.series!=='CMS 제작교재')return null;const f=FOLD.find(x=>x[2].includes(b.id));return f?f[0]:'etc'}
+const foldName=k=>(FOLD.find(x=>x[0]===k)||[0,'기타 제작물'])[1];
+function foldTiles(list){return '<div class="cards">'+FOLD.map(x=>x[0]).concat('etc').map(k=>{const L=list.filter(b=>foldOf(b)===k);return L.length?foldTile('#f/'+k,foldName(k),L):''}).join('')+'</div>'}
+const plainCards=L=>'<div class="cards">'+L.map(b=>'<a class="card" href="#'+b.id+'"><b>'+esc(b.key)+'</b><small>'+b.units.length+'개 단원 · '+b.n+'문항</small></a>').join('')+'</div>';
+function folderView(k){const L=BOOKS.filter(b=>foldOf(b)===k);if(!L.length){location.hash='';return}
+  crumb.textContent='› CMS 제작교재 › '+foldName(k);app.innerHTML=gradeSections(L,plainCards)}
+/*GRP-END*/
 function home(f){
   crumb.textContent='';let h='';const by={};
   BOOKS.filter(b=>!f||(label(b)).toLowerCase().includes(f.toLowerCase())).forEach(b=>{const sk=(b.series==='어드밴스 중등'&&b.key.includes('더블유'))?'어드밴스 중등 · 더블유':b.series;(by[sk]=by[sk]||[]).push(b);});
   const order=['코어 고등 본책','코어 고등 LEVEL UP','챌린지 고등 본책','챌린지 고등 LEVEL UP','케이블 코어','케이블 챌린지','챌린지 중등','어드밴스 중등','어드밴스 중등 · 더블유','에이급','블랙라벨','실력정석','내신 Perfect','원리해설','경시교재','CMS 제작교재','서술형'];
   const ks=Object.keys(by).sort((a,b)=>(order.indexOf(a)<0?99:order.indexOf(a))-(order.indexOf(b)<0?99:order.indexOf(b)));
-  for(const k of ks){h+='<div class="ser">'+esc(k)+'</div><div class="cards">';
+  for(const k of ks){h+='<div class="ser">'+esc(k)+'</div>';
+    if(k==='CMS 제작교재'&&!f){h+=foldTiles(by[k]);continue}
+    h+='<div class="cards">';
     by[k].sort((a,b)=>JSON.stringify(a.sort)<JSON.stringify(b.sort)?-1:1).forEach(b=>{h+='<a class="card" href="#'+b.id+'"><b>'+esc(b.key)+'</b><small>'+b.units.length+'개 단원 · '+b.n+'문항</small></a>';});h+='</div>';}
   if(!f&&PEND.length) h+='<div class="ser">아직 글자로 못 바꾼 책 (그림판에서 보기)</div><p class="note">'+PEND.map(esc).join(' · ')+' — <a href="빠른정답_이미지판.html" style="text-decoration:underline">이미지판 열기</a></p>';
   app.innerHTML=h||'<p class="note">검색 결과가 없습니다.</p>';}
@@ -227,7 +262,7 @@ function unitHtml(u,ui){
   return h+'</div></section>';}
 function book(id,sel){
   const b=BOOKS.find(x=>x.id==id);if(!b){location.hash='';return;}
-  crumb.textContent='› '+label(b);
+  crumb.textContent=foldOf(b)?'› '+foldName(foldOf(b))+' › '+gradeOf(b)+' › '+b.key:'› '+label(b);
   const all=(sel==='all');
   let h='<div class="chips">'+b.units.map((u,i)=>'<span class="chip'+((!all&&sel==i)?' on':'')+'" data-i="'+i+'">'+esc(u.t.map(x=>x.replace(/^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\s*/,'')).slice(-1)[0]||u.t.join(' '))+'</span>').join('')+'<span class="chip'+(all?' on':'')+'" data-i="all">전체 이어서 보기</span></div>';
   if(all) h+=b.units.map(unitHtml).join('');
@@ -237,13 +272,15 @@ function book(id,sel){
 let homeY=0,onHome=true,lastId=null;
 const backBtns=[document.getElementById('back'),document.getElementById('fab')];
 function goHome(){location.hash='';}
-backBtns.forEach(b=>b.onclick=goHome);
+function goBack(){const id=location.hash.slice(1).split('/')[0];const b=BOOKS.find(x=>x.id==id);const k=b&&foldOf(b);location.hash=k?'f/'+k:'';}
+backBtns.forEach(b=>b.onclick=goBack);
 function route(){
   const [id,sel]=location.hash.slice(1).split('/');
   if(!id){
     home(q.value);backBtns.forEach(b=>b.hidden=true);
     if(!onHome){window.scrollTo(0,homeY);}
     onHome=true;lastId=null;return;}
+  if(id==='f'){if(onHome)homeY=window.scrollY;onHome=false;lastId=null;backBtns.forEach(x=>x.hidden=false);folderView(sel);window.scrollTo(0,0);return;}
   const b=BOOKS.find(x=>x.id==id);
   if(onHome)homeY=window.scrollY;
   onHome=false;backBtns.forEach(x=>x.hidden=false);
@@ -431,7 +468,8 @@ route();
   let favs=get('qa_fav',[]),recents=get('qa_recent',[]),fs=get('qa_fs',1);
   const root=document.documentElement;
   const hdr=document.querySelector('header');
-  const curId=()=>location.hash.slice(1).split('/')[0];
+  const curId=()=>{const i=location.hash.slice(1).split('/')[0];return i==='f'?'':i};   /*GRP*/ // 폴더 화면은 홈처럼 취급
+  const inFold=()=>location.hash.startsWith('#f/');
   const inTrash=()=>curId()==='trash';
   const bookOf=id=>BOOKS.find(b=>b.id==id);
   const DAY=86400000;
@@ -467,12 +505,12 @@ route();
   bar.innerHTML='<button data-a="home"><b>⌂</b>홈</button><button data-a="search"><b>⌕</b>검색</button><button data-a="fav"><b>★</b>즐겨찾기</button><button data-a="trash"><b>🗑</b>휴지통</button><button data-a="sync"><b>↻</b>업데이트</button>';
   document.body.appendChild(bar);
   bar.onclick=e=>{const a=e.target.closest('button');if(!a)return;const k=a.dataset.a;
-    if(k==='home'){if(curId())goHome();else scrollTo({top:0})}
-    else if(k==='search'){if(curId())goHome();setTimeout(()=>{$('q').focus()},60)}
-    else if(k==='fav'){if(curId())goHome();setTimeout(()=>{const s=document.querySelector('.qaSec.fav');if(s)s.scrollIntoView({block:'start'});else toast('★로 즐겨찾기를 추가해 보세요')},80)}
+    if(k==='home'){if(curId()||inFold())goHome();else scrollTo({top:0})}
+    else if(k==='search'){if(curId()||inFold())goHome();setTimeout(()=>{$('q').focus()},60)}
+    else if(k==='fav'){if(curId()||inFold())goHome();setTimeout(()=>{const s=document.querySelector('.qaSec.fav');if(s)s.scrollIntoView({block:'start'});else toast('★로 즐겨찾기를 추가해 보세요')},80)}
     else if(k==='trash'){location.hash=inTrash()?'':'trash'}
     else if(k==='sync'){const s=$('qSt');if(s)s.click()}};
-  function barState(){bar.querySelector('[data-a=home]').classList.toggle('on',!curId());bar.querySelector('[data-a=trash]').classList.toggle('on',inTrash())}
+  function barState(){bar.querySelector('[data-a=home]').classList.toggle('on',!curId()&&!inFold());bar.querySelector('[data-a=trash]').classList.toggle('on',inTrash())}
 
   /* ===== 책 메뉴(이름 변경·즐겨찾기·휴지통) ===== */
   function closeSheet(){const s=$('qaSheet');if(s)s.remove()}
@@ -558,7 +596,7 @@ route();
     const j=$('qaJump');if(j)j.onclick=e=>{const t=e.target.closest('span');if(!t)return;sers[+t.dataset.i].scrollIntoView({behavior:'smooth',block:'start'})};
     app.querySelectorAll('.qaSec a.card').forEach(decorateCard);
   }
-  function decorateHomeRefresh(){const y=scrollY;home($('q').value);scrollTo(0,y)}
+  function decorateHomeRefresh(){const y=scrollY;if(inFold())route();else home($('q').value);if(inFold())onRoute();scrollTo(0,y)}
   const _home=home;home=function(f){_home(f);decorateHome()};
 
   /* ===== 라우팅 보강 ===== */
@@ -568,6 +606,7 @@ route();
     document.body.classList.toggle('qa-trash',tr);
     if(id&&!tr&&bookOf(id)){recents=[id,...recents.filter(x=>x!==id)].slice(0,12);set('qa_recent',recents)}
     syncStar();barState();trashBadge();hh();
+    if(inFold())document.querySelectorAll('#app a.card').forEach(decorateCard);
     const on=document.querySelector('.chips .chip.on');
     if(on){const c=on.parentElement;if(c.scrollHeight>c.clientHeight+4)c.scrollTop=on.offsetTop-c.clientHeight/2;else if(c.scrollWidth>c.clientWidth+4)c.scrollLeft=on.offsetLeft-c.clientWidth/2}
   }
@@ -599,7 +638,7 @@ route();
   if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('quick-sw.js',{scope:'./quick.html'}).catch(()=>{})}
 
   onRoute();
-  if(!curId())decorateHome();
+  if(!curId()&&!inFold())decorateHome();
 })();
 
 </script></body></html>
