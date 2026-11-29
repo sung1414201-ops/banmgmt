@@ -26,6 +26,11 @@ main{padding:14px 16px 60px;max-width:1900px;margin:0 auto}
 .srclk a{color:var(--sub);text-decoration:underline;margin:0 2px}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:14px 22px;align-items:start}
 .step img.band{height:40px;max-width:100%;display:block;margin:0 0 6px}
+.unit.paged>h2{background:#1968b3;color:#fff;border-radius:6px;padding:6px 10px}
+.unit.paged>h2 .srclk,.unit.paged>h2 .srclk a{color:#fff}
+.steps.paged{display:block;column-width:240px;column-gap:28px;column-rule:1px solid var(--line)}
+.paged .step{break-inside:avoid;padding-bottom:18px}
+.pgl{font-size:12.5px;font-weight:700;color:#2f7fc9;border-bottom:1.5px solid #9cc0e0;margin-bottom:2px}
 .nolab{height:6px}
 .row{display:flex;gap:8px;padding:2px 0;border-bottom:1px dotted var(--line);line-height:1.45;min-height:23px}
 .row .no{flex:0 0 34px;text-align:right;font-weight:700;color:var(--sub);font-variant-numeric:tabular-nums}
@@ -202,7 +207,7 @@ const label=b=>b.series+' '+b.key;
 function home(f){
   crumb.textContent='';let h='';const by={};
   BOOKS.filter(b=>!f||(label(b)).toLowerCase().includes(f.toLowerCase())).forEach(b=>{const sk=(b.series==='어드밴스 중등'&&b.key.includes('더블유'))?'어드밴스 중등 · 더블유':b.series;(by[sk]=by[sk]||[]).push(b);});
-  const order=['코어 고등 본책','코어 고등 LEVEL UP','챌린지 고등 본책','챌린지 고등 LEVEL UP','케이블 코어','케이블 챌린지','챌린지 중등','어드밴스 중등','어드밴스 중등 · 더블유','에이급','블랙라벨','실력정석','내신 Perfect','원리해설','경시교재','CMS 제작교재'];
+  const order=['코어 고등 본책','코어 고등 LEVEL UP','챌린지 고등 본책','챌린지 고등 LEVEL UP','케이블 코어','케이블 챌린지','챌린지 중등','어드밴스 중등','어드밴스 중등 · 더블유','에이급','블랙라벨','실력정석','내신 Perfect','원리해설','경시교재','CMS 제작교재','서술형'];
   const ks=Object.keys(by).sort((a,b)=>(order.indexOf(a)<0?99:order.indexOf(a))-(order.indexOf(b)<0?99:order.indexOf(b)));
   for(const k of ks){h+='<div class="ser">'+esc(k)+'</div><div class="cards">';
     by[k].sort((a,b)=>JSON.stringify(a.sort)<JSON.stringify(b.sort)?-1:1).forEach(b=>{h+='<a class="card" href="#'+b.id+'"><b>'+esc(b.key)+'</b><small>'+b.units.length+'개 단원 · '+b.n+'문항</small></a>';});h+='</div>';}
@@ -214,8 +219,9 @@ function unitHtml(u,ui){
   const pf='';
   if(pf){const base=encodeURI('file:///'+pf.replace(/\\/g,'/'));
     src='<span class="srclk">원본 PDF '+((u.p&&u.p.length)?u.p.map(p=>'<a href="'+base+'#page='+p+'" target="_blank">'+p+'쪽</a>').join(' · '):'<a href="'+base+'" target="_blank">열기</a>')+'</span>';}
-  let h='<section class="unit" id="u'+ui+'"><h2>'+esc(u.t.join(' › '))+src+'</h2><div class="steps">';
-  for(const st of u.s){h+='<div class="step">'+(st.i?'<img class="band" src="'+IM(st.i)+'" alt="">':'<div class="nolab"></div>');
+  const paged=!!(u.s[0]&&u.s[0].pg);
+  let h='<section class="unit'+(paged?' paged':'')+'" id="u'+ui+'"><h2>'+esc(u.t.join(' › '))+src+'</h2><div class="steps'+(paged?' paged':'')+'">';
+  for(const st of u.s){h+='<div class="step">'+(st.pg?'<div class="pgl">p.'+st.pg+'</div>':st.i?'<img class="band" src="'+IM(st.i)+'" alt="">':'<div class="nolab"></div>');
     for(const r of st.r){h+='<div class="row"><span class="no">'+r[0]+'</span><span class="ans">'+rm(r[1])+(r.length>2?r.slice(2).map(f=>'<img class="fig'+(f[3]?' crop':(f[2]>150?' big':''))+'" src="'+IM(f[0])+'"'+(f[3]?' style="width:'+Math.round(f[1]*1.5)+'px"':'')+' alt="">').join(''):'')+'</span></div>';}
     h+='</div>';}
   return h+'</div></section>';}
@@ -241,7 +247,7 @@ function route(){
   const b=BOOKS.find(x=>x.id==id);
   if(onHome)homeY=window.scrollY;
   onHome=false;backBtns.forEach(x=>x.hidden=false);
-  book(id,sel===undefined?(b&&b.series.includes('LEVEL UP')?'all':0):(sel==='all'?'all':+sel));
+  book(id,sel===undefined?(b&&(b.series.includes('LEVEL UP')||(b.units[0].s[0]||{}).pg)?'all':0):(sel==='all'?'all':+sel));
   if(lastId!==id)window.scrollTo(0,0);else window.scrollTo(0,0);
   lastId=id;}
 const lb=document.createElement('div');lb.id='lb';lb.hidden=true;lb.innerHTML='<img alt="">';document.body.appendChild(lb);
