@@ -236,7 +236,7 @@ const FOLD=[['mock','기출 예상 모의고사',['x20','x21','x30','x31']],
   ['bytype','기말 대비 유형별',['x22','x23','x24','x25']],
   ['unit','단원별 평가·모의고사',['x44','x45','x46','x47','x48']],
   ['go1','고1 3월 모의고사 유형별 합본',['x51','x52']],
-  ['set','유형별 문제 세트',['x01','x02','x49','x50']]];
+  ['set','유형별 문제 세트',['x01','x02','x49','x50','x62']]];
 function foldOf(b){if(b.series!=='CMS 제작교재')return null;const f=FOLD.find(x=>x[2].includes(b.id));return f?f[0]:'etc'}
 const foldName=k=>(FOLD.find(x=>x[0]===k)||[0,'기타 제작물'])[1];
 function foldTiles(list){return '<div class="cards">'+FOLD.map(x=>x[0]).concat('etc').map(k=>{const L=list.filter(b=>foldOf(b)===k);return L.length?foldTile('#f/'+k,foldName(k),L):''}).join('')+'</div>'}
