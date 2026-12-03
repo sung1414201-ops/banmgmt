@@ -254,7 +254,7 @@ window.addEventListener('hashchange',()=>{if(NAVSKIP){NAVSKIP=false;updateBack()
 function goBack(){if(NAVST.length>1){NAVST.pop();NAVSKIP=true;location.hash=NAVST[NAVST.length-1]}else location.hash='#/'}
 document.addEventListener('DOMContentLoaded',updateBack);
 /* 새 버전 알림: 사이트에 새 버전이 올라오면 화면 아래에 알려줘요 */
-const BUILD_ID='20261203161227';
+const BUILD_ID='20261203161657';
 async function checkNewVersion(){
   if(BUILD_ID==='dev'||!/^https?:/.test(location.protocol))return;
   try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());
@@ -1659,38 +1659,48 @@ function mgSetG(d,v){const U=mg().user;if(v==='')delete U.sheetG[d];else U.sheet
 function mgMonths(){const A=mg().auto,s=new Set();A.steps.forEach(st=>s.add(st.date.slice(0,7)));A.snaps.forEach(x=>s.add(x.date.slice(0,7)));return [...s].sort()}
 // 퇴원 체크는 3개월 단위(분기): 3~5, 6~8, 9~11, 12~2월. 퇴원율 = 보정퇴원 ÷ 최대 관리인원, 보정퇴원 = 퇴원 − 기타퇴원(이동=전출)
 function mgQof(ym){let y=+ym.slice(0,4),m=+ym.slice(5,7);if(m<3){y--;m+=12}const s=m<6?3:m<9?6:m<12?9:12;const mm=[s,s+1,s+2].map(x=>{const yy=x>12?y+1:y,xx=x>12?x-12:x;return yy+'-'+String(xx).padStart(2,'0')});return {q:mm[0],months:mm,name:`${String(y).slice(2)}년 ${s}~${s+2>12?s-10:s+2}월`}}
-function mgTeachStats(q){ // q = 분기 첫 달 'YYYY-MM'
+function mgTeachStats(q){ // q = 분기 첫 달 'YYYY-MM'. 관리인원 = 그 분기 달마다 월말 명단 인원의 평균(분기 평균), 최대는 참고
   const A=mg().auto,Q=mgQof(q),win=Q.months,R={};
-  const mk=t=>R[t]||(R[t]={max:0,out:0,move:0,adj:0,unsure:0,names:[],first:null,last:null,fld:{}});
+  const mk=t=>R[t]||(R[t]={max:0,out:0,move:0,adj:0,unsure:0,names:[],first:null,last:null,fld:{},fadj:{},sum:0,fs:{}});
   const sn=A.snaps.filter(x=>win.includes(x.date.slice(0,7)));
   sn.forEach((x,i)=>Object.entries(x.teachers).forEach(([t,n])=>{const r=mk(t);r.max=Math.max(r.max,n);if(i===0)r.first=n;r.last=n}));
-  A.steps.filter(st=>win.includes(st.date.slice(0,7))).forEach(st=>st.outs.forEach(o=>{if(A.cfg.excluded.includes(o.resp))return;const r=mk(o.resp);r.out++;const ff=o.fld||mgField(o.cls,o.area);r.fld[ff]=(r.fld[ff]||0)+1;if(o.kind==='전출')r.move++;if(!o.sure)r.unsure++;r.names.push(o.name+(o.kind==='전출'?'(이동)':''))}));
-  Object.values(R).forEach(r=>{r.adj=r.out-r.move;r.rate=r.max?r.adj/r.max*100:null});
-  return {win,R,name:Q.name};
+  const me={};sn.forEach(x=>me[x.date.slice(0,7)]=x);const ms=Object.values(me),nm=ms.length;
+  ms.forEach(x=>Object.entries(x.teachers).forEach(([t,n])=>{const r=mk(t);r.sum+=n;Object.entries((x.tf||{})[t]||{}).forEach(([f,v])=>r.fs[f]=(r.fs[f]||0)+v)}));
+  A.steps.filter(st=>win.includes(st.date.slice(0,7))).forEach(st=>st.outs.forEach(o=>{if(A.cfg.excluded.includes(o.resp))return;const r=mk(o.resp);r.out++;const ff=o.fld||mgField(o.cls,o.area);r.fld[ff]=(r.fld[ff]||0)+1;if(o.kind==='전출')r.move++;else r.fadj[ff]=(r.fadj[ff]||0)+1;if(!o.sure)r.unsure++;r.names.push(o.name+(o.kind==='전출'?'(이동)':''))}));
+  Object.values(R).forEach(r=>{r.adj=r.out-r.move;r.avg=nm?r.sum/nm:null;r.favg={};Object.entries(r.fs).forEach(([f,v])=>r.favg[f]=v/nm);r.rate=r.avg?r.adj/r.avg*100:null;r.rateMax=r.max?r.adj/r.max*100:null;r.rateJ=r.favg.정규?(r.fadj.정규||0)/r.favg.정규*100:null});
+  return {win,R,name:Q.name,nm};
 }
 function mgHist(){const A=mg().auto;return (A&&A.history&&A.history.quarters)||[]}
 function mgQuarters(){const s=new Map();mgHist().forEach(h=>s.set(h.q,h.name));mgMonths().forEach(m=>{const Q=mgQof(m);if(!s.has(Q.q))s.set(Q.q,Q.name)});return [...s.entries()].sort((a,b)=>a[0].localeCompare(b[0]))}
-function mgQRows(q){ // 분기 → 담임별 [{t,분기초,중도신입,분기말,최대,퇴원,이동,보정,율,unsure,src}]
+const mgR2=v=>v==null||isNaN(v)?null:Math.round(v*100)/100;
+function mgQRows(q){ // 분기 → 담임별 {t,분기초,중도신입,분기말,최대,평균,퇴원,이동,보정,율(평균 기준),율최대,정규평균,정규보정,정규율,fld,src}
   const H=mgHist().find(h=>h.q===q),ex=mg().auto.cfg.excluded;
-  if(H)return Object.entries(H.rows).map(([t,v])=>({t,분기초:v[0],중도신입:v[1],분기말:v[2],최대:v[3],퇴원:v[4],이동:v[5],보정:v[6],율:v[7],unsure:0,src:'시트 기록'}));
-  const {R}=mgTeachStats(q);
-  return Object.entries(R).filter(([t])=>!ex.includes(t)).map(([t,r])=>({t,분기초:r.first,중도신입:null,분기말:r.last,최대:r.max,퇴원:r.out,이동:r.move,보정:r.adj,율:r.rate==null?null:Math.round(r.rate*100)/100,unsure:r.unsure,names:r.names,fld:r.fld,src:'명단 비교'}));
+  if(H)return Object.entries(H.rows).map(([t,v])=>{const avg=v[0]!=null&&v[2]!=null?(v[0]+v[2])/2:v[3];return {t,분기초:v[0],중도신입:v[1],분기말:v[2],최대:v[3],평균:avg,평균법:v[0]!=null&&v[2]!=null?'초·말 평균':'최대',퇴원:v[4],이동:v[5],보정:v[6],율:avg&&v[6]!=null?mgR2(v[6]/avg*100):null,율최대:v[7],정규평균:null,정규보정:null,정규율:null,unsure:0,src:'시트 기록'}});
+  const {R,nm}=mgTeachStats(q);
+  return Object.entries(R).filter(([t])=>!ex.includes(t)).map(([t,r])=>({t,분기초:r.first,중도신입:null,분기말:r.last,최대:r.max,평균:r.avg==null?null:Math.round(r.avg*10)/10,평균법:nm+'개월 월말 평균',퇴원:r.out,이동:r.move,보정:r.adj,율:mgR2(r.rate),율최대:mgR2(r.rateMax),정규평균:r.favg.정규==null?null:Math.round(r.favg.정규*10)/10,정규보정:r.fadj.정규||0,정규율:mgR2(r.rateJ),unsure:r.unsure,names:r.names,fld:r.fld,src:'명단 비교'}));
 }
 function mgTeach(q){
   const Qs=mgQuarters(),sel=q.get('q')||Qs[Qs.length-1][0],ex=mg().auto.cfg.excluded;
-  const f=v=>v==null||v===''?'<span class="sub">-</span>':v;
+  const f=v=>v==null||v===''?'<span class="sub">-</span>':v,pc=v=>v==null?'<span class="sub">-</span>':'<b>'+(+v).toFixed(1)+'%</b>';
+  const how=`<p class="sub"><b>퇴원율 = 보정 퇴원생 ÷ 관리인원(분기 평균)</b>. 분기 평균 = 그 분기 달마다 월말 명단의 담임 인원 평균(1~8월 시트 기록은 분기초·말 평균). 보정 퇴원생 = 퇴원생 − 기타퇴원(이동). <b>1년 퇴원율 = 1년 보정 퇴원 합 ÷ 분기별 관리인원 합</b>(= 분기 평균 인원 ×4 기준) — 분기 퇴원율과 같은 눈높이로 비교돼요. 시트의 '최대 관리인원' 기준 율은 회색으로 참고 표시. 정규 퇴원율 = 정규 보정 퇴원 ÷ 정규 관리인원(명단 비교 분기만). 고등(${ex.join('·')}) 제외.</p>`;
   if(sel==='year'){
     const ts=new Set();Qs.forEach(([k])=>mgQRows(k).forEach(r=>ts.add(r.t)));
     const tl=[...ts].filter(t=>!ex.includes(t)).sort((a,b)=>a==='성우진'?-1:b==='성우진'?1:a.localeCompare(b));
-    const cell=(k,t)=>{const r=mgQRows(k).find(x=>x.t===t);if(!r)return '<td class="sub">-</td>';return `<td>${r.율==null?'<span class="sub">-</span>':'<b>'+r.율.toFixed(1)+'%</b>'}<div class="sub">보정 ${f(r.보정)}${r.이동?' · 이동 '+r.이동:''} / 최대 ${f(r.최대)}</div></td>`};
-    return mgQSel(Qs,sel)+`<div class="card"><table class="t"><tr><th>담임</th>${Qs.map(([k,n])=>`<th>${esc(n)}</th>`).join('')}<th>1년 보정퇴원</th></tr>
-    ${tl.map(t=>`<tr><td><b>${esc(t)}</b></td>${Qs.map(([k])=>cell(k,t)).join('')}<td><b>${Qs.reduce((s,[k])=>{const r=mgQRows(k).find(x=>x.t===t);return s+(r&&r.보정||0)},0)}</b></td></tr>`).join('')}</table>
-    <p class="sub">분기(3개월) 단위. 1~8월은 '퇴원율 확인(26년)' 시트 기록, 9월부터는 개강명단 비교로 계산. 고등(${ex.join('·')}) 제외.</p></div>`;
+    const QR={};Qs.forEach(([k])=>QR[k]=mgQRows(k));const last=Qs[Qs.length-1][0],Y=+last.slice(0,4)-(+last.slice(5,7)<3?1:0),yQs=Qs.filter(([k])=>k>=Y+'-03'&&k<=(Y+1)+'-02'),yl=`${String(Y).slice(2)}학년도 (${String(Y).slice(2)}년 3월~${String(Y+1).slice(2)}년 2월)`;
+    const yr=t=>{let a=0,m=0,ja=0,jm=0;yQs.forEach(([k])=>{const r=QR[k].find(x=>x.t===t);if(r&&r.평균!=null&&r.보정!=null){a+=r.보정;m+=r.평균}if(r&&r.정규평균!=null){ja+=r.정규보정;jm+=r.정규평균}});return {a,m,rate:m?a/m*100:null,ja,jm,rj:jm?ja/jm*100:null}};
+    const cell=(k,t)=>{const r=QR[k].find(x=>x.t===t);if(!r)return '<td class="sub">-</td>';return `<td>${pc(r.율)}<div class="sub">보정 ${f(r.보정)}${r.이동?' · 이동 '+r.이동:''} / 평균 ${f(r.평균)}</div></td>`};
+    const tot=tl.reduce((s,t)=>{const y=yr(t);s.a+=y.a;s.m+=y.m;s.ja+=y.ja;s.jm+=y.jm;return s},{a:0,m:0,ja:0,jm:0});
+    const totQ=k=>{if(false)return '';let a=0,m=0;tl.forEach(t=>{const r=QR[k].find(x=>x.t===t);if(r&&r.평균!=null&&r.보정!=null){a+=r.보정;m+=r.평균}});return m?`<td>${pc(a/m*100)}<div class="sub">보정 ${a} / 평균 ${Math.round(m)}</div></td>`:'<td class="sub">-</td>'};
+    return mgQSel(Qs,sel)+`<div class="card" style="overflow:auto"><table class="t"><tr><th>담임</th>${Qs.map(([k,n])=>`<th>${esc(n)}</th>`).join('')}<th>1년 관리인원<div class="sub">분기 평균 합</div></th><th>1년 보정퇴원</th><th>1년 퇴원율</th><th>정규 1년<div class="sub">(9월~)</div></th></tr><tr><td colspan="${Qs.length+5}" class="sub">1년 = <b>${yl}</b> ${yQs.map(([k,n])=>esc(n)).join(' + ')} 분기 합${yQs.some(([k])=>k===last)?' (진행 중인 분기 포함)':''}</td></tr>
+    ${tl.map(t=>{const y=yr(t);return `<tr><td><b>${esc(t)}</b></td>${Qs.map(([k])=>cell(k,t)).join('')}<td>${Math.round(y.m)}</td><td><b>${y.a}</b></td><td>${pc(y.rate)}</td><td>${y.jm?pc(y.rj)+'<div class="sub">'+y.ja+' / '+Math.round(y.jm)+'</div>':'<span class="sub">-</span>'}</td></tr>`}).join('')}
+    <tr style="border-top:2px solid #999"><td><b>전체</b></td>${Qs.map(([k])=>totQ(k)).join('')}<td>${Math.round(tot.m)}</td><td><b>${tot.a}</b></td><td>${pc(tot.m?tot.a/tot.m*100:null)}</td><td>${tot.jm?pc(tot.ja/tot.jm*100):'-'}</td></tr></table>${how}</div>`;
   }
   const rows=mgQRows(sel).sort((a,b)=>(b.율||0)-(a.율||0)),mx=Math.max(1,...rows.map(r=>r.율||0)),src=rows[0]?rows[0].src:'';
-  return mgQSel(Qs,sel)+`<div class="card"><table class="t"><tr><th>담임</th><th>분기초 총원</th><th>중도 신입</th><th>분기말 총원</th><th>최대 관리인원</th><th>퇴원생</th><th>분야별</th><th>기타퇴원(이동)</th><th>보정 퇴원생</th><th>퇴원율</th><th style="width:18%"></th></tr>
-  ${rows.map(r=>`<tr><td><b>${esc(r.t)}</b>${r.names&&r.names.length?'<div class="sub">'+esc(r.names.join(', '))+'</div>':''}</td><td>${f(r.분기초)}</td><td>${f(r.중도신입)}</td><td>${f(r.분기말)}</td><td>${f(r.최대)}</td><td>${f(r.퇴원)}${r.unsure?' <span class="weak">(확인 '+r.unsure+')</span>':''}</td><td class="sub">${r.fld?MG_FIELDS.filter(f=>r.fld[f]).map(f=>`<b style="color:${MG_FC[f]}">${f} ${r.fld[f]}</b>`).join(' · '):'<span class="sub">-</span>'}</td><td>${r.이동?'<b style="color:#d97706">'+r.이동+'</b>':f(r.이동)}</td><td><b>${f(r.보정)}</b></td><td><b>${r.율==null?'-':r.율.toFixed(1)+'%'}</b></td><td><div class="bar ${(r.율||0)>=15?'low':''}"><i style="width:${(r.율||0)/mx*100}%"></i></div></td></tr>`).join('')}</table>
-  <p class="sub">${src==='시트 기록'?'인원현황 시트 \'퇴원율 확인(26년)\' 기록을 옮긴 값이에요.':'개강명단 월말 비교로 계산: 분기초/말 = 그 분기 첫/마지막 명단의 담임 인원, 최대 = 그 분기 명단 중 최댓값.'} 퇴원생에는 전출(명단 밖 이동)도 포함하고, 기타퇴원(이동)으로 따로 적어 보정 퇴원생 = 퇴원생 − 이동. 퇴원율 = 보정 퇴원생 ÷ 최대 관리인원. '확인' = 퇴원칸이 아니라 명단에서 사라진 경우.</p></div>`;
+  const T=rows.reduce((s,r)=>{if(r.평균!=null&&r.보정!=null){s.a+=r.보정;s.m+=r.평균}s.o+=r.퇴원||0;if(r.정규평균!=null){s.ja+=r.정규보정;s.jm+=r.정규평균}return s},{a:0,m:0,o:0,ja:0,jm:0});
+  return mgQSel(Qs,sel)+`<div class="card" style="overflow:auto"><table class="t"><tr><th>담임</th><th>관리인원<div class="sub">분기 평균</div></th><th>분기초→말 · 최대</th><th>퇴원생</th><th>분야별</th><th>기타퇴원(이동)</th><th>보정 퇴원생</th><th>퇴원율</th><th>정규 퇴원율</th><th style="width:14%"></th></tr>
+  ${rows.map(r=>`<tr><td><b>${esc(r.t)}</b>${r.names&&r.names.length?'<div class="sub">'+esc(r.names.join(', '))+'</div>':''}</td><td><b>${f(r.평균)}</b><div class="sub">${esc(r.평균법)}</div></td><td class="sub">${f(r.분기초)}→${f(r.분기말)} · 최대 ${f(r.최대)}</td><td>${f(r.퇴원)}${r.unsure?' <span class="weak">(확인 '+r.unsure+')</span>':''}</td><td class="sub">${r.fld?MG_FIELDS.filter(x=>r.fld[x]).map(x=>`<b style="color:${MG_FC[x]}">${x} ${r.fld[x]}</b>`).join(' · '):'<span class="sub">-</span>'}</td><td>${r.이동?'<b style="color:#d97706">'+r.이동+'</b>':f(r.이동)}</td><td><b>${f(r.보정)}</b></td><td>${pc(r.율)}<div class="sub">최대 기준 ${r.율최대==null?'-':(+r.율최대).toFixed(1)+'%'}</div></td><td>${r.정규평균!=null?pc(r.정규율)+'<div class="sub">'+r.정규보정+' / '+r.정규평균+'</div>':'<span class="sub">-</span>'}</td><td><div class="bar ${(r.율||0)>=15?'low':''}"><i style="width:${(r.율||0)/mx*100}%"></i></div></td></tr>`).join('')}
+  <tr style="border-top:2px solid #999"><td><b>전체</b></td><td><b>${Math.round(T.m*10)/10}</b></td><td></td><td>${T.o}</td><td class="sub">${(()=>{const F={};rows.forEach(r=>Object.entries(r.fld||{}).forEach(([k,v])=>F[k]=(F[k]||0)+v));return MG_FIELDS.filter(x=>F[x]).map(x=>`<b style="color:${MG_FC[x]}">${x} ${F[x]}</b>`).join(' · ')})()}</td><td></td><td><b>${T.a}</b></td><td>${pc(T.m?T.a/T.m*100:null)}</td><td>${T.jm?pc(T.ja/T.jm*100):'<span class="sub">-</span>'}</td><td></td></tr></table>
+  <p class="sub">${src==='시트 기록'?'인원현황 시트 \'퇴원율 확인(26년)\' 기록(분기초·말·최대·퇴원)으로 다시 계산했어요.':'개강명단 월말 비교로 계산했어요.'} '확인' = 퇴원칸이 아니라 명단에서 사라진 경우.</p>${how}</div>`;
 }
 function mgQSel(Qs,sel){return `<div class="row" style="margin-bottom:10px"><b>분기</b>${Qs.map(([k,n])=>`<a class="btn sm ${k===sel?'pri':''}" href="#/mgmt?t=teach&q=${k}">${esc(n)}</a>`).join('')}<a class="btn sm ${sel==='year'?'pri':''}" href="#/mgmt?t=teach&q=year">1년 모아보기</a></div>`}
 function mgAllOuts(){const A=mg().auto,o=[];if(!A)return o;A.steps.forEach(st=>{st.outs.forEach(x=>o.push(Object.assign({date:st.date,ck:st.date+'|'+x.key},x)));});
@@ -1798,8 +1808,8 @@ function mgExport(){ // 엑셀(.xls, 시트 4개)
   const wk=[['비교 시작','비교 끝','명단 탭','신입(H)','퇴원(I)','전입(J)','전출(K)','확인필요','이전 인원','현재 인원','시트 G','시트 입력']];
   A.steps.forEach(st=>{const c=mgCount(st);wk.push([st.from.slice(0,10),st.date,st.tab,c.신입,c.퇴원,c.전입,c.전출,c.확인필요,st.prev_total,st.cur_total,U.sheetG[st.date]==null?'':U.sheetG[st.date],U.entered[st.date]||''])});
   const evr=[['명단 날짜','구분','학생','어디서','어디로','비고']];A.steps.forEach(st=>mgEvents(st).forEach(e=>evr.push([st.date,e.type,e.name,e.from||'',e.to||'',(e.note||'')+(e.answered&&e.orig?' 답변:'+e.orig+'→'+e.type:'')])));
-  const tr=[['분기','담임','분기초 총원','중도 신입','분기말 총원','최대 관리인원','퇴원생','기타퇴원(이동)','보정 퇴원생','퇴원율(%)','확인 필요','출처']];
-  mgQuarters().forEach(([k,n])=>mgQRows(k).forEach(r=>tr.push([n,r.t,r.분기초??'',r.중도신입??'',r.분기말??'',r.최대??'',r.퇴원??'',r.이동??'',r.보정??'',r.율??'',r.unsure||'',r.src])));
+  const tr=[['분기','담임','관리인원(분기 평균)','평균 방법','분기초 총원','중도 신입','분기말 총원','최대 관리인원','퇴원생','기타퇴원(이동)','보정 퇴원생','퇴원율(%, 평균 기준)','퇴원율(%, 최대 기준)','정규 관리인원','정규 보정퇴원','정규 퇴원율(%)','확인 필요','출처']];
+  mgQuarters().forEach(([k,n])=>mgQRows(k).forEach(r=>tr.push([n,r.t,r.평균??'',r.평균법||'',r.분기초??'',r.중도신입??'',r.분기말??'',r.최대??'',r.퇴원??'',r.이동??'',r.보정??'',r.율??'',r.율최대??'',r.정규평균??'',r.정규평균!=null?r.정규보정:'',r.정규율??'',r.unsure||'',r.src])));
   const cr=[['명단 날짜','분기','분야','학생','담임','과정','반','구분','주된 사유','세부','함께 작용한 사유','확인 경로','재등록 가능성','메모','상담 기록']];mgAllOuts().forEach(o=>{const c=mgEff(o);cr.push([o.date,mgQof(o.date.slice(0,7)).name,o.fld,o.name,o.resp,o.area||'',o.cls,o.kind==='전출'?'기타퇴원(이동)':o.sure?'퇴원':'사라짐(확인)',c.reason||'',c.sub||'',(c.tags||[]).join(', '),c.src||'',c.back||'',c.memo||'',(c.consults||[]).map(z=>z.d+' '+z.who+': '+z.txt).join(' / ')])});
   const ws=[['분기','퇴원',...MG_REASONS,'미입력']];mgQuarters().forEach(([k,n])=>{const xs=mgAllOuts().filter(o=>mgQof(o.date.slice(0,7)).q===k);if(!xs.length)return;ws.push([n,xs.length,...MG_REASONS.map(r=>xs.filter(o=>(U.cards[o.ck]||{}).reason===r).length),xs.filter(o=>!(U.cards[o.ck]||{}).reason).length])});
   const xml=`<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="h"><Font ss:Bold="1"/><Interior ss:Color="#E4F3FF" ss:Pattern="Solid"/></Style></Styles>${sheet('주간 인원',wk)}${sheet('변동 명단',evr)}${sheet('분기별 퇴원율',tr)}${sheet('퇴원생 카드',cr)}${sheet('분기별 사유',ws)}${mgReps().length?sheet('퇴원보고서',[['보고일','분기','분야','학생','담임','과정','반','학교/학년','대분류','세부','함께 작용','요약','체크 항목','성취/성실','퇴원확정','최종출석','세부내용(앞)','막기 위한 노력(앞)','담임 입장(앞)','보고서 번호'],...mgReps().map(r=>[r.d,mgQof(r.d.slice(0,7)).name,r.fld,r.n,r.t,r.area,r.cls,r.sch,r.cat,r.sub,(r.tags||[]).join(', '),r.sum,r.chk.join(', '),r.ach,r.fin,r.last,r.det,r.eff,r.view,r.id])]):''}</Workbook>`;
