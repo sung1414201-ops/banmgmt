@@ -254,7 +254,7 @@ window.addEventListener('hashchange',()=>{if(NAVSKIP){NAVSKIP=false;updateBack()
 function goBack(){if(NAVST.length>1){NAVST.pop();NAVSKIP=true;location.hash=NAVST[NAVST.length-1]}else location.hash='#/'}
 document.addEventListener('DOMContentLoaded',updateBack);
 /* 새 버전 알림: 사이트에 새 버전이 올라오면 화면 아래에 알려줘요 */
-const BUILD_ID='20261203161800';
+const BUILD_ID='20261203162327';
 async function checkNewVersion(){
   if(BUILD_ID==='dev'||!/^https?:/.test(location.protocol))return;
   try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());
@@ -1683,13 +1683,21 @@ function mgQRows(q){ // 분기 → 담임별 {t,분기초,중도신입,분기말
   return Object.entries(R).filter(([t])=>!ex.includes(t)).map(([t,r])=>({t,분기초:r.first,중도신입:null,분기말:r.last,최대:r.max,평균:r.avg==null?null:Math.round(r.avg*10)/10,평균법:nm+'개월 월말 평균',퇴원:r.out,이동:r.move,이사:r.house,보정:r.adj,율:mgR2(r.rate),율최대:mgR2(r.rateMax),정규평균:r.favg.정규==null?null:Math.round(r.favg.정규*10)/10,정규보정:r.fadj.정규||0,정규율:mgR2(r.rateJ),unsure:r.unsure,names:r.names,fld:r.fld,src:'명단 비교'}));
 }
 const mgMinus=r=>{const a=[];if(r.이동)a.push('−이동 '+r.이동);if(r.이사)a.push('−이사 '+r.이사);return a.length?' <span class="sub">('+a.join(' ')+')</span>':''};
-function mgMonthList(months,showAll){ // 달별 퇴원 명단: 이름·그때 반·담임·분야·사유·구분
-  const A=mg().auto,ex=A.cfg.excluded,M={};
+function mgGB(v){mg().user.gb=v;save();render()}
+function mgMonthList(months,showAll){ // 달별 퇴원 명단: 이름·그때 반·담임·분야·사유·구분 — 선생님별/분야별 묶음 선택
+  const A=mg().auto,ex=A.cfg.excluded,M={},gb=mg().user.gb||'t';
   A.steps.forEach(st=>{const m=st.date.slice(0,7);if(!months.includes(m))return;st.outs.forEach(o0=>{if(ex.includes(o0.resp))return;const o=Object.assign({date:st.date,ck:st.date+'|'+o0.key},o0);o.fld=o.fld||mgField(o.cls,o.area);o.k=mgOutKind(o);o.e=mgEff(o);(M[m]||(M[m]=[])).push(o)})});
-  const ks=months.filter(m=>M[m]).sort().reverse();if(!ks.length)return '<div class="sub">이 기간 명단 비교 기록이 없어요(1~8월은 시트 기록이라 이름이 없어요).</div>';
-  return ks.map(m=>{const xs=M[m].sort((a,b)=>a.resp.localeCompare(b.resp)||MG_FIELDS.indexOf(a.fld)-MG_FIELDS.indexOf(b.fld)),mv=xs.filter(o=>o.k==='이동').length,hs=xs.filter(o=>o.k==='이사').length;
-    return `<details ${showAll?'open':''} style="margin-bottom:6px"><summary><b>${+m.slice(5)}월</b> 퇴원 ${xs.length}${mgMinus({이동:mv,이사:hs})} → 보정 <b>${xs.length-mv-hs}</b> <span class="sub">${mgFSplit(xs)}</span></summary>
-    <table class="t" style="margin-top:4px"><tr><th>담임</th><th>분야</th><th>학생</th><th>그때 반</th><th>사유</th><th>구분</th><th>명단</th></tr>${xs.map(o=>`<tr><td>${esc(o.resp)}</td><td>${mgFB(o.fld)}</td><td><b>${esc(o.name)}</b></td><td class="sub">${esc(o.cls)}</td><td>${o.e.reason?`<span style="color:${MG_CC[o.e.reason]}">${esc(o.e.reason)}</span>${o.e.sub?' › '+esc(o.e.sub):''}`:'<span class="weak">기록 없음</span>'}</td><td>${o.k?`<b style="color:#d97706">${o.k} (보정 제외)</b>`:''}</td><td class="sub">${mgMD(o.date)}${o.sure?'':' 사라짐?'}</td></tr>`).join('')}</table></details>`}).join('');
+  const ks=months.filter(m=>M[m]).sort().reverse();
+  const on='background:var(--pri);color:#fff;border-color:var(--pri)';
+  const bar=`<div class="row" style="margin-bottom:6px"><span class="sub">묶어 보기</span>${[['t','선생님별'],['f','분야별']].map(([v,l])=>`<button class="btn sm" style="${gb===v?on:''}" onclick="mgGB('${v}')">${l}</button>`).join('')}</div>`;
+  if(!ks.length)return bar+'<div class="sub">이 기간 명단 비교 기록이 없어요(1~8월은 시트 기록이라 이름이 없어요).</div>';
+  const cnt=xs=>{const mv=xs.filter(o=>o.k==='이동').length,hs=xs.filter(o=>o.k==='이사').length;return `퇴원 ${xs.length}${mgMinus({이동:mv,이사:hs})} → 보정 <b>${xs.length-mv-hs}</b>`};
+  const row=o=>`<tr><td>${gb==='t'?mgFB(o.fld):esc(o.resp)}</td><td><b>${esc(o.name)}</b></td><td class="sub">${esc(o.cls)}</td><td>${o.e.reason?`<span style="color:${MG_CC[o.e.reason]}">${esc(o.e.reason)}</span>${o.e.sub?' › '+esc(o.e.sub):''}`:'<span class="weak">기록 없음</span>'}</td><td>${o.k?`<b style="color:#d97706">${o.k} (보정 제외)</b>`:''}</td><td class="sub">${mgMD(o.date)}${o.sure?'':' 사라짐?'}</td></tr>`;
+  return bar+ks.map(m=>{const xs=M[m];const G={};xs.forEach(o=>{const g=gb==='t'?o.resp:o.fld;(G[g]||(G[g]=[])).push(o)});
+    const gs=Object.keys(G).sort(gb==='t'?(a,b)=>G[b].length-G[a].length||a.localeCompare(b):(a,b)=>MG_FIELDS.indexOf(a)-MG_FIELDS.indexOf(b));
+    return `<details ${showAll?'open':''} style="margin-bottom:6px"><summary><b>${+m.slice(5)}월</b> ${cnt(xs)} <span class="sub">${mgFSplit(xs)}</span></summary>
+    ${gs.map(g=>`<div style="margin:6px 0 2px"><b>${gb==='t'?esc(g):mgFB(g)}</b> <span class="sub">${cnt(G[g])}${gb==='t'?' · '+mgFSplit(G[g]):''}</span></div>
+    <table class="t">${G[g].sort((a,b)=>gb==='t'?MG_FIELDS.indexOf(a.fld)-MG_FIELDS.indexOf(b.fld):a.resp.localeCompare(b.resp)).map(row).join('')}</table>`).join('')}</details>`}).join('');
 }
 function mgTeach(q){
   const Qs=mgQuarters(),sel=q.get('q')||Qs[Qs.length-1][0],ex=mg().auto.cfg.excluded;
