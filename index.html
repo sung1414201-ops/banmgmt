@@ -254,7 +254,7 @@ window.addEventListener('hashchange',()=>{if(NAVSKIP){NAVSKIP=false;updateBack()
 function goBack(){if(NAVST.length>1){NAVST.pop();NAVSKIP=true;location.hash=NAVST[NAVST.length-1]}else location.hash='#/'}
 document.addEventListener('DOMContentLoaded',updateBack);
 /* 새 버전 알림: 사이트에 새 버전이 올라오면 화면 아래에 알려줘요 */
-const BUILD_ID='20261203161018';
+const BUILD_ID='20261203161227';
 async function checkNewVersion(){
   if(BUILD_ID==='dev'||!/^https?:/.test(location.protocol))return;
   try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());
@@ -1623,7 +1623,7 @@ const mgMD=d=>d?(+d.slice(5,7))+'/'+(+d.slice(8,10)):'';
 function mgStepLabel(st){return `${mgMD(st.from.slice(0,10))} → ${mgMD(st.date)} (${esc(st.tab.replace(' 명단',''))})`}
 function mgmtPage(app,t,q){
   const M=mg(),A=M.auto;
-  const T=[['week','이번 주'],['teach','담임별 퇴원'],['cards','퇴원생 카드'],['why','사유 정리'],['rep','퇴원보고서'],['map','반·담임 기록']];
+  const T=[['week','이번 주'],['teach','담임별 퇴원'],['cards','퇴원 기록 점검'],['why','사유 정리'],['rep','퇴원보고서'],['map','반·담임 기록']];
   const head=`<div class="row"><h2 style="margin:0">관리 · 인원과 퇴원</h2><span class="sub">${A?'명단 기준 '+mgMD(A.snaps[A.snaps.length-1].date)+' · 계산 '+esc(A.built.replace('T',' ').slice(5,16)):'아직 데이터 없음'}</span><span class="sp"></span><button class="btn sm" onclick="mgExport()" ${A?'':'disabled'}>엑셀로 받기</button></div>
   <div class="tabs">${T.map(([k,n])=>`<a class="${t===k?'on':''}" href="#/mgmt?t=${k}">${n}</a>`).join('')}</div>`;
   if(!A&&t==='rep')return app.innerHTML=head+mgRepPage(q);
@@ -1696,29 +1696,23 @@ function mgQSel(Qs,sel){return `<div class="row" style="margin-bottom:10px"><b>�
 function mgAllOuts(){const A=mg().auto,o=[];if(!A)return o;A.steps.forEach(st=>{st.outs.forEach(x=>o.push(Object.assign({date:st.date,ck:st.date+'|'+x.key},x)));});
   A.steps.forEach(st=>mgEvents(st).filter(e=>e.type==='퇴원'&&!st.outs.some(x=>x.key===e.key)).forEach(e=>o.push({date:st.date,ck:st.date+'|'+e.key,key:e.key,name:e.name,resp:e.resp||'',cls:e.from||'',sure:true,mineOnly:true})));
   o.forEach(x=>{if(!x.fld)x.fld=mgField(x.cls,x.area)});return o.sort((a,b)=>b.date.localeCompare(a.date))}
-function mgCards(q){
-  const all=mgAllOuts(),sel=q.get('k'),f=q.get('f')||'',fl=q.get('fl')||'',ed=q.get('e')||'';
-  const only=q.get('u')==='1';const E=o=>mgEff(o);
-  const base=all.filter(o=>(!f||o.resp===f)&&mgFOk(fl,o.fld));const show=base.filter(o=>!only||!E(o).reason);const ts=[...new Set(all.map(o=>o.resp))].sort();
-  const nRep=base.filter(o=>E(o).how==='보고서').length,nMe=base.filter(o=>E(o).how==='직접').length,nNo=base.filter(o=>!E(o).reason).length;
-  const go=(k,v)=>`mgCardsGo('${k}',${v})`;
-  const card=o=>{const c=(mg().user.cards||{})[o.ck]||{},e=E(o),open=ed===o.ck||(sel===o.ck&&!e.reason);
-    const head=`<div class="row" style="flex-wrap:wrap">${mgFB(o.fld)}<b>${esc(o.name)}</b><span class="badge">${esc(o.resp||'담임?')}</span><span class="sub">${esc(o.cls)} · ${mgMD(o.date)} 명단${o.kind==='전출'?' · <b style="color:#d97706">기타퇴원(이동)</b>':o.sure?'':' · <span class="weak">사라짐(확인)</span>'}</span><span class="sp"></span>
-      ${e.reason?`<b style="color:${MG_CC[e.reason]}">${esc(e.reason)}</b>${e.sub?' <span class="badge">'+esc(e.sub)+'</span>':''} <span class="sub">${e.how==='보고서'?'📄 보고서':'✍ 직접'}</span>`:'<span class="weak">사유 없음</span>'}
-      <a class="sub" href="javascript:${go('e',open?"''":"'"+esc(o.ck)+"'")}">${open?'접기':e.reason?'고치기':'자세히'}</a></div>`;
-    const line=e.reason?`<div class="sub" style="margin-top:2px">${esc(e.memo||'')}${e.rep?` <a href="#/mgmt?t=rep&id=${e.rep.id}">보고서 원문</a>`:''}</div>`
-      :(open?'':`<div class="row" style="margin-top:4px"><span class="sub">주된 사유</span>${MG_REASONS.map(r=>`<button class="btn sm" onclick="mgCard('${esc(o.ck)}','reason','${r}')">${r}</button>`).join('')}</div>`);
-    const full=open?`${mgReasonUI(o,c)}
-    <input style="width:100%;margin-top:6px" placeholder="메모 한 줄" value="${esc(c.memo||'')}" onchange="mgCard('${esc(o.ck)}','memo',this.value)">
-    <div style="margin-top:6px">${(c.consults||[]).map((x,i)=>`<div class="sub">📞 ${esc(x.d)} · ${esc(x.who)} — ${esc(x.txt)} <a href="javascript:mgConsultDel('${esc(o.ck)}',${i})">삭제</a></div>`).join('')}
-    <div class="row"><input type="date" id="cd_${i2(o.ck)}" value="${today()}" style="width:140px"><input id="cw_${i2(o.ck)}" placeholder="누가(어머님 등)" style="width:120px"><input id="ct_${i2(o.ck)}" placeholder="상담 내용" style="flex:1;min-width:160px"><button class="btn sm" onclick="mgConsultAdd('${esc(o.ck)}')">상담 추가</button></div></div>
-    ${e.how==='보고서'?'<div class="sub">위에서 고르면 보고서 사유 대신 직접 고른 사유를 써요.</div>':''}`:'';
-    return `<div class="card" id="c_${esc(o.ck)}" style="padding:8px 10px;${sel===o.ck?'border-color:var(--pri)':''}">${head}${line}${full}</div>`};
-  return `<div class="row" style="margin-bottom:8px;flex-wrap:wrap"><b>분야</b><select onchange="${go('fl','this.value')}">${[['','전체'],['정규','정규'],['보조','보조(PL·단과·내신)'],...MG_FIELDS.slice(1).map(x=>[x,x])].map(([v,l])=>`<option value="${v}" ${v===fl?'selected':''}>${l}</option>`).join('')}</select>
-   <b>담임</b><select onchange="${go('f','this.value')}"><option value="">전체</option>${ts.map(t=>`<option ${t===f?'selected':''}>${esc(t)}</option>`).join('')}</select>
-   <label class="row"><input type="checkbox" ${only?'checked':''} onchange="${go('u',"this.checked?'1':''")}"> 사유 없는 학생만</label></div>
-  <div class="note">${base.length}명 — ${mgFSplit(base)}<br>사유: 📄 퇴원보고서에서 자동 ${nRep} · ✍ 직접 ${nMe} · <b class="${nNo?'weak':''}">없음 ${nNo}</b>${nNo?` <span class="sub">(${mgFSplit(base.filter(o=>!E(o).reason))}) — PL·단과는 보고서를 안 쓰는 경우가 많아요. 버튼 하나만 눌러 두면 돼요.</span>`:''}</div>
-  <div style="display:grid;gap:6px">${show.map(card).join('')||'<div class="note">해당 퇴원생이 없어요.</div>'}</div>`;
+function mgCards(q){ // 퇴원생 기록 점검: 담임별로 '사유 기록이 없는 퇴원생'을 찾는 용도(작성은 퇴원보고서에서)
+  const all=mgAllOuts(),fl=q.get('fl')||'',qq=q.get('q')||'',sel=q.get('k')||'';
+  const Qs=[...new Set(all.map(o=>mgQof(o.date.slice(0,7)).q))].sort();
+  const L=all.filter(o=>mgFOk(fl,o.fld)&&(!qq||mgQof(o.date.slice(0,7)).q===qq)).map(o=>Object.assign({},o,{e:mgEff(o)}));
+  const by={};L.forEach(o=>(by[o.resp||'담임?']||(by[o.resp||'담임?']=[])).push(o));
+  const T=Object.keys(by).sort((a,b)=>by[b].filter(o=>!o.e.reason).length-by[a].filter(o=>!o.e.reason).length||by[b].length-by[a].length);
+  const miss=L.filter(o=>!o.e.reason).length,go=(k,v)=>`mgCardsGo('${k}',${v})`;
+  const row=o=>`<tr style="${o.e.reason?'':'background:#fff1f1'}${sel===o.ck?';outline:2px solid var(--pri)':''}"><td>${mgFB(o.fld)}</td><td><b>${esc(o.name)}</b>${o.kind==='전출'?' <span class="sub">(이동)</span>':''}</td><td class="sub">${esc(o.cls)}</td><td class="sub">${mgMD(o.date)}${o.sure?'':'?'}</td>
+    <td>${o.e.reason?`<b style="color:${MG_CC[o.e.reason]}">${esc(o.e.reason)}</b>${o.e.sub?' › '+esc(o.e.sub):''}<div class="sub">${esc(o.e.memo||'')}</div>`:'<b class="weak">기록 없음</b>'}</td>
+    <td class="sub">${o.e.rep?`<a href="#/mgmt?t=rep&id=${o.e.rep.id}">📄 보고서</a>`:o.e.reason?esc(o.e.src||'직접'):'—'}</td></tr>`;
+  return `<div class="note">목적: 명단에서 빠진 퇴원생마다 <b>퇴원 사유 기록(퇴원보고서)이 있는지</b> 담임별로 확인해요. 사유는 그룹웨어 퇴원보고서에서 자동으로 붙고, <b style="color:#dc2626">빨간 줄</b> = 보고서·기록이 없는 학생 → 담임 선생님께 확인하거나 보고서 작성 요청. 이 화면에서 따로 쓸 필요는 없어요.</div>
+  <div class="row" style="margin:8px 0;flex-wrap:wrap"><b>분야</b><select onchange="${go('fl','this.value')}">${[['','전체'],['정규','정규'],['보조','보조(PL·단과·내신)'],...MG_FIELDS.slice(1).map(x=>[x,x])].map(([v,l])=>`<option value="${v}" ${v===fl?'selected':''}>${l}</option>`).join('')}</select>
+   <b>분기</b><select onchange="${go('q','this.value')}"><option value="">전체</option>${Qs.map(k=>`<option value="${k}" ${k===qq?'selected':''}>${mgQof(k).name}</option>`).join('')}</select>
+   <span class="sub">퇴원 ${L.length}명 (${mgFSplit(L)}) · 기록 있음 ${L.length-miss} · <b class="${miss?'weak':''}">기록 없음 ${miss}</b></span></div>
+  ${T.map(t=>{const xs=by[t].sort((a,b)=>(!!a.e.reason-!!b.e.reason)||b.date.localeCompare(a.date)),m=xs.filter(o=>!o.e.reason).length;
+    return `<div class="card" style="padding:8px 10px;margin-bottom:8px"><div class="row"><b style="font-size:16px">${esc(t)}</b><span class="sub">퇴원 ${xs.length} (${mgFSplit(xs)})</span><span class="sp"></span>${m?`<b class="weak">기록 없음 ${m}</b>`:'<span class="sub" style="color:#16a34a">모두 기록 있음 ✓</span>'}</div>
+    <table class="t" style="margin-top:4px">${xs.map(row).join('')}</table></div>`}).join('')||'<div class="note">해당 퇴원생이 없어요.</div>'}`;
 }
 function mgCardsGo(k,v){const p=new URLSearchParams((location.hash.split('?')[1])||'');p.set('t','cards');p.delete('k');if(v)p.set(k,v);else p.delete(k);location.hash='#/mgmt?'+p.toString()}
 const i2=s=>String(s).replace(/[^\w가-힣]/g,'_');
