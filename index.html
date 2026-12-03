@@ -254,7 +254,7 @@ window.addEventListener('hashchange',()=>{if(NAVSKIP){NAVSKIP=false;updateBack()
 function goBack(){if(NAVST.length>1){NAVST.pop();NAVSKIP=true;location.hash=NAVST[NAVST.length-1]}else location.hash='#/'}
 document.addEventListener('DOMContentLoaded',updateBack);
 /* 새 버전 알림: 사이트에 새 버전이 올라오면 화면 아래에 알려줘요 */
-const BUILD_ID='20261203153716';
+const BUILD_ID='20261203154119';
 async function checkNewVersion(){
   if(BUILD_ID==='dev'||!/^https?:/.test(location.protocol))return;
   try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());
@@ -380,8 +380,8 @@ function trend(arr){ // 앞쪽 기록 대 최근 기록을 비교해 개선·하
 let GP='m';
 function setGP(v){GP=v;render()}
 const pad2=n=>String(n).padStart(2,'0');
-function bKey(date,mode){const y=date.slice(0,4),m=+date.slice(5,7);return mode==='m'?y+'-'+pad2(m):mode==='q'?y+'-Q'+Math.ceil(m/3):'all'}
-function bLabel(k,mode){return mode==='m'?`${k.slice(2,4)}년 ${+k.slice(5)}월`:mode==='q'?`${k.slice(2,4)}년 ${k.slice(6)}분기`:'전체'}
+function bKey(date,mode){let y=+date.slice(0,4),m=+date.slice(5,7);if(mode==='m')return y+'-'+pad2(m);if(mode!=='q')return 'all';if(m<3){y--;m+=12}return y+'-Q'+pad2(m<6?3:m<9?6:m<12?9:12)} // 분기 = 3~5·6~8·9~11·12~2월(2026-12 변경)
+function bLabel(k,mode){if(mode==='q'){const s=+k.slice(6);return `${k.slice(2,4)}년 ${s}~${s===12?2:s+2}월`}return mode==='m'?`${k.slice(2,4)}년 ${+k.slice(5)}월`:'전체'}
 function fillB(b){const r=b.recs;b.p=avg(r.map(x=>x.p));b.cls=avg(r.map(x=>x.avg==null?x.p:x.avg));
   const ex=r.filter(x=>x.t==='exam'),dl=r.filter(x=>x.t==='daily'),q=r.filter(x=>x.n>=2);
   b.pe=ex.length?avg(ex.map(x=>x.p)):null;b.pd=dl.length?avg(dl.map(x=>x.p)):null;b.rk=q.length?avg(q.map(x=>x.rank/x.n)):null;b.n=r.length;return b}
@@ -473,7 +473,7 @@ function barChart(B){
 function bucketTable(B){
   return `<table class="t"><tr><th>기간</th><th>기록</th><th>평균</th><th class="hide-s">정규</th><th class="hide-s">일일</th><th>반 평균</th><th>변화</th><th>반 안 위치</th></tr>${B.map((b,i)=>{const d=i?b.p-B[i-1].p:null;return `<tr><td>${esc(b.label)}</td><td>${b.n}</td><td><b>${f0(b.p)}%</b></td><td class="hide-s">${pctS(b.pe)}</td><td class="hide-s">${pctS(b.pd)}</td><td>${pctS(b.cls)}</td><td style="color:${d==null?'#888':d>0?'#16a34a':d<0?'#dc2626':'#888'}">${d==null?'-':sgn(d)+'%p'}</td><td>${b.rk==null?'-':'상위 '+Math.round(b.rk*100)+'%'}</td></tr>`}).join('')}</table>`;
 }
-const periodBtns=(mode)=>`<div class="row" style="margin-bottom:10px">${[['m','월별'],['q','분기별'],['a','전체']].map(([m,t])=>`<button class="btn sm ${mode===m?'pri':''}" onclick="setGP('${m}')">${t}</button>`).join('')}<span class="sub">분기는 1~3월·4~6월·7~9월·10~12월 기준이에요.</span></div>`;
+const periodBtns=(mode)=>`<div class="row" style="margin-bottom:10px">${[['m','월별'],['q','분기별'],['a','전체']].map(([m,t])=>`<button class="btn sm ${mode===m?'pri':''}" onclick="setGP('${m}')">${t}</button>`).join('')}<span class="sub">분기는 3~5월·6~8월·9~11월·12~2월 기준이에요.</span></div>`;
 function recTable(R){
   return `<table class="t"><tr><th>날짜</th><th>구분</th><th>반</th><th>시험·단원</th><th>점수</th><th>반 내 등수</th><th class="hide-s">반 평균</th></tr>${R.slice().reverse().map(r=>`<tr><td>${esc(r.date)}</td><td>${r.t==='exam'?'정규':'일일'}</td><td>${esc((cls(r.cid)||{}).name||'')}</td><td>${esc(r.name)}</td><td><b>${fmt(r.sc)}</b>/${fmt(r.max)} <span class="sub">(${f0(r.p)}%)</span></td><td>${r.n>=2?r.rank+'/'+r.n:'-'}</td><td class="hide-s">${fmt(Math.round(r.avg/100*r.max*10)/10)}</td></tr>`).join('')}</table>`;
 }
