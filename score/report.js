@@ -6,8 +6,7 @@ const f0 = v => v == null ? '-' : String(Math.round(v * 10) / 10);
 function classLabel(c) { return c ? c.name + (c.no > 1 ? ' (' + c.no + ')' : '') : ''; }
 function studentClass(db, s, e) {
   if (e.cls) return classLabel(db.classes[e.cls]);
-  const names = s.classes.map(k => db.classes[k]).filter(Boolean);
-  return classLabel(names.find(c => c.block === '초·중등') || names[0]);
+  return classLabel(mainClass(db, s));
 }
 
 function defaultNotice(e) {

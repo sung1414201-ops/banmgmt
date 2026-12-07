@@ -232,11 +232,40 @@ body { word-break: keep-all; }
   input, select, textarea { font-size: 16px; }
   .cols aside { max-height: 260px; }
   .cols section { scroll-margin-top: 8px; }
+  #app #ofound td:last-child { white-space: normal; min-width: 130px; }
+  #app #ofound th, #app #ofound td { padding: 7px 6px; }
+  .nw { white-space: nowrap; }
+}
+
+/* 태블릿·폰: 넓은 표는 표 안에서 옆으로 넘기고 이름 칸은 고정 */
+@media screen and (max-width: 1100px) {
   #app table.list { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
   .list th, .list td { white-space: nowrap; }
   .list tr > :first-child { position: sticky; left: 0; z-index: 1; background: #fff; }
   .list tr > th:first-child, .list .foot td:first-child { background: #f0f4f9; }
   #app #ofound td:last-child { white-space: normal; min-width: 130px; }
-  #app #ofound th, #app #ofound td { padding: 7px 6px; }
-  .nw { white-space: nowrap; }
+  .pastgrid th, .pastgrid td, .check th, .check td { padding-left: 10px; padding-right: 10px; }
+  .lessons, .compose { grid-template-columns: 1fr; }
+  .cols section { min-width: 0; }
+  #app .pastgrid table.list { display: table; width: 100%; overflow: hidden; }
 }
+@media screen and (min-width: 761px) and (max-width: 1100px) {
+  .cols { gap: 14px; }
+  .cols aside { width: 196px; }
+  .cols section { padding: 16px; }
+  #app { padding: 18px 16px 40px; }
+  #top { gap: 8px; padding: 10px 16px; }
+  #nav { flex: 1 0 100%; gap: 2px; }
+  #nav button { padding: 6px 11px; }
+  input, select, textarea { font-size: 16px; }
+  #app button { min-height: 36px; }
+}
+.stepper { display: flex; gap: 6px; align-items: center; }
+.stepper select { min-width: 150px; text-align: center; font-weight: 700; color: #14365c; }
+#app .stepper button.arrow { min-width: 42px; font-size: 18px; line-height: 1.2; color: #1968b3; }
+#app .stepper button:disabled { opacity: .35; cursor: default; }
+
+/* 학년별 시험: 반 구분 줄 */
+#app .entry tr.classrow > td { background: #e8f1fa; color: #14508f; font-weight: 700; padding-top: 7px; padding-bottom: 7px; position: static; }
+.entry tr.classrow span { position: sticky; left: 12px; }
+.round { max-width: 640px; }

@@ -33,15 +33,15 @@ function viewPaper() {
     const rows = list.filter(r => paperKey(r) === key);
     const months = [...new Set(rows.map(r => r.year * 100 + r.month))].sort((a, b) => a - b);
     const side = (rs, c) => cell(rs.filter(r => r.campus === c));
-    return `<h3>${esc(rows[0].fam)} ${esc(rows[0].level)} · ${rows[0].ver ? 'V' + rows[0].ver : '버전 미확인'}</h3>
+    return `<div><h3>${esc(rows[0].fam)} ${esc(rows[0].level)} · ${rows[0].ver ? 'V' + rows[0].ver : '버전 미확인'}</h3>
       <p><label>단원 <input data-unit="${esc(key)}" value="${esc((db.papers[key] || {}).unit || '')}" placeholder="한 번만 적으면 됩니다" class="range"></label></p>
       <table class="list term"><tr><th>시험 본 달</th><th>서초</th><th>대치</th><th>합친 평균</th></tr>
       ${months.map(m => { const rs = rows.filter(r => r.year * 100 + r.month === m); return `<tr><td>${String(m).slice(2, 4)}년 ${m % 100}월</td><td>${side(rs, '서초')}</td><td>${side(rs, '대치')}</td><td>${cell(rs)}</td></tr>`; }).join('')}
-      <tr class="foot"><td>전체</td><td>${side(rows, '서초')}</td><td>${side(rows, '대치')}</td><td><b>${cell(rows)}</b></td></tr></table>`;
+      <tr class="foot"><td>전체</td><td>${side(rows, '서초')}</td><td>${side(rows, '대치')}</td><td><b>${cell(rows)}</b></td></tr></table></div>`;
   }).join('');
   return `<h2>시험지 비교</h2>
     <p class="empty">같은 시험지를 치른 학생들의 평균입니다. 2025·2026년 학력평가·분기고사 성적표가 들어 있고, 열리지 않은 파일은 빠져 있습니다.</p>
-    ${pick('pf', groups, view.pf)}${pick('pc', courses, view.pc)}${pick('pk', kinds, view.pk, k => k === '학평' ? '학력평가' : '분기고사')}${blocks}`;
+    ${pick('pf', groups, view.pf)}${pick('pc', courses, view.pc)}${pick('pk', kinds, view.pk, k => k === '학평' ? '학력평가' : '분기고사')}<div class="pastgrid">${blocks}</div>`;
 }
 
 document.addEventListener('click', ev => {

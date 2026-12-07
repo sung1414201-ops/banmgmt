@@ -79,10 +79,38 @@ function dropTeachers(db, names) {
   (db.moves || []).forEach(m => { m.moved = m.moved.filter(there); m.left = m.left.filter(there); m.added = m.added.filter(there); });
 }
 
+/* 새 명단이 학년이 올라간 명단인가: '같은 번호'보다 '한 학년 위'로 맞는 학생이 더 많으면 그렇다 */
+function isNewSchoolYear(db, present) {
+  const there = new Set(Object.values(db.students).filter(s => s.status === '재원' && s.grade).map(s => s.name + '|' + s.grade));
+  let same = 0, up = 0;
+  present.forEach(key => {
+    const p = parseKey(key);
+    if (!p.grade) return;
+    if (there.has(p.name + '|' + p.grade)) same++;
+    if (there.has(p.name + '|' + (p.grade - 1))) up++;
+  });
+  return up >= 5 && up > same * 2;
+}
+
+/* 전원 한 학년 올림(기록은 학생에게 그대로 붙어 있다) */
+function promoteGrades(db, at) {
+  Object.values(db.students).forEach(s => {
+    if (!s.grade) return;
+    s.grade += 1;
+    s.key = s.key.replace(/(\d{1,2})$/, String(s.grade));
+  });
+  (db.promotions = db.promotions || []).push(at);
+}
+
+/* 그 시험 뒤로 학년이 몇 번 올라갔는지 */
+const yearsSince = (db, date) => (db.promotions || []).filter(at => at > date).length;
+
 function mergeRoster(db, roster) {
   ensureGroups(db);
   if (!roster || !roster.readAt || roster.readAt <= db.rosterAt) return null;
   const present = new Set(roster.classes.flatMap(c => c.members));
+  const promoted = isNewSchoolYear(db, present);
+  if (promoted) promoteGrades(db, roster.readAt.slice(0, 10));
   const byKey = {};
   Object.values(db.students).forEach(s => { byKey[s.key] = s; });
   const first = !db.rosterAt;
@@ -150,7 +178,7 @@ function mergeRoster(db, roster) {
     if (renamed.length || moved.length || newIds.length || left.length) db.moves.push(result);
   }
   db.rosterAt = roster.readAt;
-  return { added: newIds.length, gone, tab: roster.tab, renamed: result ? result.renamed.length : 0, moved: result ? result.moved.length : 0 };
+  return { promoted, added: newIds.length, gone, tab: roster.tab, renamed: result ? result.renamed.length : 0, moved: result ? result.moved.length : 0 };
 }
 
 /* 자동기록.js (매쏠로지 점수) 반영. 손으로 넣은 점수는 덮지 않는다. */
@@ -158,6 +186,8 @@ function applyAuto(db, list) {
   const out = { applied: 0, skipped: [] };
   (list || []).forEach(r => {
     const seen = db.applied.includes(r.id);
+    /* 학년이 올라간 뒤에는 지난해 기록의 이름·학년 번호가 달라졌으므로 다시 채우지 않는다 */
+    if (seen && yearsSince(db, r.date)) return;
     if (!db.classes[r.cls]) { if (!seen) out.skipped.push(r.id + ': 반을 찾지 못함'); return; }
     let e = db.exams.find(x => x.kind === 'nm' && x.cls === r.cls && x.date === r.date);
     /* 이미 넣었던 기록을 지운 경우는 다시 만들지 않는다. 남아 있으면 빈 칸만 채운다. */
@@ -233,7 +263,8 @@ const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOff
 function newExam(db, kind, init) {
   const date = init.date || today();
   const gid = init.cls ? db.classes[init.cls].gid : null;
-  const prev = db.exams.filter(x => x.kind === kind && (!init.cls || x.gid === gid)).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+  const before = db.exams.filter(x => x.kind === kind && (!init.cls || x.gid === gid)).sort((a, b) => a.date < b.date ? 1 : -1);
+  const prev = before.find(x => init.cls || !init.grade || x.grade === init.grade) || before[0];
   const track = init.cls ? trackOf(db, db.classes[init.cls]) : null;
   const months = (track && track.months) || 2;
   /* 반 과정이 있으면 과목·범위를 채워 준다. 같은 분기에 직접 고친 범위가 있으면 그것을 따른다. */
@@ -303,6 +334,15 @@ function daysOf(key) {
 }
 const daysTag = key => daysOf(key) ? ` <em class="days">${daysOf(key)}</em>` : '';
 
+/* 학년별 시험에서 학생이 속한 대표 반: 정규반 먼저, 그다음 구분·반 이름 순 */
+const classRank = (db, c) => [c.block === '초·중등' ? 0 : 1, GROUPS.indexOf(trackOf(db, c).group), c.name];
+const compareClass = (db, a, b) => {
+  if (!a || !b) return (a ? 0 : 1) - (b ? 0 : 1);
+  const x = classRank(db, a), y = classRank(db, b);
+  return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'ko', { numeric: true });
+};
+const mainClass = (db, s) => s.classes.map(k => db.classes[k]).filter(Boolean).sort((a, b) => compareClass(db, a, b))[0] || null;
+
 function trackOf(db, c) {
   const t = Object.assign(guessTrack(c.name), (db.courses || {})[c.gid]);
   t.program = !t.months ? 'etc' : t.months === 3 || /^(FIT|MM|BM)/.test(c.name) ? 'fit' : 'gs';
@@ -347,9 +387,10 @@ const examInClass = (db, e, key) => !!e.cls && (e.gid === db.classes[key].gid
 /* 이 시험에 보여 줄 학생: 현재 반(학년) 학생 + 점수가 있는 학생 + 직접 추가한 학생 */
 function roomOf(db, e) {
   const ids = new Set([...e.extra, ...Object.keys(e.scores).filter(id => nums(e.scores[id]).length)]);
+  const years = e.cls ? 0 : yearsSince(db, e.date);
   Object.values(db.students).forEach(s => {
     if (s.status !== '재원') return;
-    if (e.cls ? s.classes.some(k => db.classes[k] && db.classes[k].gid === e.gid) : s.grade === e.grade) ids.add(s.id);
+    if (e.cls ? s.classes.some(k => db.classes[k] && db.classes[k].gid === e.gid) : s.grade - years === e.grade) ids.add(s.id);
   });
   return [...ids].map(id => db.students[id]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }

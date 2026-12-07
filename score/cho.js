@@ -9,11 +9,17 @@ function viewChoPast() {
   if (!months.includes(view.om)) view.om = months[0];
   const label = m => `${String(m).slice(2, 4)}년 ${m % 100}월`;
   const tabs = (name, values, now, text) => `<p class="tabs">${values.map(v => `<button data-${name}="${v}" class="${v === now ? 'on' : ''}">${text(v)}</button>`).join('')}</p>`;
+  /* 달이 많아 화살표(이전·다음)와 목록으로 고른다. months 는 최근 달부터 */
+  const stepper = (values, now, text) => {
+    const i = values.indexOf(now);
+    const arrow = (v, mark, name) => `<button class="arrow" ${v ? `data-om="${v}"` : 'disabled'} aria-label="${name}">${mark}</button>`;
+    return `<p class="stepper">${arrow(values[i + 1], '‹', '이전 시험')}<select id="oms">${values.map(v => `<option value="${v}"${v === now ? ' selected' : ''}>${text(v)}</option>`).join('')}</select>${arrow(values[i - 1], '›', '다음 시험')}</p>`;
+  };
   return `<div class="past"><h2>지난 기록</h2>
     <p class="empty">서초 성적표 파일에 있던 점수입니다. 고치는 곳이 아니라 보는 곳입니다.</p>
     <p class="find"><label>학생 이름으로 찾기 <input id="oq" class="range" placeholder="이름 입력" value="${esc(view.oq || '')}"></label></p>
     <div id="ofound">${choFound()}</div>
-    ${tabs('og', grades, view.og, gradeLabel)}${tabs('om', months, view.om, label)}
+    ${tabs('og', grades, view.og, gradeLabel)}${stepper(months, view.om, label)}
     <div class="pastgrid">${mine.filter(g => g.y * 100 + g.m === view.om).map(choTable).join('')}</div></div>`;
 }
 
@@ -51,6 +57,11 @@ if (typeof document !== 'undefined') {
     if (!b) return;
     if (b.dataset.og) view.og = +b.dataset.og;
     else view.om = +b.dataset.om;
+    render();
+  });
+  document.addEventListener('change', ev => {
+    if (ev.target.id !== 'oms') return;
+    view.om = +ev.target.value;
     render();
   });
   document.addEventListener('input', ev => {
