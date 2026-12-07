@@ -255,7 +255,7 @@ window.addEventListener('hashchange',()=>{if(NAVSKIP){NAVSKIP=false;updateBack()
 function goBack(){if(NAVST.length>1){NAVST.pop();NAVSKIP=true;location.hash=NAVST[NAVST.length-1]}else location.hash='#/'}
 document.addEventListener('DOMContentLoaded',updateBack);
 /* 새 버전 알림: 사이트에 새 버전이 올라오면 화면 아래에 알려줘요 */
-const BUILD_ID='20261205234421';
+const BUILD_ID='20261207145601';
 async function checkNewVersion(){
   if(BUILD_ID==='dev'||!/^https?:/.test(location.protocol))return;
   try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());
@@ -1696,6 +1696,8 @@ function mgCancel(ck){const U=mg().user,C=U.cancel||(U.cancel={});
   C[ck]={why,d:today()};save();render();toast('퇴원에서 뺐어요 (다음 월요일 정리 때 Claude 가 명단 기록에도 반영)')}
 // 정규 우선: PL·단과·내신 퇴원인데 같은 학생의 앞선 '정규' 퇴원보고서가 있으면 → 이미 정규 퇴원으로 집계됐을 가능성
 function mgPrevJung(o){if(!MG_SUBF.includes(o.fld)||mgRepFor(o))return null;const n=mgNm(o.name),t=Date.parse(o.date);let b=null;mgReps().forEach(r=>{if(r.fld!=='정규'||mgNm(r.n)!==n)return;const dt=Date.parse(r.d);if(dt<t&&dt>t-400*864e5&&(!b||r.d>b.d))b=r});return b}
+// 명단 퇴원생이 셈하는 달(2026-12-07): 퇴원보고서의 셈하는 달(최종출석 기준 mgRMon)이 명단 비교 달의 바로 전달이면 전달로 셈. 보고서가 없으면 명단 비교 달 그대로. 두 달 이상 앞선 보고서는 다른 퇴원일 수 있어 당기지 않음
+function mgOutMon(o){const m=o.date.slice(0,7);if(mg().user.shift5===false)return m;const r=mgRepFor(o);if(!r)return m;const d=new Date(m+'-01T00:00:00');d.setDate(0);const p=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');return r.mon===p?p:m}
 function mgTeachStats(q){ // q = 분기 첫 달 'YYYY-MM'. 관리인원 = 그 분기 달마다 월말 명단 인원의 평균(분기 평균), 최대는 참고
   const A=mg().auto,Q=mgQof(q),win=Q.months,R={};
   const mk=t=>R[t]||(R[t]={max:0,out:0,move:0,house:0,adj:0,unsure:0,names:[],first:null,last:null,fld:{},fadj:{},sum:0,fs:{}});
@@ -1703,7 +1705,7 @@ function mgTeachStats(q){ // q = 분기 첫 달 'YYYY-MM'. 관리인원 = 그 �
   sn.forEach((x,i)=>Object.entries(x.teachers).forEach(([t,n])=>{const r=mk(t);r.max=Math.max(r.max,n);if(i===0)r.first=n;r.last=n}));
   const me={};sn.forEach(x=>me[x.date.slice(0,7)]=x);const ms=Object.values(me),nm=ms.length;
   ms.forEach(x=>Object.entries(x.teachers).forEach(([t,n])=>{const r=mk(t);r.sum+=n;Object.entries((x.tf||{})[t]||{}).forEach(([f,v])=>r.fs[f]=(r.fs[f]||0)+v)}));
-  A.steps.filter(st=>win.includes(st.date.slice(0,7))).forEach(st=>mgOuts(st).forEach(o0=>{if(A.cfg.excluded.includes(o0.resp))return;const o=Object.assign({date:st.date,ck:st.date+'|'+o0.key},o0),ff=o.fld||mgField(o.cls,o.area);o.fld=ff;if(ff==='경시·과고')o.resp=MG_GS_RESP;const r=mk(o.resp),k=mgOutKind(o);r.out++;r.fld[ff]=(r.fld[ff]||0)+1;if(mgAdjK(k))r.move++;else{if(k==='이사')r.house++;r.fadj[ff]=(r.fadj[ff]||0)+1}if(!o.sure)r.unsure++;r.names.push(o.name+(k?'('+k+')':''))}));
+  A.steps.forEach(st=>mgOuts(st).forEach(o0=>{if(A.cfg.excluded.includes(o0.resp))return;const o=Object.assign({date:st.date,ck:st.date+'|'+o0.key},o0);if(!win.includes(mgOutMon(o)))return;const ff=o.fld||mgField(o.cls,o.area);o.fld=ff;if(ff==='경시·과고')o.resp=MG_GS_RESP;const r=mk(o.resp),k=mgOutKind(o);r.out++;r.fld[ff]=(r.fld[ff]||0)+1;if(mgAdjK(k))r.move++;else{if(k==='이사')r.house++;r.fadj[ff]=(r.fadj[ff]||0)+1}if(!o.sure)r.unsure++;r.names.push(o.name+(k?'('+k+')':''))}));
   Object.values(R).forEach(r=>{r.adj=r.out-r.move;r.avg=nm?r.sum/nm:null;r.favg={};Object.entries(r.fs).forEach(([f,v])=>r.favg[f]=v/nm);r.rate=r.avg?r.adj/r.avg*100:null;r.rateMax=r.max?r.adj/r.max*100:null;r.rateJ=r.favg.정규?(r.fadj.정규||0)/r.favg.정규*100:null});
   return {win,R,name:Q.name,nm};
 }
@@ -1861,7 +1863,7 @@ const mgQR=q=>MGC['q'+q]||(MGC['q'+q]=mgQRows(q));
 // 퇴원 학생 통합 목록: 명단 비교 퇴원생 + (명단과 짝이 없는) 퇴원보고서. src = 명단 | 보고서(명단 비교 없는 달) | 보고서에만(명단 있는 달인데 명단엔 없음)
 function mgStuAll(){if(MGC.all)return MGC.all;const A=mg().auto,ex=(A&&A.cfg.excluded)||[],stepM=new Set((A?A.steps:[]).map(s=>s.date.slice(0,7))),out=[],used=new Set();
   mgAllOuts(true).forEach(o=>{const r=mgRepFor(o);if(r)used.add(r.id)});
-  mgAllOuts().forEach(o=>{if(ex.includes(o.resp)||MG_HIGH.includes(o.resp))return;const e=mgEff(o);out.push({date:o.date,mon:o.date.slice(0,7),name:o.name,cls:o.cls,resp:o.resp||'담임?',fld:o.fld,area:o.area||'',k:mgOutKind(o),e,src:'명단',sure:o.sure,ck:o.ck,kind:o.kind,rep:mgRepFor(o)})});
+  mgAllOuts().forEach(o=>{if(ex.includes(o.resp)||MG_HIGH.includes(o.resp))return;const e=mgEff(o);out.push({date:o.date,mon:mgOutMon(o),name:o.name,cls:o.cls,resp:o.resp||'담임?',fld:o.fld,area:o.area||'',k:mgOutKind(o),e,src:'명단',sure:o.sure,ck:o.ck,kind:o.kind,rep:mgRepFor(o)})});
   mgReps().forEach(r=>{if(MG_HIGH.includes(r.t)||ex.includes(r.t)||used.has(r.id)||r.dup)return;const dt=r.fin||r.d,m=r.mon;const k=r.cat==='학원 내 이동'?'이동':r.fld==='내신'?'내신':(r.cat==='이사·전학'&&r.sub!=='건강')?'이사':'';
     out.push({date:dt,mon:m,name:r.n,cls:r.cls,resp:r.t,fld:r.fld,area:r.area||'',k,e:{reason:r.cat,sub:r.sub,memo:r.sum,rep:r},src:stepM.has(m)?'보고서에만':'보고서',sure:true,rep:r})});
   return MGC.all=out.sort((a,b)=>b.date.localeCompare(a.date))}
