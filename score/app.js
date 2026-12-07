@@ -188,7 +188,8 @@ function viewGrade() {
   return `<h2>${KINDS[k].label}</h2>
     <p>${gs.map(g => `<button data-grade="${g}" class="${g === view.grade ? 'on' : ''}">${gradeLabel(g)}</button>`).join(' ')}</p>
     <p>${gradeLabel(view.grade)} 재원 ${n}명 <button class="primary" data-new="${k}">+ 새 시험</button></p>
-    ${examRows(db.exams.filter(e => e.kind === k && e.grade === view.grade))}`;
+    ${examRows(db.exams.filter(e => e.kind === k && e.grade === view.grade))}
+    ${k === 'cho' && typeof viewChoPast === 'function' ? viewChoPast() : ''}`;
 }
 
 function viewEntry() {
@@ -336,6 +337,12 @@ function viewBackup() {
 
 /* 선생님 목록은 바깥을 누르면 닫는다 */
 document.addEventListener('click', ev => { const p = $('#teachers details[open]'); if (p && !p.contains(ev.target)) p.open = false; }, true);
+
+/* 폰: 반을 고르면 아래 내용으로 내려간다 */
+document.addEventListener('click', ev => {
+  if (!ev.target.closest('button.cls') || !matchMedia('(max-width: 760px)').matches) return;
+  setTimeout(() => { const s = $('.cols section'); if (s) s.scrollIntoView(); }, 0);
+});
 
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button, tr[data-exam], tr[data-cls]');

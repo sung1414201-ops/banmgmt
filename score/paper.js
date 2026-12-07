@@ -10,6 +10,7 @@ function paperGroup(r) {
   return '기타';
 }
 
+
 function viewPaper() {
   const all = window.PAPERS || [];
   if (!all.length) return '<h2>시험지 비교</h2><p class="empty">평균 자료가 없습니다. 아래 \'새 자료 불러오기\'로 최신 데이터 파일을 넣으세요.</p>';
@@ -39,7 +40,7 @@ function viewPaper() {
       <tr class="foot"><td>전체</td><td>${side(rows, '서초')}</td><td>${side(rows, '대치')}</td><td><b>${cell(rows)}</b></td></tr></table>`;
   }).join('');
   return `<h2>시험지 비교</h2>
-    <p class="empty">같은 시험지를 치른 학생들의 평균입니다. 지금은 2026년 학력평가·분기고사 성적표까지 들어 있고, 열리지 않은 파일은 빠져 있습니다.</p>
+    <p class="empty">같은 시험지를 치른 학생들의 평균입니다. 2025·2026년 학력평가·분기고사 성적표가 들어 있고, 열리지 않은 파일은 빠져 있습니다.</p>
     ${pick('pf', groups, view.pf)}${pick('pc', courses, view.pc)}${pick('pk', kinds, view.pk, k => k === '학평' ? '학력평가' : '분기고사')}${blocks}`;
 }
 

@@ -1,6 +1,7 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap');
 /* 화면 + A4 성적표 */
 * { box-sizing: border-box; }
-body { margin: 0; font-family: 'Do', 'Do Regular', 'Malgun Gothic', sans-serif; font-size: 14px; color: #1d2430; background: #f4f6f9; }
+body { margin: 0; font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; font-size: 14.5px; line-height: 1.55; letter-spacing: -0.01em; color: #1d2430; background: #f4f6f9; -webkit-font-smoothing: antialiased; }
 h1, h2, h3, #top b { font-family: 'Know', 'Know Bold', 'Malgun Gothic', sans-serif; }
 h2 { margin: 4px 0 12px; font-size: 20px; }
 h3 { margin: 16px 0 8px; font-size: 15px; }
@@ -94,7 +95,7 @@ body.previewing #print { display: block; background: #8b929c; min-height: 100vh;
 .printbar { position: sticky; top: 0; display: flex; gap: 10px; align-items: center; padding: 10px 18px; background: #14365c; color: #fff; z-index: 2; }
 .printbar button { color: #1d2430; }
 .printbar button.primary { color: #fff; }
-.page { width: 210mm; height: 297mm; margin: 16px auto; padding: 14mm 14mm 12mm; background: #fff; position: relative; overflow: hidden; font-size: 12.5px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.page { font-family: 'Do', 'Do Regular', 'Malgun Gothic', sans-serif; line-height: normal; letter-spacing: normal; width: 210mm; height: 297mm; margin: 16px auto; padding: 14mm 14mm 12mm; background: #fff; position: relative; overflow: hidden; font-size: 12.5px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
 .page h1 { margin: 0 0 14px; text-align: center; font-size: 25px; }
 .page h1 small { display: block; font-size: 13px; font-weight: normal; color: #556; margin-top: 4px; }
 .page h2 { font-size: 15px; margin: 14px 0 6px; }
@@ -144,7 +145,6 @@ body.previewing #print { display: block; background: #8b929c; min-height: 100vh;
 }
 
 /* 기록 */
-.tabs { margin: 0 0 10px; }
 details { margin: 4px 0; }
 summary { cursor: pointer; padding: 3px 0; }
 summary small, .videos label small { color: #778; }
@@ -152,9 +152,6 @@ pre.kept { margin: 4px 0 6px; padding: 10px 12px; background: #fff8e7; border: 1
 input.wide { width: 100%; }
 .videos .hand { margin-top: 8px; }
 @media screen and (max-width: 820px) { .page { zoom: .6; } }
-
-.tabs { display: flex; gap: 0; border-bottom: 2px solid #1968b3; margin: 14px 0 0; }
-.tabs button { border-radius: 8px 8px 0 0; border-bottom: none; margin-right: 3px; }
 
 .bookmark{display:inline-block;padding:8px 16px;border:1px dashed #1968b3;border-radius:8px;color:#1968b3;font-weight:bold;cursor:grab}
 [data-mfpaste]{width:100%;max-width:520px}
@@ -172,3 +169,74 @@ input.wide { width: 100%; }
 .picker > div button.on { background: #1968b3; color: #fff; font-weight: bold; }
 em.days { font-style: normal; font-size: 12px; font-weight: 600; color: #1968b3; background: #e8f1fa; border-radius: 4px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
 h2 em.days { font-size: 14px; vertical-align: 2px; }
+
+/* 화면 다듬기 (A4 성적표 .page 는 그대로) */
+@media screen {
+  #top { padding: 12px 24px; gap: 22px; box-shadow: 0 2px 8px #0001; }
+  #top b { font-size: 19px; }
+  #nav { gap: 6px; }
+  #nav button { padding: 6px 14px; border-radius: 999px; font-weight: 500; }
+  #nav button:hover { background: #ffffff1f; color: #fff; }
+  #nav button.on, #nav button.on:hover { background: #fff; color: #14365c; font-weight: 700; }
+  #teachers { padding: 9px 24px; border-bottom: 1px solid #dbe3ec; }
+  #app { padding: 24px 24px 48px; }
+  h2 { margin: 6px 0 14px; font-size: 22px; letter-spacing: -0.02em; }
+  h3 { margin: 22px 0 10px; font-size: 16px; }
+  #app button { padding: 6px 14px; border-color: #d3dbe5; border-radius: 8px; line-height: 1.5; }
+  #app button:hover { border-color: #1968b3; }
+  #app button.on, #app button.primary { border-color: #1968b3; font-weight: 700; }
+  #app button.danger { border-color: #e3b3ae; }
+  #app button.cls { padding: 9px 12px; margin-bottom: 5px; font-weight: 500; }
+  #app .chip.absent { border-color: #d9534f; }
+  input, select, textarea { padding: 7px 11px; border-color: #d3dbe5; border-radius: 8px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #1968b333; border-color: #1968b3; }
+  .cols { gap: 20px; }
+  .cols section { padding: 20px 24px; border-radius: 14px; box-shadow: 0 1px 4px #14365c0d; }
+  aside h3 { margin: 16px 0 6px; }
+  #app .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #app .tabs button { white-space: nowrap; border-radius: 999px; }
+  table.list { border-collapse: separate; border-spacing: 0; border: 1px solid #dfe6ee; border-radius: 12px; overflow: hidden; font-variant-numeric: tabular-nums; }
+  .list th, .list td { padding: 8px 14px; border-bottom-color: #edf1f6; }
+  .list th { background: #f0f4f9; font-weight: 700; font-size: 13px; color: #47566b; }
+  .list tr:last-child > td { border-bottom: none; }
+  .list .foot td { background: #f7f9fc; font-weight: 700; }
+  #app .entry input.num { padding: 5px 9px; }
+  .banner { border-radius: 10px; padding: 11px 15px; }
+
+  /* 초등모의 지난 기록 */
+  .past { margin-top: 32px; padding: 22px 24px 26px; background: #fff; border: 1px solid #dde3ea; border-radius: 14px; box-shadow: 0 1px 4px #14365c0d; }
+  .past h2 { margin-top: 0; }
+  .past > .find { margin: 14px 0; }
+  #ofound table { max-width: 820px; margin-bottom: 18px; }
+  .pastgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 8px 20px; align-items: start; margin-top: 6px; }
+  .pastgrid > div { min-width: 0; overflow-x: auto; }
+  .pastgrid h3 { margin-top: 12px; }
+  .pastgrid th:not(:first-child), .pastgrid td:not(:first-child) { text-align: center; }
+}
+@media screen and (max-width: 760px) {
+  #top { padding: 10px 14px; gap: 10px; }
+  #teachers { padding: 8px 14px; }
+  #app { padding: 14px 12px 36px; }
+  .past, .cols section { padding: 14px 12px; }
+  .list th, .list td { padding: 7px 8px; }
+}
+
+/* 폰 */
+body { word-break: keep-all; }
+@media screen and (max-width: 760px) {
+  #top { gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 0 10px; }
+  #top b { padding: 0 14px; font-size: 18px; }
+  #nav { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; padding: 0 10px; scrollbar-width: none; }
+  #nav::-webkit-scrollbar { display: none; }
+  #nav button { flex: none; white-space: nowrap; }
+  input, select, textarea { font-size: 16px; }
+  .cols aside { max-height: 260px; }
+  .cols section { scroll-margin-top: 8px; }
+  #app table.list { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
+  .list th, .list td { white-space: nowrap; }
+  .list tr > :first-child { position: sticky; left: 0; z-index: 1; background: #fff; }
+  .list tr > th:first-child, .list .foot td:first-child { background: #f0f4f9; }
+  #app #ofound td:last-child { white-space: normal; min-width: 130px; }
+  #app #ofound th, #app #ofound td { padding: 7px 6px; }
+  .nw { white-space: nowrap; }
+}
