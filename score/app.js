@@ -27,12 +27,23 @@ function save() {
   try { Store.save(db); } catch (e) { alert('저장에 실패했습니다. 백업 파일을 먼저 내려받으세요.'); }
 }
 
+const FULL_VIEW = ['성우진', '한승희', '정예운', '김나연', '박수현'];
 const PAGES = [['cls', '반별 성적'], ['paper', '시험지 비교'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업']];
 
 function nav() {
   $('#nav').innerHTML = PAGES.map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
   const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
-  $('#teachers').innerHTML = '<span>선생님</span>' + ['', ...ts].map(t => `<button data-teacher="${esc(t)}" class="${t === teacher ? 'on' : ''}">${esc(t || '전체')}</button>`).join('');
+  /* 선생님 로그인(window.ME)이 생기면: 본인 탭만, 전체는 아래 다섯 분만. 지금(실장 로그인)은 전부 보인다. */
+  const me = window.ME || '';
+  const full = !me || FULL_VIEW.includes(me);
+  if (!full) teacher = me;
+  const old = $('#teachers .strip'), left = old ? old.scrollLeft : 0;
+  $('#teachers').innerHTML = '<span>선생님</span><button class="arrow" data-slide="-1" aria-label="왼쪽">‹</button><div class="strip">'
+    + (full ? ['', ...ts] : [me]).map(t => `<button data-teacher="${esc(t)}" class="${t === teacher ? 'on' : ''}">${esc(t || '전체')}</button>`).join('')
+    + '</div><button class="arrow" data-slide="1" aria-label="오른쪽">›</button>';
+  const strip = $('#teachers .strip'), on = strip.querySelector('.on');
+  strip.scrollLeft = left;
+  if (on && (on.offsetLeft < strip.scrollLeft || on.offsetLeft + on.offsetWidth > strip.scrollLeft + strip.clientWidth)) strip.scrollLeft = on.offsetLeft - 20;
 }
 
 function render() {
@@ -330,6 +341,7 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest('button, tr[data-exam], tr[data-cls]');
   if (!t) return;
   const d = t.dataset;
+  if (d.slide) { const s = $('#teachers .strip'); s.scrollBy({ left: +d.slide * s.clientWidth * 0.7, behavior: 'smooth' }); return; }
   const e = db.exams.find(x => x.id === view.exam);
   if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
   else if (d.cls) { view.cls = d.cls; view.term = ''; }

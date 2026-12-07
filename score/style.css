@@ -162,3 +162,10 @@ input.wide { width: 100%; }
 
 .bookmark{display:inline-block;padding:8px 16px;border:1px dashed #1968b3;border-radius:8px;color:#1968b3;font-weight:bold;cursor:grab}
 [data-mfpaste]{width:100%;max-width:520px}
+
+#teachers { flex-wrap: nowrap; }
+#teachers span { white-space: nowrap; }
+#teachers .strip { position: relative; flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+#teachers .strip::-webkit-scrollbar { display: none; }
+#teachers .strip button { flex: none; white-space: nowrap; }
+#teachers button.arrow { flex: none; font-size: 20px; line-height: 1; padding: 6px 12px; margin: 0 4px 4px 0; border: 1px solid #c8d2de; border-radius: 8px; }
