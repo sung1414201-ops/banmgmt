@@ -167,7 +167,8 @@ function cacheSave() {
   }, 800);
 }
 const millis = v => v && v.toMillis ? v.toMillis() : v || 0;
-const SLACK = 5 * 60 * 1000;   // 시각 어긋남 여유: 이만큼 앞부터 다시 확인한다
+const SLACK = 5 * 60 * 1000;   // 이 기기 시각으로 기준을 잡을 때의 여유
+const OVERLAP = 10 * 1000;     // 서버 시각 기준: 거의 동시에 저장된 것을 놓치지 않을 만큼만 겹쳐 읽는다
 const BUNDLE_AFTER = 60;       // 묶음 뒤에 바뀐 기록이 이만큼 쌓이면 실장 화면이 새로 묶는다
 
 /* 저장소에서 확인된 문서 하나를 기기 사본에 넣는다. 새것이면 true */
@@ -202,7 +203,7 @@ async function firstDocs(full) {
 
 /* 바뀐 것만 받는 연결 하나. 첫 응답을 기다렸다가, 그 뒤로는 화면에 바로 반영 */
 function listenChanges() {
-  const from = firebase.firestore.Timestamp.fromMillis(Math.max(0, CACHE.since - SLACK));
+  const from = firebase.firestore.Timestamp.fromMillis(Math.max(0, CACHE.since - OVERLAP));
   return new Promise((ok, no) => {
     let first = true;
     col().where('st', '>', from).onSnapshot({ includeMetadataChanges: true }, snap => {
