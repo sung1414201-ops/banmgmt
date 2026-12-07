@@ -62,6 +62,23 @@ function inheritGroups(db, before, rosterClasses, idsOf) {
 }
 
 /* 개강명단 반영: 새 학생은 추가, 빠진 학생은 지우지 않고 '명단에 없음' 표시. 반 이동은 db.moves 에 남긴다. */
+/* 넣지 않기로 한 담임의 반을 지운다. 그 반에만 있고 점수가 없는 학생도 함께 지운다. */
+function dropTeachers(db, names) {
+  const gone = new Set(Object.values(db.classes).filter(c => (names || []).includes(c.teacher)).map(c => c.key));
+  if (!gone.size) return;
+  const hasScore = id => db.exams.some(e => e.scores[id]);
+  Object.values(db.students).forEach(s => {
+    const mine = [...s.classes, ...s.past];
+    if (!mine.some(k => gone.has(k))) return;
+    s.classes = s.classes.filter(k => !gone.has(k));
+    s.past = s.past.filter(k => !gone.has(k));
+    if (!s.classes.length && !s.past.length && !hasScore(s.id)) delete db.students[s.id];
+  });
+  gone.forEach(k => delete db.classes[k]);
+  const there = x => db.students[x.id || x];
+  (db.moves || []).forEach(m => { m.moved = m.moved.filter(there); m.left = m.left.filter(there); m.added = m.added.filter(there); });
+}
+
 function mergeRoster(db, roster) {
   ensureGroups(db);
   if (!roster || !roster.readAt || roster.readAt <= db.rosterAt) return null;
