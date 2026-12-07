@@ -165,6 +165,7 @@ function mfReceive(rows) {
 if (typeof document !== 'undefined') {
   window.addEventListener('message', ev => {
     if (ev.origin !== MF_ORIGIN || !ev.data || ev.data.type !== 'score-mf') return;
+    if (typeof view === 'undefined') return;   // 사이트가 다 켜지기 전: 대답하지 않으면 매쏠로지 쪽이 다시 보낸다
     ev.source.postMessage({ type: 'score-mf-ack' }, MF_ORIGIN);
     if (!mfPending) mfReceive(ev.data.rows);
   });
