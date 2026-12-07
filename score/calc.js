@@ -61,6 +61,25 @@ function inheritGroups(db, before, rosterClasses, idsOf) {
   return from;
 }
 
+/* 개강명단에는 나뉘어 있지만 실제로는 한 반으로 운영할 때(반합치기.json → roster.join = [[없어지는 반, 남는 반]]).
+   학생·시험·업무보고를 남는 반으로 옮긴다. mergeRoster 보다 먼저 부른다. */
+function joinClasses(db, roster, lists) {
+  ((roster || {}).join || []).forEach(([from, to]) => {
+    const a = roster.classes.find(c => c.key === from), b = roster.classes.find(c => c.key === to);
+    if (!b) return;
+    if (a) { b.members = [...new Set([...b.members, ...a.members])]; roster.classes = roster.classes.filter(c => c !== a); }
+    (lists || []).forEach(list => (list || []).forEach(r => { if (r.cls === from) r.cls = to; }));
+    const A = db.classes[from], B = db.classes[to];
+    if (!A || !B) return;
+    ensureGroups(db);
+    db.exams.forEach(e => { if (e.cls === from) { e.cls = to; e.gid = B.gid; } });
+    Object.values(db.students).forEach(s => {
+      if (s.classes.includes(from)) s.classes = [...new Set(s.classes.map(k => k === from ? to : k))];
+    });
+    A.active = false;
+  });
+}
+
 /* 개강명단 반영: 새 학생은 추가, 빠진 학생은 지우지 않고 '명단에 없음' 표시. 반 이동은 db.moves 에 남긴다. */
 /* 넣지 않기로 한 담임의 반을 지운다. 그 반에만 있고 점수가 없는 학생도 함께 지운다. */
 function dropTeachers(db, names) {

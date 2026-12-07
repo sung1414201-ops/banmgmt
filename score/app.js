@@ -9,6 +9,7 @@ let teacher = localStorage.getItem('seochoScore.teacher') || '';
 (function boot() {
   dropTeachers(db, (window.ROSTER || {}).drop);
   if (((window.ROSTER || {}).drop || []).includes(teacher)) teacher = '';
+  joinClasses(db, window.ROSTER, [window.AUTO, window.LESSONS]);
   const m = mergeRoster(db, window.ROSTER);
   if (m && saved) notes.push(`${m.tab} 반영: 반 이름 바뀜 ${m.renamed}개, 반 옮긴 학생 ${m.moved}명, 새 학생 ${m.added}명, 명단에서 빠진 학생 ${m.gone}명(기록은 보존). 자세한 것은 '학생' 메뉴.`);
   const o = applyOld(db, window.OLD);
