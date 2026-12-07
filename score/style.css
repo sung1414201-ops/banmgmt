@@ -23,8 +23,24 @@ input.bad { border-color: #b3261e; background: #fdecea; }
 #nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
 #nav button { background: transparent; border-color: transparent; color: #cfdcec; }
 #nav button.on { background: #fff; color: #14365c; }
-#top .who { color: #cfdcec; }
-#top select { color: #1d2430; }
+#teachers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 18px; background: #fff; border-bottom: 2px solid #1968b3; }
+#teachers span { margin-right: 4px; color: #14365c; font-weight: bold; }
+#teachers button { padding: 5px 13px; border-radius: 18px; }
+#teachers button.on { font-weight: bold; }
+.course { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 8px; }
+.course input { width: 100px; }
+.course .hint { margin: 0; }
+.slots th { width: 110px; }
+.slots td.add { width: 110px; text-align: right; }
+.slots button small { color: #778; }
+.wide { overflow-x: auto; }
+.term td, .term th { white-space: nowrap; }
+.check tr[data-cls] { cursor: pointer; }
+.check tr[data-cls]:hover { background: #f2f7fd; }
+.check .done { color: #1d6b35; }
+.check .part { color: #8a5a00; }
+.check .none { color: #a0a8b4; }
+body.previewing #teachers { display: none; }
 #app { max-width: 1180px; margin: 0 auto; padding: 16px; }
 .banner { padding: 9px 13px; margin-bottom: 10px; border-radius: 8px; background: #fff4d6; border: 1px solid #eed58f; }
 .hint { color: #667; font-size: 12.5px; margin: 6px 0; line-height: 1.5; }
@@ -125,7 +141,7 @@ body.previewing #print { display: block; background: #8b929c; min-height: 100vh;
 @media print {
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { background: #fff; }
-  #top, #app, .printbar { display: none !important; }
+  #top, #teachers, #app, .printbar { display: none !important; }
   body.previewing #print { display: block; background: none; padding: 0; min-height: 0; }
   .page { margin: 0; box-shadow: none; page-break-after: always; break-after: page; }
   .page:last-child { page-break-after: auto; break-after: auto; }

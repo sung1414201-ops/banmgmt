@@ -221,23 +221,82 @@ function newExam(db, kind, init) {
   const date = init.date || today();
   const gid = init.cls ? db.classes[init.cls].gid : null;
   const prev = db.exams.filter(x => x.kind === kind && (!init.cls || x.gid === gid)).sort((a, b) => a.date < b.date ? 1 : -1)[0];
-  const subjects = prev ? prev.subjects.map(s => ({ name: s.name, range: '', max: s.max }))
+  const track = init.cls ? trackOf(db, db.classes[init.cls]) : null;
+  const months = (track && track.months) || 2;
+  /* 반 과정이 있으면 과목·범위를 채워 준다. 같은 분기에 직접 고친 범위가 있으면 그것을 따른다. */
+  const old = name => prev && prev.subjects.find(s => s.name === name);
+  const same = prev && termInfo(prev.date, months).key === termInfo(date, months).key;
+  const subjects = track && track.subjects.length
+    ? track.subjects.map(s => ({ name: s.name, range: (same && old(s.name) && old(s.name).range) || s.range, max: old(s.name) ? old(s.name).max : s.max }))
+    : prev ? prev.subjects.map(s => ({ name: s.name, range: '', max: s.max }))
     : kind === 'cho' ? [{ name: '교과', range: '', max: 100 }, { name: '경시', range: '', max: 50 }]
     : kind === 'jung' ? [{ name: '1회', range: '', max: 100 }, { name: '2회', range: '', max: 100 }]
     : [{ name: '기본', range: '', max: 100 }, { name: '심화', range: '', max: 100 }];
   const e = {
-    id: 'e' + (db.seq++), kind, date, cls: init.cls || null, gid, grade: init.grade || 0,
+    /* 여러 사람이 동시에 만들어도 겹치지 않는 번호 */
+    id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, date, months, cls: init.cls || null, gid, grade: init.grade || 0,
     subjects, notice: null, scores: {}, extra: []
   };
   db.exams.push(e);
   return e;
 }
 
+/* ── 반 묶음·과정·분기 ──
+   GS 는 두 달(1~2, 3~4 …), FIT·MM 은 석 달(12~2, 3~5, 6~8, 9~11). 과정은 반 이름에서 추측하고 반 화면에서 고칠 수 있다. */
+const GROUPS = ['GS 고등', 'GS 중등', 'GS 초등', 'FIT 중등', 'FIT 초등', '단과·개별·PL', '프리미엄관'];
+const HIGH_PREV = { '공수1상': '3-2', '공수1하': '공수1상', '공수2상': '공수1상', '공수2하': '공수1하', '대수상': '공수2', '대수하': '공수2하',
+  '미적1상': '대수상', '미적1하': '대수하', '미적2상': '미적1상', '미적2하': '미적1하' };
+
+function prevSemester(n, s, elementary) {
+  if (s === 2) return n + '-1';
+  return !elementary && n === 1 ? '6-2' : (n - 1) + '-2';
+}
+
+function guessTrack(name) {
+  const etc = { group: GROUPS[5], months: 0, basic: '', deep: '' };
+  if (/PL|단과|개진|개별|맞춤|현행|중대기|\d부|^\d|^중 /.test(name)) return etc;
+  const m = name.match(/^(GSTOP|GS|G|FIT|MM|BM)\s*(.+)$/);
+  if (!m) return etc;
+  const [, head, rest] = m;
+  const sem = rest.match(/^(\d)-(\d)/);
+  const fit = head === 'FIT' || head === 'MM' || head === 'BM';
+  const months = fit ? 3 : 2;
+  if (head === 'MM' || head === 'BM') return { group: 'FIT 초등', months, basic: sem ? sem[0] : '', deep: '' };
+  if (sem) {
+    const n = +sem[1], elementary = head === 'G' || n >= 4;
+    const group = fit ? (elementary ? 'FIT 초등' : 'FIT 중등') : (elementary ? 'GS 초등' : 'GS 중등');
+    return { group, months, basic: sem[0], deep: prevSemester(n, +sem[2], elementary) };
+  }
+  const course = rest.replace(/[A-Z]$/, '').trim();
+  return { group: fit ? 'FIT 중등' : 'GS 고등', months, basic: course, deep: HIGH_PREV[course] || '' };
+}
+
+function trackOf(db, c) {
+  const t = Object.assign(guessTrack(c.name), (db.courses || {})[c.gid]);
+  t.program = !t.months ? 'etc' : t.months === 3 || /^(FIT|MM|BM)/.test(c.name) ? 'fit' : 'gs';
+  if (c.block === '프리미엄관') t.group = '프리미엄관';
+  t.kinds = t.program === 'gs' ? ['nm', 'hl'] : t.program === 'fit' ? ['bg'] : ['nm', 'hl', 'bg'];
+  t.subjects = [['기본', t.basic], ['심화', t.deep]].filter(x => x[1]).map(([name, range]) => ({ name, range, max: 100 }));
+  return t;
+}
+
+function termInfo(date, months) {
+  let y = +date.slice(0, 4);
+  const m = +date.slice(5, 7);
+  let from;
+  if (months === 3) {
+    from = m === 12 || m <= 2 ? 12 : m - m % 3;
+    if (m <= 2) y--;
+  } else from = m - (m - 1) % 2;
+  const label = months !== 3 ? `${y}년 ${from}~${from + 1}월` : from === 12 ? `${y}년 12월~${y + 1}년 2월` : `${y}년 ${from}~${from + 2}월`;
+  return { key: y + '-' + String(from).padStart(2, '0'), label };
+}
+
 const yearOf = e => +e.date.slice(0, 4);
 const monthOf = e => +e.date.slice(5, 7);
-/* 누적모의고사는 두 달(1~2월, 3~4월 …) 단위로 누적한다. */
-const termOf = e => yearOf(e) + '-' + Math.floor((monthOf(e) - 1) / 2);
-const termLabel = e => { const t = Math.floor((monthOf(e) - 1) / 2) * 2 + 1; return yearOf(e) + '년 ' + t + '~' + (t + 1) + '월'; };
+/* 누적모의고사는 그 반의 분기(GS 두 달, FIT 석 달) 단위로 누적한다. */
+const termOf = e => termInfo(e.date, e.months || 2).key;
+const termLabel = e => termInfo(e.date, e.months || 2).label;
 
 function termRounds(db, e) {
   return db.exams.filter(x => x.kind === 'nm' && x.gid === e.gid && termOf(x) === termOf(e))

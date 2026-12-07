@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const saved = Store.load();
 let db = saved || emptyDB();
-let view = { page: 'nm', cls: null, grade: 0, exam: null, student: null, q: '' };
+let view = { page: 'cls', term: '', cls: null, grade: 0, exam: null, student: null, q: '' };
 let notes = [];
 let teacher = localStorage.getItem('seochoScore.teacher') || '';
 
@@ -15,6 +15,8 @@ let teacher = localStorage.getItem('seochoScore.teacher') || '';
   if (o.applied) notes.push(`지난 분기 시험 ${o.applied}건을 넣었습니다(실험용, 날짜는 그 달 15일).`);
   if (o.skipped.length) notes.push('넣지 못한 것: ' + o.skipped.join(' / '));
   const a = applyAuto(db, window.AUTO);
+  db.courses = db.courses || {};
+  db.exams.forEach(e => { if (!e.months) e.months = (e.cls && db.classes[e.cls] && trackOf(db, db.classes[e.cls]).months) || 2; });
   if (a.applied) notes.push(`매쏠로지 점수 ${a.applied}건을 반영했습니다.`);
   if (a.skipped.length) notes.push('확인 필요: ' + a.skipped.join(' / '));
   save();
@@ -24,13 +26,12 @@ function save() {
   try { Store.save(db); } catch (e) { alert('저장에 실패했습니다. 백업 파일을 먼저 내려받으세요.'); }
 }
 
-const PAGES = [['nm', '누적모의고사'], ['hl', '학력평가·분기고사'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생'], ['backup', '백업']];
-const kindsOfPage = p => p === 'hl' ? ['hl', 'bg'] : [p];
+const PAGES = [['cls', '반별 성적'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생'], ['backup', '백업']];
 
 function nav() {
   $('#nav').innerHTML = PAGES.map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
   const ts = [...new Set(Object.values(db.classes).filter(c => c.active).map(c => c.teacher).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
-  $('#teacher').innerHTML = '<option value="">전체</option>' + ts.map(t => `<option ${t === teacher ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  $('#teachers').innerHTML = '<span>선생님</span>' + ['', ...ts].map(t => `<button data-teacher="${esc(t)}" class="${t === teacher ? 'on' : ''}">${esc(t || '전체')}</button>`).join('');
 }
 
 function render() {
@@ -65,20 +66,88 @@ function examRows(list, key) {
 }
 
 function viewClass() {
-  const kinds = kindsOfPage(view.page);
   const cls = classList();
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
-  const blocks = [...new Set(cls.map(c => c.block))];
-  const left = blocks.map(b => `<h3>${b}</h3>` + cls.filter(c => c.block === b).map(c =>
-    `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('')).join('');
-  let right = '<p class="empty">왼쪽에서 반을 고르세요.</p>';
-  if (view.cls) {
-    const c = db.classes[view.cls];
-    right = `<h2>${esc(classLabel(c))} <small>${esc(c.teacher)}</small></h2>
-      <p>${kinds.map(k => `<button class="primary" data-new="${k}">+ 새 ${KINDS[k].label}</button>`).join(' ')}</p>
-      ${examRows(db.exams.filter(e => kinds.includes(e.kind) && examInClass(db, e, view.cls)), view.cls)}`;
+  const group = {};
+  cls.forEach(c => { group[c.key] = trackOf(db, c).group; });
+  const left = GROUPS.map(g => {
+    const mine = cls.filter(c => group[c.key] === g);
+    return mine.length ? `<h3>${g}</h3>` + mine.map(c =>
+      `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('') : '';
+  }).join('');
+  return `<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : checkPage(cls.filter(c => c.active))}</section></div>`;
+}
+
+/* 이번 분기에 무엇을 넣었는지 한눈에 */
+function checkPage(cls) {
+  const kinds = ['nm', 'hl', 'bg'];
+  const rows = [];
+  GROUPS.forEach(g => cls.forEach(c => {
+    const t = trackOf(db, c);
+    if (t.group !== g || !t.months) return;
+    const term = termInfo(today(), t.months).key, room = countIn(c.key);
+    const cells = kinds.map(k => {
+      if (!t.kinds.includes(k)) return '<td></td>';
+      const list = db.exams.filter(e => e.kind === k && examInClass(db, e, c.key) && termInfo(e.date, t.months).key === term && scored(e));
+      if (!list.length) return '<td class="none">아직</td>';
+      const part = list.some(e => scored(e) < room);
+      return `<td class="${part ? 'part' : 'done'}">${list.length}회${part ? ' · 빈 칸 있음' : ' ✓'}</td>`;
+    }).join('');
+    rows.push(`<tr data-cls="${esc(c.key)}"><td>${esc(classLabel(c))}</td><td>${g}</td><td>${esc(c.teacher)}</td><td>${termInfo(today(), t.months).label}</td>${cells}</tr>`);
+  }));
+  return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} 이번 분기 입력 확인</h2>
+    <p class="hint">줄을 누르면 그 반으로 갑니다. GS 는 두 달, FIT 은 석 달 단위입니다.</p>
+    ${rows.length ? `<table class="list check"><tr><th>반</th><th>구분</th><th>담임</th><th>분기</th>${kinds.map(k => `<th>${KINDS[k].label}</th>`).join('')}</tr>${rows.join('')}</table>` : '<p class="empty">분기별로 입력하는 반이 없습니다.</p>'}`;
+}
+
+const md = date => +date.slice(5, 7) + '/' + +date.slice(8);
+
+function classPage(c) {
+  const t = trackOf(db, c);
+  const all = db.exams.filter(e => examInClass(db, e, c.key));
+  const months = t.months;
+  const terms = {};
+  if (months) {
+    const now = termInfo(today(), months);
+    terms[now.key] = now.label;
+    all.forEach(e => { const x = termInfo(e.date, months); terms[x.key] = x.label; });
+    if (!terms[view.term]) view.term = now.key;
   }
-  return `<div class="cols"><aside>${left}</aside><section>${right}</section></div>`;
+  const list = (months ? all.filter(e => termInfo(e.date, months).key === view.term) : all).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const room = countIn(c.key);
+  const course = `<div class="course">
+      <label>기본 <input data-course="basic" value="${esc(t.basic)}" placeholder="범위"></label>
+      <label>심화 <input data-course="deep" value="${esc(t.deep)}" placeholder="없음"></label>
+      <label>분기 <select data-course="months">${[[2, '두 달'], [3, '석 달'], [0, '구분 없음']].map(([v, l]) => `<option value="${v}" ${v === t.months ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <span class="hint">반 이름에서 추측한 값입니다. 다르면 고쳐 주세요.</span></div>`;
+  const tabs = months ? `<p class="terms">${Object.keys(terms).sort().map(k => `<button data-term="${k}" class="${k === view.term ? 'on' : ''}">${terms[k]}</button>`).join(' ')}</p>` : '';
+  const slots = `<table class="list slots">${t.kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
+      list.filter(e => e.kind === k).map(e => `<button data-exam="${e.id}">${md(e.date)} <small>${scored(e)}/${Math.max(room, scored(e))}명</small></button>`).join(' ') || '<span class="empty">아직 없음</span>'
+    }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새로 입력'}</button></td></tr>`).join('')}</table>`;
+  return `<h2>${esc(classLabel(c))} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${course}${tabs}${slots}${termTable(c, list)}${lessonList(c)}`;
+}
+
+/* 분기 누적표: 학생 × 시험. 칸은 과목 순서대로 '기본 / 심화' */
+function termTable(c, list) {
+  const done = list.filter(e => scored(e));
+  if (!done.length) return '';
+  const ids = new Set(done.flatMap(e => Object.keys(e.scores).filter(id => nums(e.scores[id]).length)));
+  Object.values(db.students).forEach(s => { if (s.status === '재원' && s.classes.includes(c.key)) ids.add(s.id); });
+  const rows = [...ids].map(id => db.students[id]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const cell = v => v.length && v.some(x => x != null) ? v.map(x => x == null ? '-' : f0(x)).join(' / ') : '';
+  const count = {};
+  const head = done.map(e => { count[e.kind] = (count[e.kind] || 0) + 1; return `<th>${KINDS[e.kind].label.replace('누적모의고사', '누적')}${e.kind === 'nm' ? ' ' + count[e.kind] + '회' : ''}<br><small>${md(e.date)}</small></th>`; }).join('');
+  const width = Math.max(...done.map(e => e.subjects.length));
+  const avg = values => [...Array(width).keys()].map(i => mean(nums(values.map(v => v[i]))));
+  return `<h3>분기 누적 <small>기본 / 심화</small></h3><div class="wide"><table class="list term"><tr><th>이름</th>${head}<th>분기 평균</th></tr>
+    ${rows.map(s => `<tr><td>${esc(s.name)}</td>${done.map(e => `<td>${cell(e.scores[s.id] || [])}</td>`).join('')}<td><b>${cell(avg(done.map(e => e.scores[s.id] || [])).map(x => x == null ? null : x))}</b></td></tr>`).join('')}
+    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cell(stats(e).subs.map(s => s.avg))}</td>`).join('')}<td></td></tr></table></div>`;
+}
+
+function lessonList(c) {
+  const mine = (window.LESSONS || []).filter(l => db.classes[l.cls] && db.classes[l.cls].gid === c.gid && (l.progress || '').trim())
+    .sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 5);
+  return mine.length ? `<h3>최근 진도 <small>업무보고</small></h3><table class="list">${mine.map(l => `<tr><td>${esc(l.date)}</td><td>${esc(l.course)}</td><td>${esc(l.progress)}</td></tr>`).join('')}</table>` : '';
 }
 
 function viewGrade() {
@@ -235,12 +304,19 @@ function viewBackup() {
 }
 
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('button, tr[data-exam]');
+  const t = ev.target.closest('button, tr[data-exam], tr[data-cls]');
   if (!t) return;
   const d = t.dataset;
   const e = db.exams.find(x => x.id === view.exam);
   if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
-  else if (d.cls) view.cls = d.cls;
+  else if (d.cls) { view.cls = d.cls; view.term = ''; }
+  else if (d.term) view.term = d.term;
+  else if (d.teacher !== undefined) {
+    teacher = d.teacher;
+    view.cls = null;
+    localStorage.setItem('seochoScore.teacher', teacher);
+    view.exam = null;
+  }
   else if (d.grade) view.grade = +d.grade;
   else if (d.exam) view.exam = d.exam;
   else if (d.new) {
@@ -295,10 +371,14 @@ document.addEventListener('input', ev => {
 
 document.addEventListener('change', ev => {
   const t = ev.target;
-  if (t.id === 'teacher') {
-    teacher = t.value;
-    localStorage.setItem('seochoScore.teacher', teacher);
-    view.exam = null;
+  if (t.dataset.course) {
+    const c = db.classes[view.cls], now = trackOf(db, c);
+    const next = { basic: now.basic, deep: now.deep, months: now.months };
+    next[t.dataset.course] = t.dataset.course === 'months' ? +t.value : t.value.trim();
+    db.courses[c.gid] = next;
+    db.exams.forEach(e => { if (e.gid === c.gid) e.months = next.months || 2; });
+    view.term = '';
+    save();
     render();
   } else if (t.dataset.sub !== undefined) {
     const e = db.exams.find(x => x.id === view.exam), s = e.subjects[+t.dataset.sub];

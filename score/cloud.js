@@ -1,6 +1,7 @@
 /* 온라인판: 반관리와 같은 방식(구글 로그인 + Firestore).
    공개되는 파일에는 코드만 있고, 학생·점수·진도·영상 목록은 로그인한 허용 계정의 저장소에만 있다.
-   저장 위치: banmgmt/score_meta, score_chunk_N, 문자 기록은 달별 score_log_YYYY-MM_N (반관리 문서 meta·chunk_N 은 건드리지 않는다) */
+   저장 위치: banmgmt/score_meta, score_chunk_N(명단·설정), score_exam_<번호>(시험 하나씩), 문자 기록은 달별 score_log_YYYY-MM_N
+   (반관리 문서 meta·chunk_N 은 건드리지 않는다) */
 const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'app.js', 'msg.js', 'export.js'];
 const CHUNK = 200000;
@@ -10,6 +11,110 @@ let STATE = { data: null, db: null, log: {} };
 /* 문자 기록은 계속 쌓이므로 달별 문서에 나눠 두고, 바뀐 달만 다시 저장한다 */
 const dirty = new Set();
 const monthKey = x => String(x.date || x.at || '').slice(0, 7) || 'etc';
+
+/* ── 시험은 하나씩 따로, 점수는 학생 한 칸씩 저장한다. 여러 사람이 같이 넣어도 서로 지우지 않는다. ── */
+const SENT = {};            // 저장소에 있다고 알고 있는 시험
+let lastBlob = '', examTimer = null, writing = 0;
+const copy = x => JSON.parse(JSON.stringify(x));
+const same = (a, b) => canon(a) === canon(b);
+const canon = x => Array.isArray(x) ? '[' + x.map(canon).join(',') + ']'
+  : x && typeof x === 'object' ? '{' + Object.keys(x).sort().map(k => k + ':' + canon(x[k])).join(',') + '}' : JSON.stringify(x === undefined ? null : x);
+const plainExam = d => { const e = copy(d); delete e.t; delete e.log; delete e.updatedAt; delete e.deleted; e.scores = e.scores || {}; e.extra = e.extra || []; return e; };
+const examDoc = id => FB.store.collection('banmgmt').doc('score_exam_' + id);
+const examQuery = () => FB.store.collection('banmgmt').where('t', '==', 'scoreExam');
+const blobText = () => JSON.stringify({ data: STATE.data, db: STATE.db && Object.assign({}, STATE.db, { exams: [] }) });
+
+function track(promise) {
+  writing++;
+  syncState('저장 중…');
+  promise.then(() => { if (!--writing && !SYNC.pending) syncState('☁ 저장됨'); },
+    () => { writing--; syncState('⚠ 저장 실패 (새로고침 후 확인)'); });
+}
+
+function syncExams() {
+  clearTimeout(examTimer);
+  examTimer = null;
+  const by = (FB.auth.currentUser || {}).email || '';
+  const here = new Set();
+  STATE.db.exams.forEach(e => {
+    here.add(e.id);
+    const now = plainExam(e), old = SENT[e.id];
+    SENT[e.id] = now;
+    if (!old) { track(examDoc(e.id).set(Object.assign({ t: 'scoreExam', updatedAt: Date.now() }, now))); return; }
+    const change = {}, log = [];
+    Object.keys(now).forEach(k => { if (k !== 'scores' && !same(now[k], old[k])) change[k] = now[k]; });
+    new Set([...Object.keys(now.scores), ...Object.keys(old.scores)]).forEach(id => {
+      if (same(now.scores[id], old.scores[id])) return;
+      change['scores.' + id] = now.scores[id] === undefined ? firebase.firestore.FieldValue.delete() : now.scores[id];
+      log.push({ at: new Date().toISOString(), by, id, v: now.scores[id] || null });
+    });
+    if (!Object.keys(change).length) return;
+    if (log.length) change.log = firebase.firestore.FieldValue.arrayUnion(...log);
+    change.updatedAt = Date.now();
+    track(examDoc(e.id).update(change));
+  });
+  /* 지운 시험은 표시만 해 둔다(되살릴 수 있게) */
+  Object.keys(SENT).forEach(id => {
+    if (here.has(id)) return;
+    delete SENT[id];
+    track(examDoc(id).update({ deleted: true, updatedAt: Date.now() }));
+  });
+}
+
+/* 다른 사람·다른 기기에서 넣은 것을 화면에 합친다. 내가 아직 안 보낸 칸은 그대로 둔다. */
+function receive(snap) {
+  let changed = false;
+  snap.docChanges().forEach(c => {
+    if (c.doc.metadata.hasPendingWrites || c.type === 'removed') return;
+    const d = c.doc.data(), id = d.id;
+    const list = STATE.db.exams, i = list.findIndex(e => e.id === id);
+    if (d.deleted) {
+      delete SENT[id];
+      if (i >= 0) { list.splice(i, 1); changed = true; }
+      return;
+    }
+    const remote = plainExam(d), old = SENT[id];
+    if (old && same(old, remote)) return;
+    SENT[id] = copy(remote);
+    changed = true;
+    if (i < 0) { list.push(remote); return; }
+    const mine = list[i];
+    Object.keys(remote).forEach(k => { if (k !== 'scores' && (!old || same(mine[k], old[k]))) mine[k] = remote[k]; });
+    new Set([...Object.keys(remote.scores), ...Object.keys(mine.scores)]).forEach(sid => {
+      if (old && !same(mine.scores[sid], old.scores[sid])) return;
+      if (remote.scores[sid] === undefined) delete mine.scores[sid]; else mine.scores[sid] = remote.scores[sid];
+    });
+  });
+  if (changed) redraw();
+}
+
+function redraw() {
+  if (view.exam && !STATE.db.exams.some(e => e.id === view.exam)) view.exam = null;
+  const at = document.activeElement;
+  if (view.exam && view.page !== 'msg' && at && /INPUT|TEXTAREA/.test(at.tagName)) {
+    /* 입력 중이면 다른 칸의 값만 바꾼다 */
+    const e = STATE.db.exams.find(x => x.id === view.exam);
+    document.querySelectorAll('tr[data-sid] input.score').forEach(box => {
+      if (box === at) return;
+      const v = (e.scores[box.closest('tr').dataset.sid] || [])[+box.dataset.i];
+      box.value = v == null ? '' : v;
+    });
+    refresh();
+  } else if (!at || !/INPUT|TEXTAREA/.test(at.tagName)) render();
+}
+
+async function loadExams(split) {
+  if (!split && STATE.db && (STATE.db.exams || []).length) {
+    /* 처음 한 번: 한 덩어리에 있던 시험을 하나씩 옮긴다(원래 것은 백업 문서에 남긴다) */
+    await FB.store.collection('banmgmt').doc('score_backup_exams').set({ at: Date.now(), data: JSON.stringify(STATE.db.exams) });
+    await Promise.all(STATE.db.exams.map(e => examDoc(e.id).set(Object.assign({ t: 'scoreExam', updatedAt: Date.now() }, plainExam(e)))));
+    SYNC.migrate = true;
+  }
+  const got = await examQuery().get();
+  const list = got.docs.map(x => x.data()).filter(d => !d.deleted).map(plainExam).sort((a, b) => a.date < b.date ? -1 : 1);
+  list.forEach(e => { SENT[e.id] = copy(e); });
+  if (STATE.db) STATE.db.exams = list;
+}
 
 /* log.js 대신: 복사한 문자 기록도 같은 저장소에 */
 const Log = {
@@ -65,6 +170,7 @@ async function cloudStart() {
         JSON.parse(got.map(p => p.data().data).join('')).forEach(x => { STATE.log[x.id] = x; });
       }
       SYNC.rev = m.data().rev;
+      await loadExams(m.data().split);
     }
   } catch (e) {
     if (e && e.code === 'permission-denied') { await FB.auth.signOut(); cloudLogin('이 계정은 사용할 수 없습니다.'); }
@@ -80,6 +186,7 @@ async function cloudStart() {
 
 async function startApp() {
   gate('');
+  lastBlob = SYNC.migrate ? '' : blobText();
   const d = STATE.data;
   document.getElementById('made').textContent = d.made || '';
   window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons;
@@ -87,10 +194,17 @@ async function startApp() {
     await loadScript(f + '?v=' + BUILD_ID);
     if (f === 'calc.js') {
       Store.load = () => STATE.db;
-      Store.save = db => { STATE.db = db; schedulePush(); };
+      Store.save = db => {
+        STATE.db = db;
+        clearTimeout(examTimer);
+        examTimer = setTimeout(syncExams, 700);
+        if (blobText() !== lastBlob) schedulePush();
+      };
     }
   }
   syncState('☁ 저장됨');
+  if (SYNC.migrate) schedulePush();
+  examQuery().onSnapshot(receive, () => syncState('⚠ 실시간 연결 끊김 (새로고침)'));
 }
 
 /* 새 자료(명단·업무보고·영상·점수) 불러오기: 입력한 점수와 문자 기록은 그대로 둔다 */
@@ -129,7 +243,8 @@ async function push() {
     }
     return parts;
   };
-  const parts = cut(JSON.stringify({ data: STATE.data, db: STATE.db }));
+  const text = blobText();
+  const parts = cut(text);
   const months = [...dirty];
   dirty.clear();
   const logParts = months.map(m => [m, cut(JSON.stringify(Object.values(STATE.log).filter(x => monthKey(x) === m)))]);
@@ -141,10 +256,11 @@ async function push() {
       for (let i = parts.length; i < old; i++) tx.delete(FB.chunk(i));
       const logs = Object.assign({}, m.exists ? m.data().logs : {});
       logParts.forEach(([month, list]) => { list.forEach((p, i) => tx.set(FB.logDoc(month, i), { i, data: p })); logs[month] = list.length; });
-      tx.set(FB.meta, { rev: cur + 1, n: parts.length, logs, updatedAt: Date.now() });
+      tx.set(FB.meta, { rev: cur + 1, n: parts.length, logs, split: true, updatedAt: Date.now() });
       return cur + 1;
     });
-    if (!SYNC.pending) syncState('☁ 저장됨');
+    lastBlob = text;
+    if (!SYNC.pending && !writing) syncState('☁ 저장됨');
     return true;
   } catch (e) {
     months.forEach(m => dirty.add(m));
@@ -162,7 +278,7 @@ async function push() {
   }
 }
 
-window.addEventListener('beforeunload', ev => { if (SYNC.pending || SYNC.busy) { ev.preventDefault(); ev.returnValue = ''; } });
+window.addEventListener('beforeunload', ev => { if (examTimer) syncExams(); if (SYNC.pending || SYNC.busy || writing) { ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !FB || !STATE.data || SYNC.pending || SYNC.busy) return;
   const m = await FB.meta.get().catch(() => null);
