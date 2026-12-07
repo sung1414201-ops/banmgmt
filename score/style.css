@@ -23,10 +23,6 @@ input.bad { border-color: #b3261e; background: #fdecea; }
 #nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
 #nav button { background: transparent; border-color: transparent; color: #cfdcec; }
 #nav button.on { background: #fff; color: #14365c; }
-#teachers { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 4px; padding: 8px 18px 0; background: #fff; border-bottom: 2px solid #1968b3; }
-#teachers span { margin: 0 10px 8px 0; color: #14365c; font-weight: bold; }
-#teachers button { padding: 7px 14px; border-radius: 8px 8px 0 0; border-bottom: none; margin-right: 2px; background: #f1f4f8; }
-#teachers button.on { font-weight: bold; background: #1968b3; color: #fff; border-color: #1968b3; }
 .course { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 8px; }
 .course input { width: 100px; }
 .course .hint { margin: 0; }
@@ -163,9 +159,14 @@ input.wide { width: 100%; }
 .bookmark{display:inline-block;padding:8px 16px;border:1px dashed #1968b3;border-radius:8px;color:#1968b3;font-weight:bold;cursor:grab}
 [data-mfpaste]{width:100%;max-width:520px}
 
-#teachers { flex-wrap: nowrap; }
-#teachers span { white-space: nowrap; }
-#teachers .strip { position: relative; flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
-#teachers .strip::-webkit-scrollbar { display: none; }
-#teachers .strip button { flex: none; white-space: nowrap; }
-#teachers button.arrow { flex: none; font-size: 20px; line-height: 1; padding: 6px 12px; margin: 0 4px 4px 0; border: 1px solid #c8d2de; border-radius: 8px; }
+#teachers { display: flex; align-items: center; gap: 10px; padding: 8px 18px; background: #fff; border-bottom: 2px solid #1968b3; }
+#teachers > span { color: #14365c; font-weight: bold; white-space: nowrap; }
+.picker { position: relative; }
+.picker summary { list-style: none; cursor: pointer; min-width: 150px; padding: 7px 14px; border: 1px solid #1968b3; border-radius: 8px; color: #14365c; font-weight: bold; user-select: none; }
+.picker summary::-webkit-details-marker { display: none; }
+.picker summary::after { content: '▾'; float: right; margin-left: 14px; color: #1968b3; }
+.picker[open] summary::after { content: '▴'; }
+.picker > div { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 150px; max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; background: #fff; border: 1px solid #c8d2de; border-radius: 8px; box-shadow: 0 8px 24px #0002; padding: 4px; }
+.picker > div button { text-align: left; border: none; border-radius: 6px; padding: 8px 12px; background: #fff; }
+.picker > div button:hover { background: #eef4fb; }
+.picker > div button.on { background: #1968b3; color: #fff; font-weight: bold; }

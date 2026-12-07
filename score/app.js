@@ -37,13 +37,10 @@ function nav() {
   const me = window.ME || '';
   const full = !me || FULL_VIEW.includes(me);
   if (!full) teacher = me;
-  const old = $('#teachers .strip'), left = old ? old.scrollLeft : 0;
-  $('#teachers').innerHTML = '<span>선생님</span><button class="arrow" data-slide="-1" aria-label="왼쪽">‹</button><div class="strip">'
-    + (full ? ['', ...ts] : [me]).map(t => `<button data-teacher="${esc(t)}" class="${t === teacher ? 'on' : ''}">${esc(t || '전체')}</button>`).join('')
-    + '</div><button class="arrow" data-slide="1" aria-label="오른쪽">›</button>';
-  const strip = $('#teachers .strip'), on = strip.querySelector('.on');
-  strip.scrollLeft = left;
-  if (on && (on.offsetLeft < strip.scrollLeft || on.offsetLeft + on.offsetWidth > strip.scrollLeft + strip.clientWidth)) strip.scrollLeft = on.offsetLeft - 20;
+  const label = t => t ? t + ' 선생님' : '전체';
+  $('#teachers').innerHTML = '<span>선생님</span>' + (full
+    ? `<details class="picker"><summary>${esc(label(teacher))}</summary><div>${['', ...ts].map(t => `<button data-teacher="${esc(t)}" class="${t === teacher ? 'on' : ''}">${esc(t || '전체')}</button>`).join('')}</div></details>`
+    : `<b>${esc(label(me))}</b>`);
 }
 
 function render() {
@@ -337,11 +334,13 @@ function viewBackup() {
     <p>백업에서 되돌리기 <input type="file" id="restore" accept=".json"></p>`;
 }
 
+/* 선생님 목록은 바깥을 누르면 닫는다 */
+document.addEventListener('click', ev => { const p = $('#teachers details[open]'); if (p && !p.contains(ev.target)) p.open = false; }, true);
+
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button, tr[data-exam], tr[data-cls]');
   if (!t) return;
   const d = t.dataset;
-  if (d.slide) { const s = $('#teachers .strip'); s.scrollBy({ left: +d.slide * s.clientWidth * 0.7, behavior: 'smooth' }); return; }
   const e = db.exams.find(x => x.id === view.exam);
   if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
   else if (d.cls) { view.cls = d.cls; view.term = ''; }
