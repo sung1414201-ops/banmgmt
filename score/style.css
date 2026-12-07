@@ -294,3 +294,26 @@ body.previewing #badge { display: none; }
 .page.rep-card .chart { margin-top: 6px; }
 .page.rep-card .notice { margin-top: 4px; border: none; border-radius: 10px; background: #f6f8fa; min-height: 0; padding: 8px 12px; line-height: 1.6; font-size: 11.5px; }
 .page.rep-card .logo { height: 8mm; bottom: 6mm; right: 12mm; }
+
+/* 할 일이 보이는 버튼 · 빈칸 · 성적표 고르기 */
+#app button.todo { background: #fff3cd; border: 1.5px solid #e0a100; color: #6e4a00; font-weight: 700; }
+#app button.full { background: #fff; border: 1px solid #a9d3b5; color: #1d6b35; }
+.slots td.add { width: auto; white-space: nowrap; }
+.slots td button { margin: 2px 0; }
+.blankbar { margin: 8px 0 2px; }
+.blankbar button { padding: 8px 16px; }
+.entry input.score:placeholder-shown { background: #fffbea; border: 1.5px dashed #e0a100; }
+.entry input.score::placeholder { color: #b08900; font-size: 12px; }
+.entry label, .classrow label { cursor: pointer; }
+.entry input[type=checkbox] { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+.classrow small { margin-left: 8px; color: #778; font-weight: 400; }
+.pickbar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 12px; background: #eef4fc; border: 1px solid #c5d8f0; border-radius: 10px; }
+.peers h3 { margin-top: 14px; }
+#app table.list.slots { display: table; width: 100%; }
+.slots td { white-space: normal; }
+@media (max-width: 760px) {
+  .slots tr { display: flex; flex-wrap: wrap; align-items: center; }
+  #app .slots th { flex: 1; width: auto; background: none; }
+  #app .slots td:not(.add) { order: 3; width: 100%; }
+}
+body:has(.pickbar) #badge { bottom: 96px; }

@@ -232,7 +232,7 @@ function textFor(s, room) {
 
 /* ---- 화면 ---- */
 function msgClasses() {
-  return Object.values(db.classes).filter(c => c.active && (!teacher || c.teacher === teacher))
+  return Object.values(db.classes).filter(c => c.active && (!teacher || teaches(db, c, teacher)))
     .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
 
@@ -248,8 +248,10 @@ function groupName(gid, fallback) {
 const recordHtml = r => `<details><summary>${+r.date.slice(5, 7)}/${+r.date.slice(8)} · ${esc(r.name)} <small>${esc(r.cls)}</small></summary>
   <pre class="kept">${esc(r.text)}</pre><button data-m="recopy" data-id="${esc(r.id)}">다시 복사</button></details>`;
 
+const myRecord = r => !teacher || r.teacher === teacher || Object.values(db.classes).some(c => c.gid === r.gid && teaches(db, c, teacher));
+
 function viewRecords() {
-  const all = Log.list().filter(r => !teacher || r.teacher === teacher);
+  const all = Log.list().filter(myRecord);
   const months = [...new Set(all.map(r => r.date.slice(0, 7)))].sort().reverse();
   if (!months.includes(view.month)) view.month = months[0];
   if (!months.length) return '<p class="empty">아직 기록이 없습니다. 문자에서 <b>복사하기</b>를 누르면 여기에 남습니다.</p>';
@@ -259,7 +261,7 @@ function viewRecords() {
 
 function recordList() {
   const q = (view.mq || '').trim();
-  const rows = Log.list().filter(r => (!teacher || r.teacher === teacher) && r.date.startsWith(view.month) && (!q || r.name.includes(q) || r.cls.includes(q)))
+  const rows = Log.list().filter(r => myRecord(r) && r.date.startsWith(view.month) && (!q || r.name.includes(q) || r.cls.includes(q)))
     .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : a.name.localeCompare(b.name, 'ko'));
   const groups = {};
   rows.forEach(r => { (groups[groupName(r.gid, r.cls + ' · ' + r.teacher)] = groups[groupName(r.gid, r.cls + ' · ' + r.teacher)] || []).push(r); });

@@ -1,6 +1,7 @@
-/* 온라인판: 반관리와 같은 방식(구글 로그인 + Firestore).
+/* 온라인판: Firebase 로그인 + Firestore.
+   실장은 구글 계정, 선생님은 이름+코드로 들어온다.
    공개되는 파일에는 코드만 있고, 학생·점수·진도·영상 목록은 로그인한 허용 계정의 저장소에만 있다.
-   저장 위치: banmgmt/score_meta, score_chunk_N(명단·설정), score_exam_<번호>(시험 하나씩), 문자 기록은 달별 score_log_YYYY-MM_N
+   저장 위치: score/ (보안 규칙을 바꾸기 전에는 예전처럼 banmgmt/) 의 score_meta, score_chunk_N(명단·설정), score_exam_<번호>(시험 하나씩), 문자 기록은 달별 score_log_YYYY-MM_N
    (반관리 문서 meta·chunk_N 은 건드리지 않는다) */
 const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'msg.js', 'export.js'];
@@ -20,8 +21,9 @@ const same = (a, b) => canon(a) === canon(b);
 const canon = x => Array.isArray(x) ? '[' + x.map(canon).join(',') + ']'
   : x && typeof x === 'object' ? '{' + Object.keys(x).sort().map(k => k + ':' + canon(x[k])).join(',') + '}' : JSON.stringify(x === undefined ? null : x);
 const plainExam = d => { const e = copy(d); delete e.t; delete e.log; delete e.updatedAt; delete e.deleted; e.scores = e.scores || {}; e.extra = e.extra || []; return e; };
-const examDoc = id => FB.store.collection('banmgmt').doc('score_exam_' + id);
-const examQuery = () => FB.store.collection('banmgmt').where('t', '==', 'scoreExam');
+const col = () => FB.store.collection(FB.col);
+const examDoc = id => col().doc('score_exam_' + id);
+const examQuery = () => col().where('t', '==', 'scoreExam');
 const blobText = () => JSON.stringify({ data: STATE.data, db: STATE.db && Object.assign({}, STATE.db, { exams: [] }) });
 
 function track(promise) {
@@ -145,7 +147,7 @@ function redraw() {
 async function loadExams(split) {
   if (!split && STATE.db && (STATE.db.exams || []).length) {
     /* 처음 한 번: 한 덩어리에 있던 시험을 하나씩 옮긴다(원래 것은 백업 문서에 남긴다) */
-    await FB.store.collection('banmgmt').doc('score_backup_exams').set({ at: Date.now(), data: JSON.stringify(STATE.db.exams) });
+    await col().doc('score_backup_exams').set({ at: Date.now(), data: JSON.stringify(STATE.db.exams) });
     await Promise.all(STATE.db.exams.map(e => examDoc(e.id).set(Object.assign({ t: 'scoreExam', updatedAt: Date.now() }, plainExam(e)))));
     SYNC.migrate = true;
   }
@@ -159,9 +161,133 @@ async function loadExams(split) {
 const Log = {
   get all() { return STATE.log; },
   ready: Promise.resolve(),
-  put(list) { list.forEach(x => { STATE.log[x.id] = x; dirty.add(monthKey(x)); }); if (list.length) schedulePush(); return Promise.resolve(); },
+  put(list) {
+    list.forEach(x => { STATE.log[x.id] = x; dirty.add(monthKey(x)); });
+    if (window.ME) list.forEach(putMine);
+    else if (list.length) schedulePush();
+    return Promise.resolve();
+  },
   list() { return Object.values(STATE.log); }
 };
+
+/* ── 선생님 저장: 명단·설정 덩어리는 건드리지 않고, 문자 기록과 문자에 고친 내용만 자기 문서에 ── */
+const MINE = { logs: {}, base: {}, last: '', timer: null };
+const MSG_FIELDS = ['edit', 'note', 'absent', 'video', 'copied', 'exams', 'handName', 'handScore'];
+const nameKey = name => Array.from(name, c => c.charCodeAt(0).toString(16)).join('');
+const tmsgDoc = () => col().doc('score_tmsg_' + nameKey(window.ME));
+
+function putMine(x) {
+  const month = monthKey(x), mine = (MINE.logs[month] = MINE.logs[month] || {});
+  mine[x.id] = x;
+  track(col().doc(`score_tlog_${FB.auth.currentUser.uid}_${month}`).set({ t: 'scoreTlog', data: JSON.stringify(Object.values(mine)) }));
+}
+
+/* 선생님들이 복사한 문자 기록을 합쳐 읽는다(실장 화면에도 보인다) */
+async function loadTeacherLogs() {
+  const got = await col().where('t', '==', 'scoreTlog').get();
+  const uid = (FB.auth.currentUser || {}).uid;
+  got.docs.forEach(doc => JSON.parse(doc.data().data).forEach(x => {
+    STATE.log[x.id] = x;
+    if (doc.id.startsWith('score_tlog_' + uid + '_')) { const m = monthKey(x); (MINE.logs[m] = MINE.logs[m] || {})[x.id] = x; }
+  }));
+}
+
+async function loadMyMsg() {
+  const msg = (STATE.db.msg = STATE.db.msg || { auto: {} });
+  MINE.base = copy(msg);
+  const snap = await tmsgDoc().get();
+  const saved = snap.exists ? JSON.parse(snap.data().data) : {};
+  MSG_FIELDS.forEach(f => { msg[f] = Object.assign({}, msg[f], saved[f]); });
+  if (saved.pw !== undefined) msg.pw = saved.pw;
+  MINE.last = myMsgText();
+}
+
+function myMsgText() {
+  const msg = STATE.db.msg || {}, out = {};
+  MSG_FIELDS.forEach(f => {
+    const base = (MINE.base || {})[f] || {};
+    Object.entries(msg[f] || {}).forEach(([k, v]) => { if (!same(v, base[k])) (out[f] = out[f] || {})[k] = v; });
+  });
+  if (msg.pw !== (MINE.base || {}).pw) out.pw = msg.pw;
+  return JSON.stringify(out);
+}
+
+function saveMyMsg() {
+  clearTimeout(MINE.timer);
+  MINE.timer = null;
+  const text = myMsgText();
+  if (text === MINE.last) return;
+  MINE.last = text;
+  track(tmsgDoc().set({ t: 'scoreTmsg', data: text }));
+}
+
+/* ── 이름+코드 → 로그인 계정. 코드를 새로 만들면 계정도 새것이 된다 ── */
+async function teacherLoginId(name, code) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(name + '|' + code));
+  return 'score-' + Array.from(new Uint8Array(hash)).slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('') + '@example.com';
+}
+
+/* 실장 전용: 선생님코드.csv 를 고르면 계정을 만들고, 파일에서 빠진(해지) 사람은 못 들어오게 한다 */
+async function makeAccounts(text) {
+  const lines = text.replace(/^\ufeff/, '').split(/\r?\n/).filter(Boolean).map(l => l.split(','));
+  const head = lines.shift() || [], iName = head.indexOf('이름'), iCode = head.indexOf('코드'), iState = head.indexOf('상태');
+  if (iName < 0 || iCode < 0) { alert('선생님코드.csv 파일이 아닙니다.'); return; }
+  const list = lines.map(c => ({ name: (c[iName] || '').trim(), code: (c[iCode] || '').trim().toLowerCase(), state: c[iState] || '' }))
+    .filter(x => x.name && x.code && x.state !== '해지');
+  if (!list.length || !confirm(`선생님 ${list.length}명의 로그인을 준비합니다. 파일에 없는 분은 들어올 수 없게 됩니다. 계속할까요?`)) return;
+  const maker = firebase.apps.find(a => a.name === 'maker') || firebase.initializeApp(FIREBASE_CONFIG, 'maker');
+  const auth = maker.auth();
+  await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
+  const users = FB.store.collection('scoreUsers'), keep = new Set(), failed = [];
+  for (let i = 0; i < list.length; i++) {
+    const { name, code } = list[i];
+    gate(`<p class="hint">준비 중 ${i + 1}/${list.length}</p>`);
+    try {
+      const id = await teacherLoginId(name, code);
+      let made;
+      try { made = await auth.createUserWithEmailAndPassword(id, code); }
+      catch (e) { if (e.code !== 'auth/email-already-in-use') throw e; made = await auth.signInWithEmailAndPassword(id, code); }
+      await users.doc(made.user.uid).set({ name });
+      keep.add(made.user.uid);
+      await auth.signOut();
+    } catch (e) { failed.push(`${name} (${e.code || e.message})`); }
+  }
+  /* 모두 성공했을 때만 파일에 없는 계정을 뺀다 */
+  let removed = 0;
+  if (!failed.length) {
+    const all = await users.get();
+    for (const doc of all.docs) if (!keep.has(doc.id)) { await users.doc(doc.id).delete(); removed++; }
+  }
+  gate('');
+  alert(`준비 ${keep.size}명, 막은 계정 ${removed}개${failed.length ? '\n실패: ' + failed.join(', ') : ''}`);
+}
+
+/* 예전 자리(banmgmt, 반관리와 같은 칸)에 있던 성적 자료를 score/ 로 복사한다. 원본은 지우지 않는다 */
+async function moveToScore(meta) {
+  gate('<p class="hint">성적 자료를 새 자리로 옮기는 중…</p>');
+  const from = FB.store.collection('banmgmt'), to = FB.store.collection('score');
+  const ids = [...Array.from({ length: meta.n }, (_, i) => 'score_chunk_' + i), 'score_backup_exams'];
+  Object.entries(meta.logs || {}).forEach(([month, n]) => { for (let i = 0; i < n; i++) ids.push(`score_log_${month}_${i}`); });
+  for (const id of ids) { const snap = await from.doc(id).get(); if (snap.exists) await to.doc(id).set(snap.data()); }
+  const exams = await from.where('t', '==', 'scoreExam').get();
+  for (let i = 0; i < exams.docs.length; i += 100) await Promise.all(exams.docs.slice(i, i + 100).map(x => to.doc(x.id).set(x.data())));
+  await to.doc('score_meta').set(meta);   // 맨 마지막: 이 문서가 있으면 옮기기가 끝난 것
+}
+
+/* 실장: 새 보안 규칙이 적용돼 있으면 score/, 아직이면 예전 자리를 그대로 쓴다 */
+async function ownerPlace() {
+  try {
+    const now = await FB.store.collection('score').doc('score_meta').get();
+    if (!now.exists) {
+      const old = await FB.store.collection('banmgmt').doc('score_meta').get();
+      if (old.exists) await moveToScore(old.data());
+    }
+    return 'score';
+  } catch (e) {
+    if (e && e.code === 'permission-denied') return 'banmgmt';
+    throw e;
+  }
+}
 
 const loadScript = src => new Promise((ok, no) => {
   const s = document.createElement('script');
@@ -182,22 +308,43 @@ async function cloudInit() {
     if (!window.firebase) for (const f of ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js']) await loadScript(FB_CDN + f);
     firebase.initializeApp(FIREBASE_CONFIG);
     const store = firebase.firestore();
-    FB = { auth: firebase.auth(), store, meta: store.collection('banmgmt').doc('score_meta'), chunk: i => store.collection('banmgmt').doc('score_chunk_' + i),
-      logDoc: (month, i) => store.collection('banmgmt').doc(`score_log_${month}_${i}`) };
+    FB = { auth: firebase.auth(), store, col: 'banmgmt', get meta() { return col().doc('score_meta'); }, chunk: i => col().doc('score_chunk_' + i),
+      logDoc: (month, i) => col().doc(`score_log_${month}_${i}`) };
     FB.auth.onAuthStateChanged(u => { if (u) cloudStart(); else cloudLogin(); });
   } catch (e) {
     gate('<p>클라우드에 연결하지 못했습니다. 인터넷을 확인해 주세요.</p><button class="primary" onclick="location.reload()">다시 시도</button>');
   }
 }
 
-function cloudLogin(msg) {
-  gate(`<p class="hint">선생님 구글 계정으로 로그인해 주세요.</p><button class="primary" id="signin">Google로 로그인</button>${msg ? `<p class="hint">${msg}</p>` : ''}`);
+let loginNote = '';   // 로그아웃 직후 다시 그려져도 안내가 남게
+function cloudLogin(msg = loginNote) {
+  loginNote = '';
+  gate(`<form id="tlogin" class="login"><p class="hint">선생님 이름과 받은 코드를 넣어 주세요.</p>
+    <input id="lname" placeholder="이름" autocomplete="username" required>
+    <input id="lcode" type="password" placeholder="코드" autocomplete="current-password" required>
+    <button class="primary">로그인</button></form>
+    ${msg ? `<p class="hint warnline">${msg}</p>` : ''}<p class="hint"><button id="signin">실장 · Google 로그인</button></p>`);
   document.getElementById('signin').onclick = () => FB.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
     .catch(e => cloudLogin('로그인하지 못했습니다 (' + (e.code || '') + ')'));
+  document.getElementById('tlogin').onsubmit = async ev => {
+    ev.preventDefault();
+    const name = document.getElementById('lname').value.replace(/\s/g, ''), code = document.getElementById('lcode').value.trim().toLowerCase();
+    try { await FB.auth.signInWithEmailAndPassword(await teacherLoginId(name, code), code); }
+    catch (e) { cloudLogin(e.code === 'auth/too-many-requests' ? '여러 번 틀렸습니다. 잠시 뒤 다시 해 주세요.' : '이름이나 코드가 맞지 않습니다.'); }
+  };
 }
+
+const isTeacherUser = u => !!u && (u.providerData || []).some(p => p.providerId === 'password');
 
 async function cloudStart() {
   try {
+    const user = FB.auth.currentUser;
+    if (isTeacherUser(user)) {
+      const who = await FB.store.collection('scoreUsers').doc(user.uid).get();
+      if (!who.exists) { loginNote = '지금은 사용할 수 없는 코드입니다. 실장에게 문의해 주세요.'; await FB.auth.signOut(); return; }
+      window.ME = who.data().name;
+      FB.col = 'score';
+    } else FB.col = await ownerPlace();
     const m = await FB.meta.get();
     if (m.exists) {
       const parts = await Promise.all(Array.from({ length: m.data().n }, (_, i) => FB.chunk(i).get()));
@@ -209,13 +356,16 @@ async function cloudStart() {
         JSON.parse(got.map(p => p.data().data).join('')).forEach(x => { STATE.log[x.id] = x; });
       }
       SYNC.rev = m.data().rev;
-      await loadExams(m.data().split);
+      if (FB.col === 'score') await loadTeacherLogs();
+      await loadExams(window.ME || m.data().split);
+      if (window.ME) await loadMyMsg();
     }
   } catch (e) {
-    if (e && e.code === 'permission-denied') { await FB.auth.signOut(); cloudLogin('이 계정은 사용할 수 없습니다.'); }
+    if (e && e.code === 'permission-denied') { loginNote = '이 계정은 사용할 수 없습니다.'; await FB.auth.signOut(); }
     else gate('<p>저장된 내용을 읽지 못했습니다.</p><button class="primary" onclick="location.reload()">다시 시도</button>');
     return;
   }
+  if (!STATE.data && window.ME) { gate('<p>아직 준비 중입니다. 실장에게 알려 주세요.</p>'); return; }
   if (!STATE.data) {
     gate('<p>처음이시네요. <b>성적사이트_데이터.json</b> 파일을 골라 주세요.</p><input type="file" accept=".json" data-datafile>');
     return;
@@ -237,18 +387,50 @@ async function startApp() {
         STATE.db = db;
         clearTimeout(examTimer);
         examTimer = setTimeout(syncExams, 700);
+        if (window.ME) { clearTimeout(MINE.timer); MINE.timer = setTimeout(saveMyMsg, 1000); return; }
         if (blobText() !== lastBlob) schedulePush();
       };
     }
   }
   syncState('☁ 저장됨');
+  accountRow();
   if (SYNC.migrate) schedulePush();
   examQuery().onSnapshot(receive, () => syncState('⚠ 실시간 연결 끊김 (새로고침)'));
 }
 
+/* 맨 아래 줄: 로그아웃(같이 쓰는 PC), 선생님은 자료 올리기 없음, 실장은 선생님 로그인 준비 */
+function accountRow() {
+  const row = document.querySelector('.datarow');
+  const file = row.querySelector('[data-datafile]');
+  if (window.ME) {
+    file.previousSibling.textContent = file.previousSibling.textContent.replace(' · 새 자료 불러오기 ', ' ');
+    file.remove();
+  }
+  const out = document.createElement('button');
+  out.textContent = window.ME ? window.ME + ' 선생님 로그아웃' : '로그아웃';
+  out.onclick = async () => {
+    if (examTimer) syncExams();
+    if (MINE.timer) saveMyMsg();
+    await FB.store.waitForPendingWrites();
+    await FB.auth.signOut();
+    location.reload();
+  };
+  row.append(' · ', out);
+  if (!window.ME && FB.col === 'score') {
+    const label = document.createElement('label');
+    label.innerHTML = ' · 선생님 로그인 준비(선생님코드.csv) <input type="file" accept=".csv">';
+    label.querySelector('input').onchange = ev => {
+      const f = ev.target.files[0];
+      ev.target.value = '';
+      if (f) f.text().then(makeAccounts).catch(e => { gate(''); alert('준비하지 못했습니다. ' + (e.code || e.message)); });
+    };
+    row.append(label);
+  }
+}
+
 /* 새 자료(명단·업무보고·영상·점수) 불러오기: 입력한 점수와 문자 기록은 그대로 둔다 */
 document.addEventListener('change', ev => {
-  if (!ev.target.matches('[data-datafile]') || !ev.target.files[0]) return;
+  if (window.ME || !ev.target.matches('[data-datafile]') || !ev.target.files[0]) return;
   ev.target.files[0].text().then(async txt => {
     let d = null;
     try { d = JSON.parse(txt); } catch (e) { /* 아래에서 알림 */ }
@@ -261,6 +443,7 @@ document.addEventListener('change', ev => {
 });
 
 function schedulePush() {
+  if (window.ME) return;
   SYNC.pending = true;
   syncState('저장 중…');
   clearTimeout(SYNC.timer);
@@ -317,7 +500,7 @@ async function push() {
   }
 }
 
-window.addEventListener('beforeunload', ev => { if (examTimer) syncExams(); if (SYNC.pending || SYNC.busy || writing) { ev.preventDefault(); ev.returnValue = ''; } });
+window.addEventListener('beforeunload', ev => { if (examTimer) syncExams(); if (MINE.timer) saveMyMsg(); if (SYNC.pending || SYNC.busy || writing) { ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !FB || !STATE.data || SYNC.pending || SYNC.busy) return;
   const m = await FB.meta.get().catch(() => null);
