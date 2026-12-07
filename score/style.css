@@ -372,3 +372,20 @@ table.list.plan tr.now td { background: #fff6d6; }
 .fold.plan h4 { margin: 10px 0 4px; }
 .fold.plan h4 small { font-weight: 400; color: #667; margin-left: 6px; }
 .planpeer { margin: 6px 0 2px; font-size: 13px; color: #556; }
+
+/* 시험지: 범위표·문항 분석 */
+table.ranges th, table.ranges td { vertical-align: top; text-align: left; }
+table.ranges td.sj { white-space: nowrap; }
+table.ranges button.plain { border: 0; background: none; padding: 0; text-align: left; font: inherit; cursor: pointer; color: inherit; line-height: 1.35; }
+table.ranges button.plain:hover { color: #1968b3; text-decoration: underline; }
+table.ranges small { display: block; color: #888; }
+table.pq td { vertical-align: top; text-align: left; }
+table.pq td.stem { line-height: 1.45; min-width: 220px; }
+.chip { display: inline-block; white-space: nowrap; font-size: 12px; background: #eef4fb; border-radius: 8px; padding: 1px 6px; margin: 1px 0; }
+textarea.pqsay { width: 100%; max-width: 640px; }
+.rbox:not(:empty) { border: 1px solid #cfe0f2; background: #f6faff; border-radius: 8px; padding: 6px 10px; margin: 8px 0; }
+.rbox .rtitle { margin: 0 0 4px; font-weight: 700; color: #1968b3; }
+table.rlist { border-collapse: collapse; font-size: 14px; }
+table.rlist th, table.rlist td { text-align: left; padding: 2px 10px 2px 0; vertical-align: top; }
+table.rlist th { white-space: nowrap; font-weight: 600; }
+.rbox details summary { cursor: pointer; font-size: 12px; color: #777; }

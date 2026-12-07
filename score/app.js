@@ -58,7 +58,7 @@ const CHECK_VIEW = ['성우진', '한승희', '정예운', '박수현'];
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
-const PAGES = [['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지 비교'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업']];
+const PAGES = [['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업']];
 
 function nav() {
   $('#nav').innerHTML = PAGES.filter(([k]) => !window.ME || !['mf', 'backup'].includes(k)).map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
@@ -185,7 +185,7 @@ function classPage(c) {
   const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
       list.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'
     }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새 시험'} 점수 넣기</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${timetableLine(c, t)}${planFold(c)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
+  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${timetableLine(c, t)}${rangeBox(c)}${planFold(c)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
 }
 
 /* 시간표 기준 담당. 담임이 아닌 선생님이 기본을 맡는 반은 목록에도 적는다 */
@@ -327,6 +327,7 @@ function viewEntry() {
   const notice = e.notice == null ? defaultNotice(e) : e.notice;
   return `<p><button data-back>← 목록</button></p>
     <h2>${KINDS[e.kind].label} <small>${esc(where)}</small></h2>
+    ${rangeBox(db.classes[e.cls] || Object.values(db.classes).find(x => e.gid && x.gid === e.gid && x.active), e.kind, e.date)}
     ${e.cls ? planFold(db.classes[e.cls]) : ''}
     <details class="fold setup"${view.openSetup ? ' open' : ''}><summary>시험일·과목·범위 <small>${e.date} · ${esc(e.subjects.map(s => `${s.name} ${s.max}점`).join(' / '))}</small></summary>
     <p><label>시험일 <input type="date" id="date" value="${e.date}"></label></p>

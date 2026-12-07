@@ -12,8 +12,14 @@ function paperGroup(r) {
 
 
 function viewPaper() {
+  const ps = ['range', 'q', 'avg'].includes(view.ps) ? view.ps : 'range';
+  const sub = `<h2>시험지</h2><p class="tabs">${[['range', '범위표'], ['q', '문항 분석'], ['avg', '평균 비교']].map(([k, v]) => `<button data-ps="${k}" class="${k === ps ? 'on' : ''}">${v}</button>`).join('')}</p>`;
+  return sub + (ps === 'range' ? viewRange() : ps === 'q' ? viewQ() : viewAvg());
+}
+
+function viewAvg() {
   const all = window.PAPERS || [];
-  if (!all.length) return '<h2>시험지 비교</h2><p class="empty">평균 자료가 없습니다. 아래 \'새 자료 불러오기\'로 최신 데이터 파일을 넣으세요.</p>';
+  if (!all.length) return '<p class="empty">평균 자료가 없습니다. 아래 \'새 자료 불러오기\'로 최신 데이터 파일을 넣으세요.</p>';
   db.papers = db.papers || {};
   const groups = PAPER_GROUPS.filter(g => all.some(r => paperGroup(r) === g));
   if (!groups.includes(view.pf)) view.pf = groups[0];
@@ -39,7 +45,7 @@ function viewPaper() {
       ${months.map(m => { const rs = rows.filter(r => r.year * 100 + r.month === m); return `<tr><td>${String(m).slice(2, 4)}년 ${m % 100}월</td><td>${side(rs, '서초')}</td><td>${side(rs, '대치')}</td><td>${cell(rs)}</td></tr>`; }).join('')}
       <tr class="foot"><td>전체</td><td>${side(rows, '서초')}</td><td>${side(rows, '대치')}</td><td><b>${cell(rows)}</b></td></tr></table></div>`;
   }).join('');
-  return `<h2>시험지 비교</h2>
+  return `
     <p class="empty">같은 시험지를 치른 학생들의 평균입니다. 2025·2026년 학력평가·분기고사 성적표가 들어 있고, 열리지 않은 파일은 빠져 있습니다.</p>
     ${pick('pf', groups, view.pf)}${pick('pc', courses, view.pc)}${pick('pk', kinds, view.pk, k => k === '학평' ? '학력평가' : '분기고사')}<div class="pastgrid">${blocks}</div>`;
 }
