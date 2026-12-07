@@ -159,3 +159,6 @@ input.wide { width: 100%; }
 
 .tabs { display: flex; gap: 0; border-bottom: 2px solid #1968b3; margin: 14px 0 0; }
 .tabs button { border-radius: 8px 8px 0 0; border-bottom: none; margin-right: 3px; }
+
+.bookmark{display:inline-block;padding:8px 16px;border:1px dashed #1968b3;border-radius:8px;color:#1968b3;font-weight:bold;cursor:grab}
+[data-mfpaste]{width:100%;max-width:520px}

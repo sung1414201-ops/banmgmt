@@ -15,6 +15,7 @@ let teacher = localStorage.getItem('seochoScore.teacher') || '';
   if (o.applied) notes.push(`지난 분기 시험 ${o.applied}건을 넣었습니다(실험용, 날짜는 그 달 15일).`);
   if (o.skipped.length) notes.push('넣지 못한 것: ' + o.skipped.join(' / '));
   const a = applyAuto(db, window.AUTO);
+  mfBaseline(db, window.AUTO);
   db.courses = db.courses || {};
   db.exams.forEach(e => { if (!e.months) e.months = (e.cls && db.classes[e.cls] && trackOf(db, db.classes[e.cls]).months) || 2; });
   if (a.applied) notes.push(`매쏠로지 점수 ${a.applied}건을 반영했습니다.`);
@@ -26,7 +27,7 @@ function save() {
   try { Store.save(db); } catch (e) { alert('저장에 실패했습니다. 백업 파일을 먼저 내려받으세요.'); }
 }
 
-const PAGES = [['cls', '반별 성적'], ['paper', '시험지 비교'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['backup', '백업']];
+const PAGES = [['cls', '반별 성적'], ['paper', '시험지 비교'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업']];
 
 function nav() {
   $('#nav').innerHTML = PAGES.map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
@@ -40,6 +41,7 @@ function render() {
   const banner = notes.map(n => `<div class="banner">${esc(n)}</div>`).join('');
   let h = '';
   if (view.page === 'paper') h = viewPaper();
+  else if (view.page === 'mf') h = viewMf();
   else if (view.page === 'students') h = viewStudents();
   else if (view.page === 'backup') h = viewBackup();
   else if (view.page === 'msg') h = viewMsg();
