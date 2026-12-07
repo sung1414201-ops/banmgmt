@@ -287,7 +287,7 @@ function trackOf(db, c) {
   t.program = !t.months ? 'etc' : t.months === 3 || /^(FIT|MM|BM)/.test(c.name) ? 'fit' : 'gs';
   if (c.block === '프리미엄관') t.group = '프리미엄관';
   /* GS·FIT 모두 학력평가와 분기고사가 번갈아 있다(공용 폴더 성적표 기준) */
-  t.kinds = ['nm', 'hl', 'bg'];
+  t.kinds = /중대기/.test(c.name) ? ['hl', 'bg'] : ['nm', 'hl', 'bg'];   // 중대기는 누적 TEST 를 보지 않는다
   t.subjects = [['기본', t.basic], ['심화', t.deep]].filter(x => x[1]).map(([name, range]) => ({ name, range, max: 100 }));
   return t;
 }
