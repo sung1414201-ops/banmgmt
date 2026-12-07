@@ -190,6 +190,8 @@ function applyAuto(db, list) {
 /* 지난기록.js (예전 엑셀 성적) 반영. 이름으로 맞추며, 손으로 넣은 점수는 덮지 않는다. */
 function applyOld(db, list) {
   const out = { applied: 0, skipped: [] };
+  /* 처음 판에서 학년을 모르는 학생에게 번호가 학년으로 들어간 것 바로잡기 */
+  Object.values(db.students).forEach(s => { if (/-예전\d+$/.test(s.key)) s.grade = 0; });
   const plain = n => n.replace(/[A-Za-z]$/, '').trim();
   (list || []).forEach(r => {
     if (db.applied.includes(r.id)) return;
@@ -215,7 +217,7 @@ function applyOld(db, list) {
         || (same.length === 1 && (!r.grade || same[0].grade === r.grade) ? same[0] : null);
       if (!s) {
         s = addStudent(db, p.name + (r.grade ? '-' + r.grade : '-예전' + db.seq));
-        if (s.classes.length === 0) { s.name = p.name; s.status = '명단에 없음'; }
+        if (s.classes.length === 0) { s.name = p.name; s.grade = r.grade || 0; s.status = '명단에 없음'; }
       }
       used.add(s.id);
       e.scores[s.id] = p.scores;
