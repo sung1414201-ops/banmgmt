@@ -1,18 +1,21 @@
 /* 온라인판: 반관리와 같은 방식(구글 로그인 + Firestore).
    공개되는 파일에는 코드만 있고, 학생·점수·진도·영상 목록은 로그인한 허용 계정의 저장소에만 있다.
-   저장 위치: banmgmt/score_meta, banmgmt/score_chunk_N (반관리 문서 meta·chunk_N 은 건드리지 않는다) */
+   저장 위치: banmgmt/score_meta, score_chunk_N, 문자 기록은 달별 score_log_YYYY-MM_N (반관리 문서 meta·chunk_N 은 건드리지 않는다) */
 const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'app.js', 'msg.js'];
+const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'app.js', 'msg.js', 'export.js'];
 const CHUNK = 200000;
 const SYNC = { rev: 0, pending: false, busy: false, timer: null };
 let FB = null;
 let STATE = { data: null, db: null, log: {} };
+/* 문자 기록은 계속 쌓이므로 달별 문서에 나눠 두고, 바뀐 달만 다시 저장한다 */
+const dirty = new Set();
+const monthKey = x => String(x.date || x.at || '').slice(0, 7) || 'etc';
 
 /* log.js 대신: 복사한 문자 기록도 같은 저장소에 */
 const Log = {
   get all() { return STATE.log; },
   ready: Promise.resolve(),
-  put(list) { list.forEach(x => { STATE.log[x.id] = x; }); if (list.length) schedulePush(); return Promise.resolve(); },
+  put(list) { list.forEach(x => { STATE.log[x.id] = x; dirty.add(monthKey(x)); }); if (list.length) schedulePush(); return Promise.resolve(); },
   list() { return Object.values(STATE.log); }
 };
 
@@ -35,7 +38,8 @@ async function cloudInit() {
     if (!window.firebase) for (const f of ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js']) await loadScript(FB_CDN + f);
     firebase.initializeApp(FIREBASE_CONFIG);
     const store = firebase.firestore();
-    FB = { auth: firebase.auth(), store, meta: store.collection('banmgmt').doc('score_meta'), chunk: i => store.collection('banmgmt').doc('score_chunk_' + i) };
+    FB = { auth: firebase.auth(), store, meta: store.collection('banmgmt').doc('score_meta'), chunk: i => store.collection('banmgmt').doc('score_chunk_' + i),
+      logDoc: (month, i) => store.collection('banmgmt').doc(`score_log_${month}_${i}`) };
     FB.auth.onAuthStateChanged(u => { if (u) cloudStart(); else cloudLogin(); });
   } catch (e) {
     gate('<p>클라우드에 연결하지 못했습니다. 인터넷을 확인해 주세요.</p><button class="primary" onclick="location.reload()">다시 시도</button>');
@@ -54,6 +58,12 @@ async function cloudStart() {
     if (m.exists) {
       const parts = await Promise.all(Array.from({ length: m.data().n }, (_, i) => FB.chunk(i).get()));
       STATE = JSON.parse(parts.map(p => p.data().data).join(''));
+      STATE.log = STATE.log || {};
+      Object.values(STATE.log).forEach(x => dirty.add(monthKey(x)));
+      for (const [month, n] of Object.entries(m.data().logs || {})) {
+        const got = await Promise.all(Array.from({ length: n }, (_, i) => FB.logDoc(month, i).get()));
+        JSON.parse(got.map(p => p.data().data).join('')).forEach(x => { STATE.log[x.id] = x; });
+      }
       SYNC.rev = m.data().rev;
     }
   } catch (e) {
@@ -107,26 +117,36 @@ async function push() {
   if (SYNC.busy) { SYNC.timer = setTimeout(push, 1000); return false; }
   SYNC.busy = true;
   SYNC.pending = false;
-  const s = JSON.stringify(STATE), parts = [];
-  for (let i = 0; i < s.length;) {
-    let e = Math.min(i + CHUNK, s.length);
-    const c = s.charCodeAt(e - 1);
-    if (e < s.length && c >= 0xD800 && c <= 0xDBFF) e--;
-    parts.push(s.slice(i, e));
-    i = e;
-  }
+  const cut = s => {
+    const parts = [];
+    for (let i = 0; i < s.length;) {
+      let e = Math.min(i + CHUNK, s.length);
+      const c = s.charCodeAt(e - 1);
+      if (e < s.length && c >= 0xD800 && c <= 0xDBFF) e--;
+      parts.push(s.slice(i, e));
+      i = e;
+    }
+    return parts;
+  };
+  const parts = cut(JSON.stringify({ data: STATE.data, db: STATE.db }));
+  const months = [...dirty];
+  dirty.clear();
+  const logParts = months.map(m => [m, cut(JSON.stringify(Object.values(STATE.log).filter(x => monthKey(x) === m)))]);
   try {
     SYNC.rev = await FB.store.runTransaction(async tx => {
       const m = await tx.get(FB.meta), cur = m.exists ? m.data().rev : 0, old = m.exists ? m.data().n : 0;
       if (cur !== SYNC.rev) { const e = new Error('conflict'); e.conflict = true; throw e; }
       parts.forEach((p, i) => tx.set(FB.chunk(i), { i, data: p }));
       for (let i = parts.length; i < old; i++) tx.delete(FB.chunk(i));
-      tx.set(FB.meta, { rev: cur + 1, n: parts.length, updatedAt: Date.now() });
+      const logs = Object.assign({}, m.exists ? m.data().logs : {});
+      logParts.forEach(([month, list]) => { list.forEach((p, i) => tx.set(FB.logDoc(month, i), { i, data: p })); logs[month] = list.length; });
+      tx.set(FB.meta, { rev: cur + 1, n: parts.length, logs, updatedAt: Date.now() });
       return cur + 1;
     });
     if (!SYNC.pending) syncState('☁ 저장됨');
     return true;
   } catch (e) {
+    months.forEach(m => dirty.add(m));
     if (e && e.conflict) {
       alert('다른 기기에서 먼저 고친 내용이 있습니다. 새로 불러옵니다. 방금 입력한 것은 다시 입력해 주세요.');
       location.reload();

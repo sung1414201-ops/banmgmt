@@ -108,12 +108,12 @@ function viewEntry() {
     ${room.map((s, r) => `<tr data-sid="${s.id}"><td>${esc(s.name)}${s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : ''}</td>
       <td>${esc(e.cls ? gradeLabel(s.grade) : studentClass(db, s, e))}</td>
       ${e.subjects.map((_, i) => `<td><input class="score num" inputmode="decimal" data-r="${r}" data-i="${i}" value="${(e.scores[s.id] || [])[i] ?? ''}"></td>`).join('')}
-      <td class="v"></td><td class="rk"></td><td><button data-show="${s.id}">성적표</button></td></tr>`).join('')}
+      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-show="${s.id}">성적표</button> <button data-png="${s.id}">이미지</button></td></tr>`).join('')}
     <tr class="foot"><td colspan="2">반 평균</td>${e.subjects.map((_, i) => `<td class="avg" data-i="${i}"></td>`).join('')}<td colspan="3" class="n"></td></tr></table>
     <p><input id="newstu" placeholder="명단에 없는 학생: 이름+학년숫자 (예: 홍길동8)" class="range"> <button data-addstu>학생 추가</button></p>
     <h3>공지사항 ${e.kind === 'hl' || e.kind === 'bg' ? '' : '(비우면 표시 안 함)'}</h3>
     <textarea id="notice" rows="4">${esc(notice)}</textarea>
-    <p><button class="primary" data-printall>성적표 모두 보기·인쇄</button> <button data-csv>엑셀용 내려받기</button> <button class="danger" data-delexam>시험 삭제</button></p>`;
+    <p><button class="primary" data-printall>성적표 모두 보기·인쇄</button> <button data-png="">성적표 이미지 저장</button> <button data-xlsx>엑셀 저장</button> <button class="danger" data-delexam>시험 삭제</button></p>`;
 }
 
 function refresh() {
@@ -148,7 +148,7 @@ function showReports(ids) {
   const list = ids.map(id => db.students[id]).filter(s => st.of(s.id).has);
   if (!list.length) { alert('점수가 입력된 학생이 없습니다.'); return; }
   $('#print').innerHTML = `<div class="printbar"><b>성적표 ${list.length}장</b>
-      <button class="primary" data-doprint>인쇄 / PDF 저장</button> <button data-closeprint>닫기</button>
+      <button class="primary" data-doprint>인쇄 / PDF 저장</button> <button data-png="${list.map(s => s.id).join(',')}">이미지 저장</button> <button data-closeprint>닫기</button>
       <span>인쇄 창에서 '대상: PDF로 저장', '배경 그래픽' 켜기</span></div>` + list.map(s => reportFor(db, e, s)).join('');
   const base = e.cls ? classLabel(db.classes[e.cls]) : gradeLabel(e.grade);
   document.title = `${base} ${monthOf(e)}월 ${KINDS[e.kind].label} 성적표${list.length === 1 ? ' ' + list[0].name : ''}`;
