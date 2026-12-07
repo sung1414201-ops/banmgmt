@@ -282,6 +282,17 @@ function guessTrack(name) {
   return { group: fit ? 'FIT 중등' : 'GS 고등', months, basic: course, deep: HIGH_PREV[course] || '' };
 }
 
+/* 심화 담당: 반 화면에서 적은 것이 있으면 그것, 없으면 업무보고에서 심화를 적은 선생님(담임 제외) */
+function deepTeachers(db, c) {
+  const set = ((db.courses || {})[c.gid] || {}).deepTeacher;
+  if (set != null) return set.split(/[,·\s]+/).filter(Boolean);
+  const found = ((typeof window !== 'undefined' && window.LESSONS) || [])
+    .filter(l => l.part === 'adv' && db.classes[l.cls] && db.classes[l.cls].gid === c.gid)
+    .map(l => String(l.teacher).replace(/[A-Z]$/, ''));
+  return [...new Set(found)].filter(t => t && t !== c.teacher);
+}
+const teaches = (db, c, name) => c.teacher === name || deepTeachers(db, c).includes(name);
+
 function trackOf(db, c) {
   const t = Object.assign(guessTrack(c.name), (db.courses || {})[c.gid]);
   t.program = !t.months ? 'etc' : t.months === 3 || /^(FIT|MM|BM)/.test(c.name) ? 'fit' : 'gs';

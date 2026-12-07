@@ -31,7 +31,7 @@ const PAGES = [['cls', '반별 성적'], ['paper', '시험지 비교'], ['cho', 
 
 function nav() {
   $('#nav').innerHTML = PAGES.map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
-  const ts = [...new Set(Object.values(db.classes).filter(c => c.active).map(c => c.teacher).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   $('#teachers').innerHTML = '<span>선생님</span>' + ['', ...ts].map(t => `<button data-teacher="${esc(t)}" class="${t === teacher ? 'on' : ''}">${esc(t || '전체')}</button>`).join('');
 }
 
@@ -54,7 +54,7 @@ function render() {
 
 function classList() {
   return Object.values(db.classes)
-    .filter(c => (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || c.teacher === teacher))
+    .filter(c => (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || teaches(db, c, teacher)))
     .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
 
@@ -76,7 +76,7 @@ function viewClass() {
   const left = GROUPS.map(g => {
     const mine = cls.filter(c => group[c.key] === g);
     return mine.length ? `<h3>${g}</h3>` + mine.map(c =>
-      `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('') : '';
+      `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('') : '';
   }).join('');
   return `<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : checkPage(cls.filter(c => c.active))}</section></div>`;
 }
@@ -124,6 +124,7 @@ function classPage(c) {
   const course = `<div class="course">
       <label>기본 <input data-course="basic" value="${esc(t.basic)}" placeholder="범위"></label>
       <label>심화 <input data-course="deep" value="${esc(t.deep)}" placeholder="없음"></label>
+      <label>심화 담당 <input data-course="deepTeacher" value="${esc(deepTeachers(db, c).join(', '))}" placeholder="담임과 같으면 비움"></label>
       <label>분기 <select data-course="months">${[[2, '두 달'], [3, '석 달'], [0, '구분 없음']].map(([v, l]) => `<option value="${v}" ${v === t.months ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <span class="hint">반 이름에서 추측한 값입니다. 다르면 고쳐 주세요.</span></div>`;
   const tabs = months ? `<p class="terms">${Object.keys(terms).sort().map(k => `<button data-term="${k}" class="${k === view.term ? 'on' : ''}">${terms[k]}</button>`).join(' ')}</p>` : '';
@@ -312,7 +313,7 @@ function found() {
   const q = view.q.trim();
   return Object.values(db.students)
     .filter(s => q ? s.name.includes(q) : s.status === '명단에 없음')
-    .filter(s => !teacher || [...s.classes, ...s.past].some(k => db.classes[k] && db.classes[k].teacher === teacher))
+    .filter(s => !teacher || [...s.classes, ...s.past].some(k => db.classes[k] && teaches(db, db.classes[k], teacher)))
     .slice(0, 60)
     .map(s => `<button class="cls" data-stu="${s.id}">${esc(s.name)}<small>${gradeLabel(s.grade)} · ${s.status}</small></button>`).join('');
 }
@@ -397,6 +398,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.course) {
     const c = db.classes[view.cls], now = trackOf(db, c);
     const next = { basic: now.basic, deep: now.deep, months: now.months };
+    if ((db.courses[c.gid] || {}).deepTeacher != null) next.deepTeacher = db.courses[c.gid].deepTeacher;
     next[t.dataset.course] = t.dataset.course === 'months' ? +t.value : t.value.trim();
     db.courses[c.gid] = next;
     db.exams.forEach(e => { if (e.gid === c.gid) e.months = next.months || 2; });
