@@ -31,6 +31,40 @@ function track(promise) {
     () => { writing--; syncState('⚠ 저장 실패 (새로고침 후 확인)'); });
 }
 
+/* 한 학생의 점수 줄을 칸 단위로 합친다: 내가 바꾼 칸만 내 값, 나머지는 저장소 값 */
+function mergeCells(base, mine, theirs) {
+  if (!mine || !theirs) return mine;
+  const n = Math.max(mine.length, theirs.length);
+  return Array.from({ length: n }, (_, i) => {
+    const changed = (mine[i] ?? null) !== ((base || [])[i] ?? null);
+    return (changed ? mine[i] : theirs[i]) ?? null;
+  });
+}
+
+/* 점수 저장: 저장소의 지금 값을 읽어 합친 뒤 쓴다. 인터넷이 끊겼으면 그냥 써 두고 나중에 올라간다 */
+function writeScores(ref, change, cells) {
+  if (!navigator.onLine) return ref.update(change);
+  return FB.store.runTransaction(async tx => {
+    const snap = await tx.get(ref), cur = (snap.data() || {}).scores || {};
+    const out = Object.assign({}, change);
+    cells.forEach(([id, base, mine]) => { if (mine !== undefined) out['scores.' + id] = mergeCells(base, mine, cur[id]); });
+    tx.update(ref, out);
+  }).catch(() => ref.update(change));
+}
+
+/* 새 시험: 같은 번호의 시험을 다른 사람이 먼저 만들었으면 덮지 않고 점수만 보탠다 */
+function createExam(ref, now) {
+  const doc = Object.assign({ t: 'scoreExam', updatedAt: Date.now() }, now);
+  if (!navigator.onLine) return ref.set(doc);
+  return FB.store.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.data().deleted) { tx.set(ref, doc); return; }
+    const cur = snap.data().scores || {}, add = { updatedAt: Date.now() };
+    Object.entries(now.scores).forEach(([id, v]) => { add['scores.' + id] = mergeCells([], v, cur[id]); });
+    tx.update(ref, add);
+  }).catch(() => ref.set(doc, { merge: true }));
+}
+
 function syncExams() {
   clearTimeout(examTimer);
   examTimer = null;
@@ -40,18 +74,19 @@ function syncExams() {
     here.add(e.id);
     const now = plainExam(e), old = SENT[e.id];
     SENT[e.id] = now;
-    if (!old) { track(examDoc(e.id).set(Object.assign({ t: 'scoreExam', updatedAt: Date.now() }, now))); return; }
-    const change = {}, log = [];
+    if (!old) { track(createExam(examDoc(e.id), now)); return; }
+    const change = {}, log = [], cells = [];
     Object.keys(now).forEach(k => { if (k !== 'scores' && !same(now[k], old[k])) change[k] = now[k]; });
     new Set([...Object.keys(now.scores), ...Object.keys(old.scores)]).forEach(id => {
       if (same(now.scores[id], old.scores[id])) return;
       change['scores.' + id] = now.scores[id] === undefined ? firebase.firestore.FieldValue.delete() : now.scores[id];
+      cells.push([id, old.scores[id], now.scores[id]]);
       log.push({ at: new Date().toISOString(), by, id, v: now.scores[id] || null });
     });
     if (!Object.keys(change).length) return;
     if (log.length) change.log = firebase.firestore.FieldValue.arrayUnion(...log);
     change.updatedAt = Date.now();
-    track(examDoc(e.id).update(change));
+    track(cells.length ? writeScores(examDoc(e.id), change, cells) : examDoc(e.id).update(change));
   });
   /* 지운 시험은 표시만 해 둔다(되살릴 수 있게) */
   Object.keys(SENT).forEach(id => {
@@ -81,7 +116,11 @@ function receive(snap) {
     const mine = list[i];
     Object.keys(remote).forEach(k => { if (k !== 'scores' && (!old || same(mine[k], old[k]))) mine[k] = remote[k]; });
     new Set([...Object.keys(remote.scores), ...Object.keys(mine.scores)]).forEach(sid => {
-      if (old && !same(mine.scores[sid], old.scores[sid])) return;
+      if (old && !same(mine.scores[sid], old.scores[sid])) {
+        /* 아직 안 보낸 칸은 두고, 다른 사람이 넣은 다른 과목 칸은 받아들인다 */
+        if (mine.scores[sid] && remote.scores[sid]) mine.scores[sid] = mergeCells(old.scores[sid], mine.scores[sid], remote.scores[sid]);
+        return;
+      }
       if (remote.scores[sid] === undefined) delete mine.scores[sid]; else mine.scores[sid] = remote.scores[sid];
     });
   });
@@ -135,7 +174,7 @@ function gate(html) {
   g.innerHTML = html ? `<div class="gatebox"><h2>서초 성적표</h2>${html}</div>` : '';
   g.style.display = html ? 'flex' : 'none';
 }
-const syncState = t => { const e = document.getElementById('sync'); if (e) e.textContent = t; };
+const syncState = t => { const e = document.getElementById('sync'); if (e) e.textContent = t; if (typeof saveBadge === 'function') saveBadge(t); };
 
 async function cloudInit() {
   gate('<p class="hint">불러오는 중…</p>');
@@ -265,7 +304,7 @@ async function push() {
   } catch (e) {
     months.forEach(m => dirty.add(m));
     if (e && e.conflict) {
-      alert('다른 기기에서 먼저 고친 내용이 있습니다. 새로 불러옵니다. 방금 입력한 것은 다시 입력해 주세요.');
+      alert("다른 기기에서 설정이 바뀌어 새로 불러옵니다. 점수는 저장돼 있습니다. 방금 '학생 추가'나 반 설정을 하셨다면 다시 해 주세요.");
       location.reload();
     } else {
       SYNC.pending = true;

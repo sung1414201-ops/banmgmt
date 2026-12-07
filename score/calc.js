@@ -260,6 +260,13 @@ function applyOld(db, list) {
 
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
+/* 학년별 모의는 '종류-달-학년'으로 번호를 정해, 두 사람이 동시에 만들어도 하나가 된다 */
+function examId(db, kind, init, date) {
+  const fixed = !init.cls && init.grade && (kind === 'cho' || kind === 'jung') ? `m-${kind}-${date.slice(0, 7)}-${init.grade}` : '';
+  if (fixed && !db.exams.some(e => e.id === fixed)) return fixed;
+  return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
 function newExam(db, kind, init) {
   const date = init.date || today();
   const gid = init.cls ? db.classes[init.cls].gid : null;
@@ -278,7 +285,7 @@ function newExam(db, kind, init) {
     : [{ name: '기본', range: '', max: 100 }, { name: '심화', range: '', max: 100 }];
   const e = {
     /* 여러 사람이 동시에 만들어도 겹치지 않는 번호 */
-    id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, date, months, cls: init.cls || null, gid, grade: init.grade || 0,
+    id: examId(db, kind, init, date), kind, date, months, cls: init.cls || null, gid, grade: init.grade || 0,
     subjects, notice: null, scores: {}, extra: []
   };
   db.exams.push(e);

@@ -13,7 +13,7 @@ function defaultNotice(e) {
   const m = monthOf(e);
   if (e.kind === 'hl' || e.kind === 'bg') {
     const k = KINDS[e.kind].label;
-    return '1. ' + k + '는 100점 만점입니다. 석차백분율은 전체인원을 100명이라고 했을 때, 학생의 석차입니다.\n'
+    return '[' + k + ']\n1. ' + k + '는 100점 만점입니다. 석차백분율은 전체인원을 100명이라고 했을 때, 학생의 석차입니다.\n'
       + '2. ' + m + '월 ' + k + ' 클리닉을 통해 틀린 문제를 확실히 알도록 지도하겠습니다.\n'
       + '3. 과제는 본인의 성취력과 연관되는 과정이니 집에서 과제를 잘 해올 수 있도록 관심 부탁드립니다.';
   }
@@ -52,31 +52,107 @@ function barChart(groups, max, w, h, legend) {
 const logo = () => `<img class="logo" src="${window.LOGO || ''}" alt="CREVERSE">`;
 const row = (head, cells) => `<tr><th>${head}</th>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
 
-function reportExam(db, e, s) {
+/* 학력평가·분기고사·초중등 모의 성적표(A4): 핵심 숫자 → 과목별 표 → 비교 그래프 → 추이 → 공지 */
+function compareChart(names, me, max) {
+  const w = 680, h = 205, L = 34, T = 28, B = 26, pw = w - L - 6, ph = h - T - B;
+  const kinds = [['내 점수', 'var(--main)', x => x.score], ['전체 평균', '#b8c2cf', x => x.avg], ['최고 점수', '#dfe5ec', x => x.max]];
+  let g = '';
+  for (let i = 0; i <= 4; i++) {
+    const y = T + ph - ph * i / 4;
+    g += `<line x1="${L}" x2="${w - 6}" y1="${y}" y2="${y}" stroke="#eceff3"/><text x="${L - 6}" y="${y + 3}" text-anchor="end">${Math.round(max * i / 4)}</text>`;
+  }
+  const gw = pw / Math.max(names.length, 1), bw = Math.min(42, gw * 0.7 / 3);
+  names.forEach((name, i) => {
+    const x0 = L + gw * i + (gw - bw * 3) / 2;
+    kinds.forEach(([, color, pick], j) => {
+      const v = pick(me.sub[i]);
+      if (v == null) return;
+      const bh = ph * Math.min(v, max) / max, x = x0 + bw * j;
+      g += `<rect x="${x + 1}" y="${T + ph - bh}" width="${bw - 3}" height="${bh}" rx="3" style="fill:${color}"/><text x="${x + bw / 2}" y="${T + ph - bh - 4}" text-anchor="middle"${j ? '' : ' font-weight="bold"'}>${f0(v)}</text>`;
+    });
+    g += `<text x="${L + gw * i + gw / 2}" y="${h - 8}" text-anchor="middle" font-weight="bold">${esc(name)}</text>`;
+  });
+  let x = w - 6;
+  [...kinds].reverse().forEach(([name, color]) => {
+    x -= name.length * 10 + 24;
+    g += `<rect x="${x}" y="4" width="9" height="9" rx="2" style="fill:${color}"/><text x="${x + 13}" y="12">${name}</text>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%">${g}</svg>`;
+}
+
+/* 같은 종류 시험의 지난 흐름(100점 환산). 이번 시험까지 최근 6번 */
+function trendChart(db, e, s) {
+  const to100 = x => {
+    const st = stats(x), me = st.of(s.id);
+    if (!me.has) return null;
+    const pct = key => mean(me.sub.map((v, i) => v.score == null || v[key] == null ? null : v[key] / x.subjects[i].max * 100).filter(v => v != null));
+    return { label: `${String(yearOf(x)).slice(2)}.${monthOf(x)}`, mine: pct('score'), avg: pct('avg') };
+  };
+  const found = db.exams.filter(x => x.kind === e.kind && x.date <= e.date).sort((a, b) => a.date < b.date ? -1 : 1)
+    .map(x => { const p = to100(x); return p && { ...p, at: x.date.slice(0, 7) }; }).filter(Boolean);
+  /* 초등모의는 예전 성적표 기록(이름·그때 학년이 같은 것)도 잇는다 */
+  if (e.kind === 'cho') {
+    const have = new Set(found.map(p => p.at));
+    ((typeof window !== 'undefined' && window.CHO) || []).forEach(g => {
+      const at = `${g.y}-${String(g.m).padStart(2, '0')}`;
+      if (have.has(at) || at >= e.date.slice(0, 7) || g.grade !== e.grade - (yearOf(e) - g.y)) return;
+      const r = g.rows.find(row => row[0] === s.name);
+      if (!r) return;
+      const pct = v => mean(g.subjects.map((x, i) => v(i) == null ? null : v(i) / x.max * 100).filter(x => x != null));
+      const avg = i => mean(g.rows.map(row => row[i + 1]).filter(x => x != null));
+      found.push({ at, label: `${String(g.y).slice(2)}.${g.m}`, mine: pct(i => r[i + 1]), avg: pct(i => r[i + 1] == null ? null : avg(i)) });
+      have.add(at);
+    });
+  }
+  const list = found.filter(p => p.mine != null && p.avg != null).sort((a, b) => a.at < b.at ? -1 : 1).slice(-6);
+  if (list.length < 2) return '';
+  const w = 680, h = 150, L = 34, T = 20, B = 24, pw = w - L - 6, ph = h - T - B;
+  const X = i => L + pw * (i + 0.5) / list.length, Y = v => T + ph - ph * v / 100;
+  let g = '';
+  [0, 50, 100].forEach(v => { g += `<line x1="${L}" x2="${w - 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eceff3"/><text x="${L - 6}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`; });
+  const line = (key, color, dash) => `<polyline points="${list.map((p, i) => `${X(i)},${Y(p[key])}`).join(' ')}" style="fill:none;stroke:${color};stroke-width:2.5"${dash ? ' stroke-dasharray="5 4"' : ''}/>`;
+  g += line('avg', '#b8c2cf', true) + line('mine', 'var(--main)');
+  list.forEach((p, i) => {
+    g += `<circle cx="${X(i)}" cy="${Y(p.mine)}" r="4" style="fill:var(--main)"/><text x="${X(i)}" y="${Y(p.mine) - 8}" text-anchor="middle" font-weight="bold">${Math.round(p.mine)}</text><text x="${X(i)}" y="${h - 7}" text-anchor="middle">${p.label}</text>`;
+  });
+  return `<h2>성적 흐름 <small>100점 환산 · 실선 내 점수, 점선 전체 평균</small></h2><svg class="chart" viewBox="0 0 ${w} ${h}" width="100%">${g}</svg>`;
+}
+
+function reportCard(db, e, s) {
   const st = stats(e), me = st.of(s.id);
-  const title = `${yearOf(e)}년 ${monthOf(e)}월 ${KINDS[e.kind].label} 개별 성적표`;
+  const byGrade = KINDS[e.kind].by === 'grade';
+  const label = byGrade ? KINDS[e.kind].label.replace('모의고사', ' 모의고사') : KINDS[e.kind].label;
   const max = Math.max(...e.subjects.map(x => x.max));
+  const names = e.subjects.map(x => !x.range ? x.name : byGrade ? `${x.name} ${x.range}` : `${x.range} ${x.name}`);
   const notice = e.notice == null ? defaultNotice(e) : e.notice;
-  return `<section class="page rep-teal">
-    <h1>${title}</h1>
-    <table class="who-box"><tr><th>반 명</th><td>${esc(studentClass(db, s, e))}</td></tr><tr><th>이 름</th><td>${esc(s.name)}</td></tr></table>
-    <div class="split">
-      <table class="grid">
-        <tr><th>과 목</th>${e.subjects.map(x => `<th>${esc(x.name)}</th>`).join('')}</tr>
-        ${row('내 점수', me.sub.map(x => f1(x.score)))}
-        ${row('최고 점수', me.sub.map(x => f1(x.max)))}
-        ${row('전체 평균', me.sub.map(x => f1(x.avg)))}
-        ${row('과목 석차', me.sub.map(x => x.rank || '-'))}
-        ${row('석차 백분율', me.sub.map(x => f1(x.pct)))}
-      </table>
-      <div class="side">
-        <table class="grid"><tr><th>${st.useSum ? '총점' : '평균'}</th><th>석차</th></tr><tr><td>${f1(me.value)}</td><td>${me.rank ? me.rank + '등' : '-'}</td></tr></table>
-        <table class="grid"><tr><th>전체 응시인원</th></tr><tr><td>${me.n}명</td></tr></table>
-      </div>
+  const overall = Object.keys(e.scores).map(id => st.of(id).value).filter(v => v != null);
+  const gap = me.value == null || !overall.length ? null : me.value - mean(overall);
+  const signed = v => v == null ? '-' : (v > 0.05 ? '+' : '') + f1(v);
+  const tone = v => v == null ? '' : v > 0.05 ? 'up' : v < -0.05 ? 'down' : '';
+  const kpi = (title, value, unit, cls) => `<div class="kpi"><span>${title}</span><b class="${cls || ''}">${value}</b><em>${unit}</em></div>`;
+  return `<section class="page rep-card ${byGrade ? 'navy' : 'teal'}">
+    <header>
+      <div><p>CMS 서초센터</p><h1>${yearOf(e)}년 ${monthOf(e)}월 ${label}</h1><p>개별 성적표</p></div>
+      <div class="who"><b>${esc(s.name)}</b><span>${esc(studentClass(db, s, e))}${byGrade ? ' · ' + gradeLabel(e.grade) : ''}</span></div>
+    </header>
+    <div class="kpis">
+      ${kpi(st.useSum ? '총점' : '평균', f1(me.value), st.useSum ? `${e.subjects.reduce((a, x) => a + x.max, 0)}점 만점` : '점')}
+      ${kpi('석차', me.rank || '-', `/ ${me.n}명`)}
+      ${kpi('석차 백분율', me.rank ? f1(me.rank / me.n * 100) : '-', '% (작을수록 앞)')}
+      ${kpi('전체 평균 대비', signed(gap), '점', tone(gap))}
     </div>
-    ${barChart(e.subjects.map((x, i) => ({ label: x.name, bars: [{ v: me.sub[i].score, color: '#2ba9be' }, { v: me.sub[i].avg, color: '#bfbfbf' }] })), max, 680, 250, [['내 점수', '#2ba9be'], ['전체 평균', '#bfbfbf']])}
-    <h2>공지사항</h2>
-    <div class="notice">${esc(notice)}</div>
+    <table class="grid">
+      <tr><th>과목</th>${names.map(x => `<th>${esc(x)}</th>`).join('')}</tr>
+      <tr class="mine"><th>내 점수</th>${me.sub.map(x => `<td>${f0(x.score)}</td>`).join('')}</tr>
+      ${row('전체 평균', me.sub.map(x => f1(x.avg)))}
+      <tr><th>평균 대비</th>${me.sub.map(x => { const d = x.score == null || x.avg == null ? null : x.score - x.avg; return `<td class="${tone(d)}">${signed(d)}</td>`; }).join('')}</tr>
+      ${row('최고 점수', me.sub.map(x => f0(x.max)))}
+      ${row('과목 석차', me.sub.map(x => x.rank ? `${x.rank} / ${x.n}명` : '-'))}
+      ${row('석차 백분율', me.sub.map(x => f1(x.pct)))}
+    </table>
+    ${compareChart(names, me, max)}
+    ${trendChart(db, e, s)}
+    ${notice ? `<h2>공지사항</h2><div class="notice">${esc(notice)}</div>` : ''}
     ${logo()}
   </section>`;
 }
@@ -122,30 +198,7 @@ function reportCumul(db, e, s) {
   </section>`;
 }
 
-function reportGrade(db, e, s) {
-  const st = stats(e), me = st.of(s.id);
-  const max = Math.max(...e.subjects.map(x => x.max));
-  const maxes = e.subjects.map(x => `${x.name} ${x.max}점`).join(' / ');
-  return `<section class="page rep-navy"><div class="frame">
-    <h1>${KINDS[e.kind].label.replace('모의고사', ' 모의고사')} 성적표</h1>
-    <p class="when">${yearOf(e)}년 ${monthOf(e)}월</p>
-    <table class="grid head"><tr><th>반명</th><th>이름</th><th>석차</th><th>응시인원</th></tr>
-      <tr><td>${esc(studentClass(db, s, e))}</td><td>${esc(s.name)}</td><td>${me.rank ? me.rank + '등' : '-'}</td><td>${me.n}명</td></tr></table>
-    <p class="maxes">${esc(maxes)} 만점</p>
-    <table class="grid">
-      ${row('과 목', e.subjects.map(x => esc(x.name)))}${row('범 위', e.subjects.map(x => esc(x.range) || '-'))}
-      ${row('점 수', me.sub.map(x => `<b>${f0(x.score)}</b>`))}${row('평 균', me.sub.map(x => f1(x.avg)))}
-      ${row('과목 석차', me.sub.map(x => x.rank || '-'))}${row('최고 점수', me.sub.map(x => f0(x.max)))}
-      ${row('응시 인원', me.sub.map(x => x.n + '명'))}
-    </table>
-    ${barChart(e.subjects.map((x, i) => ({ label: x.name, bars: [{ v: me.sub[i].score, color: '#3366ff' }, { v: me.sub[i].avg, color: '#7f7f7f' }] })), max, 640, 300, [['내 점수', '#3366ff'], ['평균', '#7f7f7f']])}
-    ${e.notice ? `<div class="notice">${esc(e.notice)}</div>` : ''}
-    ${logo()}
-  </div></section>`;
-}
-
 function reportFor(db, e, s) {
   if (e.kind === 'nm') return reportCumul(db, e, s);
-  if (e.kind === 'cho' || e.kind === 'jung') return reportGrade(db, e, s);
-  return reportExam(db, e, s);
+  return reportCard(db, e, s);
 }
