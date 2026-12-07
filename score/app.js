@@ -1,0 +1,350 @@
+/* 화면 */
+const $ = s => document.querySelector(s);
+const saved = Store.load();
+let db = saved || emptyDB();
+let view = { page: 'nm', cls: null, grade: 0, exam: null, student: null, q: '' };
+let notes = [];
+let teacher = localStorage.getItem('seochoScore.teacher') || '';
+
+(function boot() {
+  const m = mergeRoster(db, window.ROSTER);
+  if (m && saved) notes.push(`${m.tab} 반영: 반 이름 바뀜 ${m.renamed}개, 반 옮긴 학생 ${m.moved}명, 새 학생 ${m.added}명, 명단에서 빠진 학생 ${m.gone}명(기록은 보존). 자세한 것은 '학생' 메뉴.`);
+  const o = applyOld(db, window.OLD);
+  if (o.applied) notes.push(`지난 분기 시험 ${o.applied}건을 넣었습니다(실험용, 날짜는 그 달 15일).`);
+  if (o.skipped.length) notes.push('넣지 못한 것: ' + o.skipped.join(' / '));
+  const a = applyAuto(db, window.AUTO);
+  if (a.applied) notes.push(`매쏠로지 점수 ${a.applied}건을 반영했습니다.`);
+  if (a.skipped.length) notes.push('확인 필요: ' + a.skipped.join(' / '));
+  save();
+})();
+
+function save() {
+  try { Store.save(db); } catch (e) { alert('저장에 실패했습니다. 백업 파일을 먼저 내려받으세요.'); }
+}
+
+const PAGES = [['nm', '누적모의고사'], ['hl', '학력평가·분기고사'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생'], ['backup', '백업']];
+const kindsOfPage = p => p === 'hl' ? ['hl', 'bg'] : [p];
+
+function nav() {
+  $('#nav').innerHTML = PAGES.map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
+  const ts = [...new Set(Object.values(db.classes).filter(c => c.active).map(c => c.teacher).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  $('#teacher').innerHTML = '<option value="">전체</option>' + ts.map(t => `<option ${t === teacher ? 'selected' : ''}>${esc(t)}</option>`).join('');
+}
+
+function render() {
+  nav();
+  $('#print').innerHTML = '';
+  const banner = notes.map(n => `<div class="banner">${esc(n)}</div>`).join('');
+  let h = '';
+  if (view.page === 'students') h = viewStudents();
+  else if (view.page === 'backup') h = viewBackup();
+  else if (view.page === 'msg') h = viewMsg();
+  else if (view.exam) h = viewEntry();
+  else if (['cho', 'jung'].includes(view.page)) h = viewGrade();
+  else h = viewClass();
+  $('#app').innerHTML = banner + h;
+  if (view.exam && view.page !== 'msg') refresh();
+}
+
+function classList() {
+  return Object.values(db.classes)
+    .filter(c => (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || c.teacher === teacher))
+    .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
+}
+
+const countIn = key => Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(key)).length;
+const scored = e => Object.values(e.scores).filter(v => nums(v).length).length;
+
+function examRows(list, key) {
+  if (!list.length) return '<p class="empty">아직 시험이 없습니다. 위의 버튼으로 새 시험을 만드세요.</p>';
+  return `<table class="list"><tr><th>시험일</th><th>종류</th><th>과목</th><th>입력</th><th></th></tr>${
+    list.sort((a, b) => a.date < b.date ? 1 : -1).map(e => `<tr data-exam="${e.id}"><td>${e.date}</td><td>${KINDS[e.kind].label}${key && e.cls !== key ? ` <small>당시 ${esc(classLabel(db.classes[e.cls]))}</small>` : ''}</td>
+      <td>${esc(e.subjects.map(s => s.name).join(' · '))}</td><td>${scored(e)}명</td><td><button>열기</button></td></tr>`).join('')}</table>`;
+}
+
+function viewClass() {
+  const kinds = kindsOfPage(view.page);
+  const cls = classList();
+  if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
+  const blocks = [...new Set(cls.map(c => c.block))];
+  const left = blocks.map(b => `<h3>${b}</h3>` + cls.filter(c => c.block === b).map(c =>
+    `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('')).join('');
+  let right = '<p class="empty">왼쪽에서 반을 고르세요.</p>';
+  if (view.cls) {
+    const c = db.classes[view.cls];
+    right = `<h2>${esc(classLabel(c))} <small>${esc(c.teacher)}</small></h2>
+      <p>${kinds.map(k => `<button class="primary" data-new="${k}">+ 새 ${KINDS[k].label}</button>`).join(' ')}</p>
+      ${examRows(db.exams.filter(e => kinds.includes(e.kind) && examInClass(db, e, view.cls)), view.cls)}`;
+  }
+  return `<div class="cols"><aside>${left}</aside><section>${right}</section></div>`;
+}
+
+function viewGrade() {
+  const k = view.page, gs = KINDS[k].grades;
+  if (!gs.includes(view.grade)) view.grade = gs[gs.length - 1];
+  const n = Object.values(db.students).filter(s => s.status === '재원' && s.grade === view.grade).length;
+  return `<h2>${KINDS[k].label}</h2>
+    <p>${gs.map(g => `<button data-grade="${g}" class="${g === view.grade ? 'on' : ''}">${gradeLabel(g)}</button>`).join(' ')}</p>
+    <p>${gradeLabel(view.grade)} 재원 ${n}명 <button class="primary" data-new="${k}">+ 새 시험</button></p>
+    ${examRows(db.exams.filter(e => e.kind === k && e.grade === view.grade))}`;
+}
+
+function viewEntry() {
+  const e = db.exams.find(x => x.id === view.exam);
+  const room = roomOf(db, e);
+  const where = e.cls ? classLabel(db.classes[e.cls]) + ' · ' + db.classes[e.cls].teacher : gradeLabel(e.grade);
+  const subs = e.subjects.map((s, i) => `<div class="subedit">
+      <input data-sub="${i}" data-f="name" value="${esc(s.name)}" placeholder="과목">
+      <input data-sub="${i}" data-f="range" value="${esc(s.range)}" placeholder="범위" class="range">
+      <label>만점 <input data-sub="${i}" data-f="max" type="number" min="1" value="${s.max}" class="num"></label>
+      ${e.subjects.length > 1 ? `<button data-delsub="${i}">과목 빼기</button>` : ''}</div>`).join('');
+  const notice = e.kind === 'nm' || e.kind === 'cho' || e.kind === 'jung' ? e.notice || '' : (e.notice == null ? defaultNotice(e) : e.notice);
+  return `<p><button data-back>← 목록</button></p>
+    <h2>${KINDS[e.kind].label} <small>${esc(where)}</small></h2>
+    <p><label>시험일 <input type="date" id="date" value="${e.date}"></label></p>
+    ${subs}${e.subjects.length < 3 ? '<button data-addsub>+ 과목</button>' : ''}
+    <p class="hint">점수를 넣으면 바로 저장됩니다. Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
+    <table class="list entry"><tr><th>이름</th><th>${e.cls ? '학년' : '반'}</th>${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${stats(e).useSum ? '총점' : '평균'}</th><th>석차</th><th></th></tr>
+    ${room.map((s, r) => `<tr data-sid="${s.id}"><td>${esc(s.name)}${s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : ''}</td>
+      <td>${esc(e.cls ? gradeLabel(s.grade) : studentClass(db, s, e))}</td>
+      ${e.subjects.map((_, i) => `<td><input class="score num" inputmode="decimal" data-r="${r}" data-i="${i}" value="${(e.scores[s.id] || [])[i] ?? ''}"></td>`).join('')}
+      <td class="v"></td><td class="rk"></td><td><button data-show="${s.id}">성적표</button></td></tr>`).join('')}
+    <tr class="foot"><td colspan="2">반 평균</td>${e.subjects.map((_, i) => `<td class="avg" data-i="${i}"></td>`).join('')}<td colspan="3" class="n"></td></tr></table>
+    <p><input id="newstu" placeholder="명단에 없는 학생: 이름+학년숫자 (예: 홍길동8)" class="range"> <button data-addstu>학생 추가</button></p>
+    <h3>공지사항 ${e.kind === 'hl' || e.kind === 'bg' ? '' : '(비우면 표시 안 함)'}</h3>
+    <textarea id="notice" rows="4">${esc(notice)}</textarea>
+    <p><button class="primary" data-printall>성적표 모두 보기·인쇄</button> <button data-csv>엑셀용 내려받기</button> <button class="danger" data-delexam>시험 삭제</button></p>`;
+}
+
+function refresh() {
+  const e = db.exams.find(x => x.id === view.exam), st = stats(e);
+  document.querySelectorAll('tr[data-sid]').forEach(tr => {
+    const me = st.of(tr.dataset.sid);
+    tr.querySelector('.v').textContent = f1(me.value);
+    tr.querySelector('.rk').textContent = me.rank ? me.rank + '/' + me.n : '-';
+  });
+  document.querySelectorAll('td.avg').forEach(td => { td.textContent = f1(st.subs[+td.dataset.i].avg); });
+  const n = document.querySelector('td.n');
+  if (n) n.textContent = '입력 ' + scored(e) + '명';
+}
+
+function setScore(input) {
+  const e = db.exams.find(x => x.id === view.exam);
+  const sid = input.closest('tr').dataset.sid, i = +input.dataset.i;
+  const t = input.value.trim();
+  const v = t === '' ? null : Number(t);
+  const bad = v != null && (!isFinite(v) || v < 0 || v > e.subjects[i].max);
+  input.classList.toggle('bad', bad);
+  if (bad) return;
+  const cur = e.scores[sid] || e.subjects.map(() => null);
+  cur[i] = v;
+  e.scores[sid] = cur;
+  save();
+  refresh();
+}
+
+function showReports(ids) {
+  const e = db.exams.find(x => x.id === view.exam), st = stats(e);
+  const list = ids.map(id => db.students[id]).filter(s => st.of(s.id).has);
+  if (!list.length) { alert('점수가 입력된 학생이 없습니다.'); return; }
+  $('#print').innerHTML = `<div class="printbar"><b>성적표 ${list.length}장</b>
+      <button class="primary" data-doprint>인쇄 / PDF 저장</button> <button data-closeprint>닫기</button>
+      <span>인쇄 창에서 '대상: PDF로 저장', '배경 그래픽' 켜기</span></div>` + list.map(s => reportFor(db, e, s)).join('');
+  const base = e.cls ? classLabel(db.classes[e.cls]) : gradeLabel(e.grade);
+  document.title = `${base} ${monthOf(e)}월 ${KINDS[e.kind].label} 성적표${list.length === 1 ? ' ' + list[0].name : ''}`;
+  document.body.classList.add('previewing');
+  window.scrollTo(0, 0);
+}
+
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function csv() {
+  const e = db.exams.find(x => x.id === view.exam), st = stats(e);
+  const q = v => {
+    let t = String(v == null ? '' : v);
+    if (/^[=+\-@]/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  };
+  const rows = [['이름', '반', ...e.subjects.map(s => s.name), st.useSum ? '총점' : '평균', '석차']];
+  roomOf(db, e).forEach(s => {
+    const me = st.of(s.id);
+    rows.push([s.name, studentClass(db, s, e), ...me.sub.map(x => x.score), me.value == null ? '' : f1(me.value), me.rank]);
+  });
+  download(`${e.date} ${KINDS[e.kind].label}.csv`, '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv');
+}
+
+function viewStudents() {
+  const all = Object.values(db.students);
+  let detail = '';
+  if (view.student) {
+    const s = db.students[view.student];
+    const hist = db.exams.filter(e => nums(e.scores[s.id] || []).length).sort((a, b) => a.date < b.date ? 1 : -1);
+    const names = k => k.map(x => classLabel(db.classes[x])).join(', ') || '-';
+    detail = `<h2>${esc(s.name)} <small>${gradeLabel(s.grade)} · ${s.status}</small></h2>
+      <p>현재 반: ${esc(names(s.classes))}<br>지난 반: ${esc(names(s.past))}</p>
+      ${moveHistory(s.id)}
+      ${hist.length ? `<table class="list"><tr><th>시험일</th><th>종류</th><th>점수</th><th>석차</th></tr>${hist.map(e => {
+        const me = stats(e).of(s.id);
+        return `<tr><td>${e.date}</td><td>${KINDS[e.kind].label}</td><td>${me.sub.map((x, i) => esc(e.subjects[i].name) + ' ' + f0(x.score)).join(' · ')}</td><td>${me.rank ? me.rank + '/' + me.n : '-'}</td></tr>`;
+      }).join('')}</table>` : '<p class="empty">기록이 없습니다.</p>'}`;
+  }
+  return `<div class="cols"><aside><input id="q" placeholder="이름 검색" value="${esc(view.q)}"><div id="found">${found()}</div></aside>
+    <section>${detail || `<p class="empty">전체 ${all.length}명 · 재원 ${all.filter(s => s.status === '재원').length}명<br>개강명단 기준: ${esc((window.ROSTER || {}).tab || '-')} (${db.rosterAt.slice(0, 10)} 읽음)</p>${moveSummary()}`}</section></div>`;
+}
+
+function moveHistory(id) {
+  const lines = (db.moves || []).flatMap(m => m.moved.filter(x => x.id === id).map(x => `${m.at} ${x.from || '(없음)'} → ${x.to || '(없음)'}`));
+  return (lines.length ? `<p class="hint">반 이동: ${lines.map(esc).join('<br>')}</p>` : '') + (window.studentMessages ? studentMessages(id) : '');
+}
+
+function moveSummary() {
+  return (db.moves || []).slice().reverse().map((m, i) => {
+    const who = id => esc((db.students[id] || {}).name || '');
+    const table = (title, head, rows) => rows.length ? `<h3>${title} <small>${rows.length}</small></h3><table class="list"><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.join('')}</table>` : '';
+    return `<details ${i ? '' : 'open'}><summary>${m.at} ${esc(m.tab)} 반영에서 바뀐 것</summary>
+      ${table('이름·담임이 바뀐 반(기록은 따라감)', ['전', '후', '인원'], m.renamed.map(x => `<tr><td>${esc(x.from)}</td><td>${esc(x.to)}</td><td>${x.n}명</td></tr>`))}
+      ${table('반을 옮긴 학생', ['이름', '전', '후'], m.moved.map(x => `<tr><td>${who(x.id)}</td><td>${esc(x.from || '-')}</td><td>${esc(x.to || '-')}</td></tr>`))}
+      ${table('새 학생', ['이름', '반'], m.added.map(id => `<tr><td>${who(id)}</td><td>${esc((db.students[id].classes || []).map(k => classLabel(db.classes[k])).join(', '))}</td></tr>`))}
+      ${table('명단에서 빠진 학생(기록 보존)', ['이름', '마지막 반'], m.left.map(x => `<tr><td>${who(x.id)}</td><td>${esc(x.from)}</td></tr>`))}</details>`;
+  }).join('');
+}
+
+function found() {
+  const q = view.q.trim();
+  return Object.values(db.students)
+    .filter(s => q ? s.name.includes(q) : s.status === '명단에 없음')
+    .filter(s => !teacher || [...s.classes, ...s.past].some(k => db.classes[k] && db.classes[k].teacher === teacher))
+    .slice(0, 60)
+    .map(s => `<button class="cls" data-stu="${s.id}">${esc(s.name)}<small>${gradeLabel(s.grade)} · ${s.status}</small></button>`).join('');
+}
+
+function viewBackup() {
+  return `<h2>백업</h2>
+    <p class="banner">지금은 점수와 문자 기록이 <b>이 PC의 이 브라우저에만</b> 저장됩니다. 입력한 날에는 백업 파일을 내려받아 두세요.</p>
+    <p>마지막 백업: ${db.backupAt || '없음'} · 시험 ${db.exams.length}건</p>
+    <p><button class="primary" data-backup>백업 파일 내려받기</button></p>
+    <p>백업에서 되돌리기 <input type="file" id="restore" accept=".json"></p>`;
+}
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button, tr[data-exam]');
+  if (!t) return;
+  const d = t.dataset;
+  const e = db.exams.find(x => x.id === view.exam);
+  if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
+  else if (d.cls) view.cls = d.cls;
+  else if (d.grade) view.grade = +d.grade;
+  else if (d.exam) view.exam = d.exam;
+  else if (d.new) {
+    const byClass = KINDS[d.new].by === 'class';
+    view.exam = newExam(db, d.new, byClass ? { cls: view.cls } : { grade: view.grade }).id;
+    save();
+  }
+  else if ('back' in d) view.exam = null;
+  else if ('addsub' in d) { e.subjects.push({ name: '과목' + (e.subjects.length + 1), range: '', max: 100 }); save(); }
+  else if (d.delsub !== undefined) {
+    if (!confirm('이 과목과 입력한 점수를 지울까요?')) return;
+    e.subjects.splice(+d.delsub, 1);
+    Object.values(e.scores).forEach(v => v.splice(+d.delsub, 1));
+    save();
+  }
+  else if ('addstu' in d) {
+    const key = $('#newstu').value.trim();
+    if (!/^[가-힣A-Za-z]+\d{1,2}$/.test(key)) { alert('이름 뒤에 학년 숫자를 붙여 주세요. 예: 홍길동8 (중2)'); return; }
+    const s = addStudent(db, key, true);
+    if (s.manual && e.cls && !s.classes.includes(e.cls)) s.classes.push(e.cls);
+    if (!e.extra.includes(s.id)) e.extra.push(s.id);
+    save();
+  }
+  else if (d.show) return showReports([d.show]);
+  else if ('printall' in d) return showReports(roomOf(db, e).map(s => s.id));
+  else if ('doprint' in d) return window.print();
+  else if ('closeprint' in d) { document.body.classList.remove('previewing'); $('#print').innerHTML = ''; document.title = '서초 성적표'; return; }
+  else if ('csv' in d) return csv();
+  else if ('delexam' in d) {
+    if (!confirm('이 시험과 점수를 지울까요? 되돌릴 수 없습니다.')) return;
+    db.exams = db.exams.filter(x => x.id !== e.id);
+    view.exam = null;
+    save();
+  }
+  else if (d.stu) view.student = d.stu;
+  else if ('backup' in d) {
+    db.backupAt = today();
+    save();
+    Log.ready.then(() => download(`성적백업_${today()}.json`, JSON.stringify({ ...db, msgLog: Log.list() }), 'application/json'),
+      () => download(`성적백업_${today()}.json`, JSON.stringify(db), 'application/json'));
+  }
+  else return;
+  render();
+});
+
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (t.classList.contains('score')) setScore(t);
+  else if (t.id === 'notice') { db.exams.find(x => x.id === view.exam).notice = t.value; save(); }
+  else if (t.id === 'q') { view.q = t.value; $('#found').innerHTML = found(); }
+});
+
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.id === 'teacher') {
+    teacher = t.value;
+    localStorage.setItem('seochoScore.teacher', teacher);
+    view.exam = null;
+    render();
+  } else if (t.dataset.sub !== undefined) {
+    const e = db.exams.find(x => x.id === view.exam), s = e.subjects[+t.dataset.sub];
+    s[t.dataset.f] = t.dataset.f === 'max' ? Math.max(1, +t.value || 100) : t.value;
+    save();
+    render();
+  } else if (t.id === 'date' && t.value) {
+    db.exams.find(x => x.id === view.exam).date = t.value;
+    save();
+    render();
+  } else if (t.id === 'restore' && t.files[0]) {
+    t.files[0].text().then(txt => {
+      let data;
+      try { data = JSON.parse(txt); } catch (err) { data = null; }
+      if (!data || !data.students || !Array.isArray(data.exams)) { alert('성적 백업 파일이 아닙니다.'); return; }
+      if (!confirm(`지금 기록(시험 ${db.exams.length}건)을 백업 파일(시험 ${data.exams.length}건)로 바꿀까요?`)) return;
+      /* 문자 기록은 지우지 않고 합친다 */
+      const log = data.msgLog || [];
+      delete data.msgLog;
+      db = data;
+      ensureGroups(db);
+      save();
+      Log.put(log).then(render, render);
+    });
+  }
+});
+
+document.addEventListener('keydown', ev => {
+  const t = ev.target;
+  if (!t.classList || !t.classList.contains('score') || !['Enter', 'ArrowDown', 'ArrowUp'].includes(ev.key)) return;
+  ev.preventDefault();
+  const r = +t.dataset.r + (ev.key === 'ArrowUp' ? -1 : 1);
+  const next = document.querySelector(`.score[data-r="${r}"][data-i="${t.dataset.i}"]`);
+  if (next) { next.focus(); next.select(); }
+});
+
+document.addEventListener('paste', ev => {
+  const t = ev.target;
+  if (!t.classList || !t.classList.contains('score')) return;
+  const text = ev.clipboardData.getData('text');
+  if (!/[\t\n]/.test(text.trim())) return;
+  ev.preventDefault();
+  text.replace(/\r/g, '').replace(/\n$/, '').split('\n').forEach((line, dr) => {
+    line.split('\t').forEach((v, di) => {
+      const cell = document.querySelector(`.score[data-r="${+t.dataset.r + dr}"][data-i="${+t.dataset.i + di}"]`);
+      if (cell) { cell.value = v.trim(); setScore(cell); }
+    });
+  });
+});
+
+render();

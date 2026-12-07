@@ -1,0 +1,432 @@
+/* 문자 만들기: 업무보고(진도·과제·결석) + 성적 + 특이사항(수기) + 결석생 CMS 영상.
+   보내는 기능은 없다. 복사해서 선생님이 직접 보낸다. */
+const MSG = () => db.msg || (db.msg = { auto: {}, edit: {}, note: {}, absent: {}, video: {}, copied: {}, exams: {}, handName: {}, handScore: {} });
+const slot = name => (MSG()[name] = MSG()[name] || {});
+const PARTS = [['basic', '기본'], ['adv', '심화']];
+const FIELDS = [['teacher', '선생님'], ['course', '과정'], ['progress', '진도'], ['homework', '과제']];
+
+/* 업무기록.js 반영: 파일에 들어 있는 날짜는 새 내용으로 갈고, 손으로 고친 칸(edit)은 그대로 둔다. */
+(function loadLessons() {
+  const list = window.LESSONS || [], m = MSG(), days = new Set(list.map(x => x.date));
+  Object.keys(m.auto).forEach(k => { if (days.has(k.split('||')[1])) delete m.auto[k]; });
+  list.forEach(x => {
+    const k = x.cls + '||' + x.date;
+    const slot = (m.auto[k] = m.auto[k] || {});
+    (slot[x.part] = slot[x.part] || []).push(x);
+  });
+  save();
+})();
+
+const isTest = t => /누적\s*(테스트|TEST)/i.test(t || '');
+const join = a => [...new Set(a.filter(Boolean))].join(' / ');
+
+function lessonOf(k, part) {
+  const auto = (MSG().auto[k] || {})[part] || [];
+  const edit = MSG().edit[k + '||' + part] || {};
+  const out = { auto, edited: {} };
+  FIELDS.forEach(([f]) => {
+    out.edited[f] = edit[f] !== undefined;
+    /* 같은 날 누적테스트를 따로 적은 칸이 있으면 '과정' 이름에서는 뺀다. */
+    const rows = f === 'course' && auto.some(x => !isTest(x.course)) ? auto.filter(x => !isTest(x.course)) : auto;
+    out[f] = edit[f] !== undefined ? edit[f] : join(rows.map(x => x[f]));
+  });
+  return out;
+}
+
+const hasLesson = l => !!(l.progress || l.homework);
+const keyNow = () => view.cls + '||' + view.date;
+
+function datesOf(cls) {
+  const m = MSG();
+  const all = [...Object.keys(m.auto), ...Object.keys(m.edit).map(k => k.split('||').slice(0, 2).join('||'))];
+  return [...new Set(all.filter(k => k.startsWith(cls + '||')).map(k => k.split('||')[1]))].sort().reverse();
+}
+
+function membersOf(cls) {
+  return Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(cls))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+}
+
+/* 결석: 업무보고의 결석생 칸에 이름(또는 반에서 하나뿐인 이름 두 글자)이 있으면. 화면에서 바꿀 수 있다. */
+const rawAbsent = k => join(PARTS.flatMap(([p]) => ((MSG().auto[k] || {})[p] || []).map(x => x.absent)));
+function isAbsent(k, s, room) {
+  const set = MSG().absent[k + '||' + s.id];
+  if (set !== undefined) return set;
+  const raw = rawAbsent(k);
+  if (raw.includes(s.name)) return true;
+  const given = s.name.length === 3 ? s.name.slice(1) : null;
+  return !!given && raw.includes(given) && room.filter(x => x.name.slice(1) === given).length === 1
+    && !room.some(x => x !== s && raw.includes(x.name) && x.name.includes(given));
+}
+
+/* ---- 진도 → CMS 자체교재 영상 (고등 공수1·2 + 중등 심화·챌린지. 중등 기본은 영상 없음) ---- */
+const UNIT_WORDS = {
+  '다항식의연산': ['다항식의연산', '다항식연산'], '항등식과나머지정리': ['항등식', '나머지정리'], '인수분해': ['인수분해'], '복소수': ['복소수'],
+  '이차방정식과이차함수': ['이차방정식과이차함수', '이차방정식과함수', '이차함수'], '이차방정식': ['이차방정식'],
+  '여러가지방정식': ['여러가지방정식', '고차방정식', '연립방정식'], '여러가지부등식': ['여러가지부등식', '이차부등식', '연립부등식', '연립이차부등식'],
+  '경우의수': ['경우의수'], '순열': ['순열'], '조합': ['조합'],
+  '평면좌표': ['평면좌표', '점과직선'], '직선의방정식': ['직선의방정식', '점과직선'], '점과직선': ['점과직선', '평면좌표', '직선의방정식'],
+  '원의방정식': ['원의방정식', '원과직선'], '도형의이동': ['도형의이동', '평행이동', '대칭이동'],
+  '집합': ['집합'], '집합의연산': ['집합의연산', '집합연산'], '명제': ['명제'], '절대부등식': ['절대부등식'], '함수': ['함수'],
+  '합성함수와역함수': ['합성함수', '역함수'], '유리식과유리함수': ['유리함수', '유리식'], '무리식과무리함수': ['무리함수', '무리식'],
+  /* 중등 심화 */
+  '자연수의성질': ['자연수의성질', '소인수분해', '최대공약수', '최소공배수'], '정수와유리수': ['정수와유리수', '정수'], '문자와식': ['문자와식', '문자의사용', '일차식'],
+  '일차방정식': ['일차방정식'], '좌표평면과그래프': ['좌표평면', '좌표와그래프'], '정비례와반비례': ['정비례', '반비례'],
+  '기본도형': ['기본도형'], '작도와합동': ['작도', '합동'], '작도와 합동': ['작도', '합동'], '다각형': ['다각형'], '원과부채꼴': ['원과부채꼴', '부채꼴'],
+  '다면체와회전체': ['다면체', '회전체'], '입체도형의겉넓이와부피': ['겉넓이', '부피'],
+  '유리수와순환소수': ['순환소수'], '지수법칙': ['지수법칙'], '식의계산': ['식의계산'], '일차부등식': ['일차부등식'],
+  '연립방정식풀이': ['연립방정식풀이', '연립방정식의풀이', '연립방정식', '연립일차방정식'], '연립방정식활용': ['연립방정식활용', '연립방정식의활용'],
+  '일차함수와그그래프': ['일차함수와그', '일차함수와그래프', '일차함수'], '일차함수와방정식의관계': ['일차함수와방정식', '일차함수와일차방정식'],
+  '이등변삼각형과직각삼각형': ['이등변삼각형', '직각삼각형'], '삼각형의외심,내심': ['외심', '내심'], '평행사변형': ['평행사변형'], '여러가지사각형': ['여러가지사각형'],
+  '도형의닮음': ['도형의닮음', '닮음'], '닮음의활용': ['닮음의활용', '닮음활용', '평행선과선분', '무게중심'], '피타고라스정리': ['피타고라스'],
+  '제곱근과실수': ['제곱근과실수', '제곱근'], '근호를포함한식의계산': ['근호'], '곱셈공식': ['곱셈공식'],
+  '이차방정식의풀이': ['이차방정식의풀이', '이차방정식풀이', '이차방정식'], '이차방정식의활용': ['이차방정식의활용', '이차방정식활용'], '이차함수와그래프': ['이차함수'],
+  '삼각비': ['삼각비'], '삼각비의활용': ['삼각비의활용', '삼각비활용'], '원과직선': ['원과직선'], '원주각': ['원주각'],
+  '자료의정리와해석': ['자료의정리', '도수분포', '줄기와잎'], '확률': ['확률'], '대푯값과산포도와상관관계': ['대푯값', '산포도', '상관관계']
+};
+const squash = s => String(s || '').replace(/\s+/g, '');
+
+/* 어느 교재(영상 묶음)를 볼지. 반환: 묶음 이름 목록 (없으면 빈 목록) */
+function booksOf(lesson, level, cls) {
+  const course = squash(lesson.course);
+  for (const t of [course, squash(lesson.progress), squash(cls.name)]) {
+    const m = t.match(/공수([12])/);
+    if (m) return ['공수' + m[1]];
+    if (/대수|미적|중대기/.test(t)) return [];
+    if (t !== course) continue;
+    if (/[1-6]-[12]/.test(t)) break;
+  }
+  /* 여기부터 중등: 심화(챌린지) 수업만. 에이급 같은 시중교재는 제외 */
+  if (!(level === '심화' || /심화|챌린지/.test(course)) || /기본|연산|에이급|A급|쎈|블랙라벨/i.test(course)) return [];
+  if (/MM|BM|초|^G[4-6]/.test(cls.name)) return [];
+  const m = (course.match(/([1-6])-([12])/) || squash(lesson.progress).match(/([1-3])-([12])/));
+  if (m) {
+    if (+m[1] > 3) return [];
+    const book = m[1] + '-' + m[2];
+    return m[2] === '2' ? [book, '확통'] : [book];
+  }
+  /* 과정에 학기가 없으면 단원 이름으로 중등 전체에서 찾는다 */
+  return ['1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '확통'];
+}
+
+function unitsIn(segment, pool) {
+  let text = squash(segment);
+  const words = pool.flatMap(v => (UNIT_WORDS[squash(v.unit)] || [squash(v.unit)]).map(w => ({ w, u: v.book + '|' + v.unit })));
+  const units = new Set();
+  [...new Set(words.map(x => x.w.length))].sort((a, b) => b - a).forEach(n => {
+    const used = [];
+    words.filter(x => x.w.length === n).forEach(x => {
+      const hit = x.w === '함수' ? /(^|[^차리성역])함수/.test(text) : text.includes(x.w);
+      if (hit) { units.add(x.u); used.push(x.w); }
+    });
+    used.forEach(w => { text = text.split(w).join('·'); });
+  });
+  return units;
+}
+
+function matchVideos(lesson, level, cls) {
+  const books = booksOf(lesson, level, cls);
+  if (!books.length) return [];
+  const high = books[0].startsWith('공수');
+  /* 공수는 과정에 적힌 기본/심화를 따르고, 안 적혀 있으면 칸(기본/심화)대로 보되 단원이 없으면 다른 쪽에서 찾는다 */
+  const written = /심화/.test(lesson.course) ? '심화' : /기본/.test(lesson.course) ? '기본' : null;
+  const of = lv => (window.VIDEOS || []).filter(v => books.includes(v.book) && v.level === lv);
+  let pool = of(high ? written || level : '심화');
+  if (high && !written && !unitsIn(lesson.progress, pool).size) pool = of(level === '심화' ? '기본' : '심화');
+  const out = [], seen = new Set();
+  /* 진도를 '/' 나 '+' 로 나눠, 단원마다 그 칸에 적힌 STEP 을 따른다. 누적테스트 칸은 진도로 치지 않는다. */
+  String(lesson.progress).split(/\s\/\s|\n|\s\+\s/).filter(x => !isTest(x)).forEach(p => {
+    const units = unitsIn(p, pool);
+    if (!units.size) return;
+    const steps = [];
+    (p.match(/[ABC](\s*[,·~]?\s*[ABC])*\s*-?\s*(step|스텝)/gi) || []).forEach(m => steps.push(...m.replace(/step|스텝/i, '').match(/[ABC]/gi).map(x => x.toUpperCase())));
+    (p.match(/step\s*[1-3ABC]/gi) || []).forEach(m => steps.push(m.slice(-1).toUpperCase()));
+    const list = pool.filter(v => units.has(v.book + '|' + v.unit));
+    const want = v => steps.length ? v.steps.some(x => steps.includes(x)) : /개념/.test(p) ? v.concept : true;
+    const any = list.some(want);
+    list.forEach(v => {
+      if (seen.has(v.url)) return;
+      seen.add(v.url);
+      out.push({ ...v, on: any ? want(v) : true });
+    });
+  });
+  return out;
+}
+
+function videosOf(k) {
+  const cls = db.classes[view.cls], seen = new Set(), out = [];
+  PARTS.forEach(([part, label]) => {
+    const l = lessonOf(k, part);
+    if (!hasLesson(l)) return;
+    matchVideos(l, label, cls).forEach(v => {
+      if (seen.has(v.url)) return;
+      seen.add(v.url);
+      const set = MSG().video[k + '||' + v.url];
+      out.push({ ...v, on: set !== undefined ? set : v.on });
+    });
+  });
+  return out;
+}
+
+/* ---- 문자 글 ---- */
+/* 성적은 자동으로 넣지 않고, 화면에서 고른 시험만 넣는다. */
+function examChoices() {
+  const room = membersOf(view.cls);
+  return db.exams.filter(e => e.cls ? examInClass(db, e, view.cls) : room.some(s => nums(e.scores[s.id] || []).length))
+    .filter(e => room.some(s => nums(e.scores[s.id] || []).length))
+    .sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 8);
+}
+
+const chosen = () => (MSG().exams || {})[keyNow()] || [];
+
+function scoreLines(s) {
+  const out = [];
+  chosen().map(id => db.exams.find(e => e.id === id)).filter(e => e && nums(e.scores[s.id] || []).length)
+    .sort((a, b) => a.date < b.date ? -1 : 1).forEach(e => {
+      const me = stats(e).of(s.id);
+      const day = e.date === view.date ? '' : ` (${+e.date.slice(5, 7)}/${+e.date.slice(8)} 시험)`;
+      out.push('* ' + KINDS[e.kind].label + day);
+      const ranges = e.subjects.filter(x => x.range).map(x => x.name + ' ' + x.range);
+      if (ranges.length) out.push('- 범위: ' + ranges.join(' / '));
+      out.push('- 결과: ' + e.subjects.map((x, i) => me.sub[i].score == null ? null
+        : `${x.name} ${f0(me.sub[i].score)}점 (${e.cls ? '반' : '전체'} 평균 ${f1(me.sub[i].avg)})`).filter(Boolean).join(' / '));
+    });
+  /* 화면에서 바로 쓴 점수 (성적 기록에는 남지 않고 문자에만) */
+  const hand = (slot('handScore')[keyNow() + '||' + s.id] || '').trim();
+  if (hand) out.push('* ' + ((slot('handName')[keyNow()] || '').trim() || '시험 결과'), '- 결과: ' + hand);
+  return out;
+}
+
+function textFor(s, room) {
+  const k = keyNow(), cls = db.classes[view.cls];
+  const d = new Date(view.date + 'T00:00:00');
+  const absent = isAbsent(k, s, room);
+  const out = [`${d.getMonth() + 1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]})`, `${s.name}학생의 [${cls.name}] 수업안내`];
+  if (absent) out.push('(결석)');
+  PARTS.forEach(([part, label]) => {
+    const l = lessonOf(k, part);
+    if (!hasLesson(l)) return;
+    out.push('', `[${label}]${l.course && !l.course.startsWith(label) ? ' ' + l.course : ''}`);
+    if (l.progress) out.push('■ 진도: ' + l.progress);
+    if (l.homework) out.push('■ 과제: ' + l.homework);
+  });
+  const sc = scoreLines(s);
+  if (sc.length) out.push('', ...sc);
+  const note = (MSG().note[k + '||' + s.id] || '').trim();
+  if (note) out.push('', note);
+  if (absent) {
+    const vs = videosOf(k).filter(v => v.on);
+    if (vs.length) {
+      out.push('', '* 결석 보강 영상');
+      const pw = MSG().pw !== false;
+      vs.forEach(v => out.push(`- ${v.title}${pw && v.pw ? ` (${v.pw})` : ''}`, '  ' + v.url));
+      if (pw) out.push('※ 괄호 안 숫자가 영상 비밀번호입니다.');
+    }
+  }
+  return out.join('\n');
+}
+
+/* ---- 화면 ---- */
+function msgClasses() {
+  return Object.values(db.classes).filter(c => c.active && (!teacher || c.teacher === teacher))
+    .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
+}
+
+/* ---- 복사한 문자 기록: 달 → 반 → 날짜 ---- */
+const stamp = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+
+/* 반 이름이 바뀌어도 같은 학생 묶음이면 한 반으로 묶고, 지금 이름으로 부른다. */
+function groupName(gid, fallback) {
+  const c = Object.values(db.classes).find(x => x.active && x.gid === gid);
+  return c ? classLabel(c) + ' · ' + c.teacher : fallback + ' (지난 반)';
+}
+
+const recordHtml = r => `<details><summary>${+r.date.slice(5, 7)}/${+r.date.slice(8)} · ${esc(r.name)} <small>${esc(r.cls)}</small></summary>
+  <pre class="kept">${esc(r.text)}</pre><button data-m="recopy" data-id="${esc(r.id)}">다시 복사</button></details>`;
+
+function viewRecords() {
+  const all = Log.list().filter(r => !teacher || r.teacher === teacher);
+  const months = [...new Set(all.map(r => r.date.slice(0, 7)))].sort().reverse();
+  if (!months.includes(view.month)) view.month = months[0];
+  if (!months.length) return '<p class="empty">아직 기록이 없습니다. 문자에서 <b>복사하기</b>를 누르면 여기에 남습니다.</p>';
+  return `<p>${months.map(x => `<button data-m="month" data-d="${x}" class="${x === view.month ? 'on' : ''}">${x.slice(0, 4)}년 ${+x.slice(5)}월</button>`).join(' ')}
+    <input id="mq" class="range" placeholder="학생 이름·반 이름 검색" value="${esc(view.mq || '')}"></p><div id="records">${recordList()}</div>`;
+}
+
+function recordList() {
+  const q = (view.mq || '').trim();
+  const rows = Log.list().filter(r => (!teacher || r.teacher === teacher) && r.date.startsWith(view.month) && (!q || r.name.includes(q) || r.cls.includes(q)))
+    .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : a.name.localeCompare(b.name, 'ko'));
+  const groups = {};
+  rows.forEach(r => { (groups[groupName(r.gid, r.cls + ' · ' + r.teacher)] = groups[groupName(r.gid, r.cls + ' · ' + r.teacher)] || []).push(r); });
+  return Object.keys(groups).sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }))
+    .map(g => `<h3>${esc(g)} <small>${groups[g].length}건</small></h3>${groups[g].map(recordHtml).join('')}`).join('') || '<p class="empty">찾는 기록이 없습니다.</p>';
+}
+
+/* 학생 화면에서 그 학생의 문자 기록 */
+function studentMessages(id) {
+  const rows = Log.list().filter(r => r.sid === id).sort((a, b) => a.date < b.date ? 1 : -1);
+  return rows.length ? `<h3>문자 기록 <small>${rows.length}건</small></h3>${rows.map(recordHtml).join('')}` : '';
+}
+
+function viewMsg() {
+  const tabs = `<p class="tabs"><button data-m="tab" data-d="make" class="${view.mtab !== 'log' ? 'on' : ''}">문자 만들기</button>
+    <button data-m="tab" data-d="log" class="${view.mtab === 'log' ? 'on' : ''}">복사한 문자 기록</button></p>`;
+  if (view.mtab === 'log') return tabs + `<div class="cols"><section>${viewRecords()}</section></div>`;
+  return tabs + viewMake();
+}
+
+function viewMake() {
+  const cls = msgClasses();
+  if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
+  const withL = cls.filter(c => datesOf(c.key).length), without = cls.filter(c => !datesOf(c.key).length);
+  const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)}${datesOf(c.key).length ? ' · 최근 ' + datesOf(c.key)[0].slice(5) : ''}</small></button>`;
+  const left = `<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}`;
+  return `<div class="cols"><aside>${left}</aside><section>${view.cls ? msgBody() : '<p class="empty">왼쪽에서 반을 고르면 그날의 진도·과제·성적이 채워진 문자를 만듭니다.</p>'}</section></div>`;
+}
+
+function msgBody() {
+  const cls = db.classes[view.cls], dates = datesOf(view.cls);
+  if (view.msgCls !== view.cls) { view.msgCls = view.cls; view.date = dates[0] || today(); view.mstu = null; }
+  const k = keyNow(), room = membersOf(view.cls);
+  if (!room.some(s => s.id === view.mstu)) view.mstu = room.length ? room[0].id : null;
+
+  const boxes = PARTS.map(([part, label]) => {
+    const l = lessonOf(k, part);
+    const guess = l.auto.filter(x => x.sure !== '확실');
+    const badge = Object.values(l.edited).some(Boolean) ? '<em class="b edit">직접 고침</em>'
+      : !l.auto.length ? '<em class="b none">업무보고 없음</em>' : guess.length ? '<em class="b guess">자동 · 추측</em>' : '<em class="b ok">자동 · 확실</em>';
+    return `<div class="lesson"><h3>${label} ${badge}</h3>
+      ${FIELDS.map(([f, name]) => `<label><span>${name}</span>${f === 'progress' || f === 'homework'
+        ? `<textarea rows="3" data-mf="${f}" data-part="${part}">${esc(l[f])}</textarea>`
+        : `<input data-mf="${f}" data-part="${part}" value="${esc(l[f])}">`}</label>`).join('')}
+      ${l.auto.length ? `<p class="hint">업무보고의 반: ${esc(join(l.auto.map(x => x.from + ' (' + x.teacher + ')')))}<br>맞춘 근거: ${esc(join(l.auto.map(x => x.why)))}</p>` : ''}
+      ${Object.values(l.edited).some(Boolean) ? `<button data-m="reset" data-part="${part}">자동 내용으로 되돌리기</button>` : ''}</div>`;
+  }).join('');
+
+  const chips = room.map(s => {
+    const a = isAbsent(k, s, room), done = MSG().copied[k + '||' + s.id];
+    return `<button data-m="stu" data-id="${s.id}" class="chip ${view.mstu === s.id ? 'on' : ''} ${a ? 'absent' : ''}">${done ? '✓ ' : ''}${esc(s.name)}${a ? ' <small>결석</small>' : ''}</button>`;
+  }).join('');
+
+  const s = view.mstu && db.students[view.mstu];
+  const vids = videosOf(k);
+  const videoBox = vids.length ? `<div class="videos"><h3>결석생에게 붙일 영상 <small>체크한 것만 결석생 문자에 들어갑니다</small></h3>
+      ${s && !isAbsent(k, s, room) ? `<p class="banner">${esc(s.name)} 학생은 결석이 아니라서 아래 영상이 문자에 안 들어갑니다. <button data-m="absent">결석으로 표시</button></p>` : ''}
+      ${vids.map(v => `<label><input type="checkbox" data-mv="${esc(v.url)}" ${v.on ? 'checked' : ''}> ${esc(v.title)}${v.pw ? ` (${esc(v.pw)})` : ''} <a href="${esc(v.url)}" target="_blank" rel="noopener">열기</a></label>`).join('')}
+      <label class="pw"><input type="checkbox" id="mpw" ${MSG().pw !== false ? 'checked' : ''}> 영상 비밀번호(괄호 숫자)도 문자에 넣기</label></div>`
+    : `<p class="hint">자동으로 붙일 영상이 없습니다. (공수1·2 또는 중등 심화 단원 이름이 진도에 있을 때만 붙습니다. 중등 기본·초등은 영상이 없습니다)</p>`;
+
+  const exams = examChoices();
+  const examBox = `<div class="videos"><h3>문자에 넣을 성적 <small>고른 시험만 들어갑니다</small></h3>
+    ${exams.map(e => `<label><input type="checkbox" data-me="${e.id}" ${chosen().includes(e.id) ? 'checked' : ''}> ${+e.date.slice(5, 7)}/${+e.date.slice(8)} ${KINDS[e.kind].label}
+      <small>${esc(e.subjects.map(x => x.name + (x.range ? ' ' + x.range : '')).join(' · '))}</small>${e.date === view.date ? ' <em class="b ok">수업일 시험</em>' : ''}
+      <small>· 기록 ${room.filter(x => nums(e.scores[x.id] || []).length).length}/${room.length}명</small></label>`).join('')
+      || '<p class="hint">이 반에 점수를 넣은 시험이 아직 없습니다.</p>'}
+    <label class="hand">직접 입력할 시험 이름 <input id="mhname" class="range" placeholder="예: 12/2 누적모의고사 (반 공통)" value="${esc(slot('handName')[k] || '')}"></label>
+    <p class="hint">점수는 아래에서 학생을 고르고 '점수 직접 입력' 칸에 쓰세요.</p></div>`;
+  const kept = s && Log.all[k + '||' + s.id];
+
+  return `<h2>${esc(classLabel(cls))} <small>담임 ${esc(cls.teacher)}</small></h2>
+    <p><label>수업일 <input type="date" id="mdate" value="${view.date}"></label>
+      ${dates.slice(0, 6).map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
+    <div class="lessons">${boxes}</div>
+    <h3>학생 <small>${room.length}명</small></h3>
+    ${rawAbsent(k) ? `<p class="hint">업무보고의 결석생 칸: ${esc(rawAbsent(k))}</p>` : ''}
+    <div class="chips">${chips}</div>
+    ${examBox}
+    ${videoBox}
+    ${s ? `<div class="compose">
+      <div><h3>${esc(s.name)} 점수 직접 입력 <small>비우면 안 들어감</small></h3>
+        <input id="mhscore" class="wide" placeholder="예: 기본 85점 / 심화 70점" value="${esc(slot('handScore')[k + '||' + s.id] || '')}">
+        <h3>${esc(s.name)} 특이사항 <small>직접 입력</small></h3>
+        <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea>
+        <p><label><input type="checkbox" id="mabs" ${isAbsent(k, s, room) ? 'checked' : ''}> 이 날 결석</label></p></div>
+      <div><h3>문자 미리보기</h3><pre id="mpreview">${esc(textFor(s, room))}</pre>
+        <p><button class="primary" data-m="copy">복사하기</button> <button data-m="next">다음 학생</button></p>
+        ${kept ? `<details><summary>이 날 복사해 둔 글 (${esc(kept.at)})</summary><pre class="kept">${esc(kept.text)}</pre></details>` : ''}</div>
+    </div>` : '<p class="empty">이 반에 학생이 없습니다.</p>'}`;
+}
+
+function preview() {
+  const el = $('#mpreview');
+  if (el) el.textContent = textFor(db.students[view.mstu], membersOf(view.cls));
+}
+
+function copyText(text) {
+  const old = () => {
+    const t = document.createElement('textarea');
+    t.value = text;
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    return ok ? Promise.resolve() : Promise.reject();
+  };
+  return navigator.clipboard ? navigator.clipboard.writeText(text).catch(old) : old();
+}
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button[data-m]');
+  if (!t) return;
+  const k = keyNow(), d = t.dataset, room = view.cls ? membersOf(view.cls) : [];
+  if (d.m === 'tab') view.mtab = d.d;
+  else if (d.m === 'month') view.month = d.d;
+  else if (d.m === 'recopy') { copyText(Log.all[d.id].text).then(() => { t.textContent = '복사됨'; }); return; }
+  else if (d.m === 'date') { view.date = d.d; view.mstu = null; }
+  else if (d.m === 'stu') view.mstu = d.id;
+  else if (d.m === 'absent') MSG().absent[k + '||' + view.mstu] = true;
+  else if (d.m === 'reset') delete MSG().edit[k + '||' + d.part];
+  else if (d.m === 'next') {
+    const i = room.findIndex(s => s.id === view.mstu);
+    view.mstu = room[(i + 1) % room.length].id;
+  } else if (d.m === 'copy') {
+    const id = view.mstu, s = db.students[id], cls = db.classes[view.cls], text = textFor(s, room), date = view.date;
+    copyText(text).then(() => {
+      MSG().copied[k + '||' + id] = true;
+      save();
+      return Log.put([{ id: k + '||' + id, date, gid: cls.gid, cls: classLabel(cls), teacher: cls.teacher, sid: id, name: s.name, text, at: stamp() }])
+        .then(render, () => alert('복사는 됐지만 기록 저장에 실패했습니다.'));
+    }, () => alert('복사하지 못했습니다. 미리보기 글을 끌어서 복사하세요.'));
+    return;
+  }
+  save();
+  render();
+});
+
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (t.id === 'mq') { view.mq = t.value; $('#records').innerHTML = recordList(); return; }
+  if (t.dataset.mf) {
+    const key = keyNow() + '||' + t.dataset.part;
+    (MSG().edit[key] = MSG().edit[key] || {})[t.dataset.mf] = t.value;
+  } else if (t.id === 'mnote') MSG().note[keyNow() + '||' + view.mstu] = t.value;
+  else if (t.id === 'mhscore') slot('handScore')[keyNow() + '||' + view.mstu] = t.value;
+  else if (t.id === 'mhname') slot('handName')[keyNow()] = t.value;
+  else return;
+  save();
+  preview();
+});
+
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.id === 'mdate' && t.value) { view.date = t.value; view.mstu = null; }
+  else if (t.id === 'mabs') MSG().absent[keyNow() + '||' + view.mstu] = t.checked;
+  else if (t.id === 'mpw') MSG().pw = t.checked;
+  else if (t.dataset.me) {
+    const set = new Set(chosen());
+    if (t.checked) set.add(t.dataset.me); else set.delete(t.dataset.me);
+    (MSG().exams = MSG().exams || {})[keyNow()] = [...set];
+  }
+  else if (t.dataset.mv) MSG().video[keyNow() + '||' + t.dataset.mv] = t.checked;
+  else if (!t.dataset.mf) return;
+  save();
+  /* 진도 칸을 다 고치면 영상 목록도 다시 맞춘다. 바로 다른 칸을 누를 수 있게 한 박자 늦게. */
+  if (t.dataset.mf) { if (t.dataset.mf === 'progress' || t.dataset.mf === 'course') setTimeout(() => { if (!document.activeElement.dataset.mf) render(); }, 150); }
+  else render();
+});
+
+render();
+/* 기록을 다 읽은 뒤 한 번 더 그린다 */
+Log.ready.then(() => { if (!document.body.classList.contains('previewing')) render(); },
+  () => alert('문자 기록 저장소를 열지 못했습니다. 이 브라우저에서는 문자 기록이 남지 않습니다.'));
