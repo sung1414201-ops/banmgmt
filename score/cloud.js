@@ -3,7 +3,7 @@
    저장 위치: banmgmt/score_meta, score_chunk_N(명단·설정), score_exam_<번호>(시험 하나씩), 문자 기록은 달별 score_log_YYYY-MM_N
    (반관리 문서 meta·chunk_N 은 건드리지 않는다) */
 const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'app.js', 'msg.js', 'export.js'];
+const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'app.js', 'paper.js', 'msg.js', 'export.js'];
 const CHUNK = 200000;
 const SYNC = { rev: 0, pending: false, busy: false, timer: null };
 let FB = null;
@@ -189,7 +189,7 @@ async function startApp() {
   lastBlob = SYNC.migrate ? '' : blobText();
   const d = STATE.data;
   document.getElementById('made').textContent = d.made || '';
-  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons;
+  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.PAPERS = d.papers || [];
   for (const f of APP_SCRIPTS) {
     await loadScript(f + '?v=' + BUILD_ID);
     if (f === 'calc.js') {
