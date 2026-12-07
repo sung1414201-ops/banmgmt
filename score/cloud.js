@@ -81,6 +81,7 @@ async function cloudStart() {
 async function startApp() {
   gate('');
   const d = STATE.data;
+  document.getElementById('made').textContent = d.made || '';
   window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons;
   for (const f of APP_SCRIPTS) {
     await loadScript(f + '?v=' + BUILD_ID);
