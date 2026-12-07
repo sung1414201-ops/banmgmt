@@ -157,21 +157,32 @@ function mergeRoster(db, roster) {
 function applyAuto(db, list) {
   const out = { applied: 0, skipped: [] };
   (list || []).forEach(r => {
-    if (db.applied.includes(r.id)) return;
-    if (!db.classes[r.cls]) { out.skipped.push(r.id + ': 반을 찾지 못함'); return; }
+    const seen = db.applied.includes(r.id);
+    if (!db.classes[r.cls]) { if (!seen) out.skipped.push(r.id + ': 반을 찾지 못함'); return; }
     let e = db.exams.find(x => x.kind === 'nm' && x.cls === r.cls && x.date === r.date);
+    /* 이미 넣었던 기록을 지운 경우는 다시 만들지 않는다. 남아 있으면 빈 칸만 채운다. */
+    if (!e && seen) return;
     if (!e) {
       e = newExam(db, 'nm', { cls: r.cls, date: r.date });
-      e.subjects = r.subjects;
+      e.subjects = r.subjects.map(s => ({ ...s }));
     }
+    /* 과목은 이름으로 맞춘다(나중에 학습지가 하나 늘어도 칸이 밀리지 않게). */
+    const at = r.subjects.map(s => {
+      let i = e.subjects.findIndex(x => x.name === s.name);
+      if (i < 0) i = e.subjects.push({ ...s }) - 1;
+      return i;
+    });
+    let filled = 0;
     Object.entries(r.scores).forEach(([key, vals]) => {
       const s = Object.values(db.students).find(x => x.key === key);
-      if (!s) { out.skipped.push(r.id + ': 명단에 없는 학생 ' + key); return; }
+      if (!s) { if (!seen) out.skipped.push(r.id + ': 명단에 없는 학생 ' + key); return; }
       const cur = e.scores[s.id] || [];
-      e.scores[s.id] = e.subjects.map((sub, i) => cur[i] != null ? cur[i] : (vals[i] != null ? vals[i] : null));
+      const next = e.subjects.map((sub, i) => cur[i] != null ? cur[i] : null);
+      at.forEach((i, j) => { if (next[i] == null && vals[j] != null) { next[i] = vals[j]; filled++; } });
+      e.scores[s.id] = next;
     });
-    db.applied.push(r.id);
-    out.applied++;
+    if (!seen) db.applied.push(r.id);
+    if (!seen || filled) out.applied++;
   });
   return out;
 }
