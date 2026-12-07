@@ -471,7 +471,7 @@ function found() {
 
 function viewBackup() {
   return `<h2>백업</h2>
-    <p class="banner">지금은 점수와 문자 기록이 <b>이 PC의 이 브라우저에만</b> 저장됩니다. 입력한 날에는 백업 파일을 내려받아 두세요.</p>
+    <p class="banner">${window.firebase ? '점수와 문자 기록은 온라인 저장소에 저장됩니다. 일주일에 한 번쯤 백업 파일을 내려받아 D드라이브에 보관하세요. 학생 이름·점수가 들어 있으니 다른 곳에 올리지 마세요.' : '지금은 점수와 문자 기록이 <b>이 PC의 이 브라우저에만</b> 저장됩니다. 입력한 날에는 백업 파일을 내려받아 두세요.'}</p>
     <p>마지막 백업: ${db.backupAt || '없음'} · 시험 ${db.exams.length}건</p>
     <p><button class="primary" data-backup>백업 파일 내려받기</button></p>
     <p>백업에서 되돌리기 <input type="file" id="restore" accept=".json"></p>`;

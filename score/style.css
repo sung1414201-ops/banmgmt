@@ -79,7 +79,7 @@ em.none { background: #eceef1; color: #667; }
 .videos label { display: block; margin-bottom: 4px; }
 .videos .pw { margin-top: 8px; color: #556; }
 .compose { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
-pre#mpreview { margin: 0; padding: 14px; background: #fff8e7; border: 1px solid #ecdfb8; border-radius: 10px; white-space: pre-wrap; word-break: break-all; font-family: 'Malgun Gothic', sans-serif; font-size: 13.5px; line-height: 1.6; }
+textarea#mpreview { color: inherit; margin: 0; padding: 14px; background: #fff8e7; border: 1px solid #ecdfb8; border-radius: 10px; white-space: pre-wrap; word-break: break-all; font-family: 'Malgun Gothic', sans-serif; font-size: 13.5px; line-height: 1.6; }
 
 @media (max-width: 760px) {
   .cols { flex-direction: column; }
@@ -317,3 +317,4 @@ body.previewing #badge { display: none; }
   #app .slots td:not(.add) { order: 3; width: 100%; }
 }
 body:has(.pickbar) #badge { bottom: 96px; }
+#mpreview { width: 100%; box-sizing: border-box; line-height: 1.6; resize: vertical; }

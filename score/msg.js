@@ -348,15 +348,20 @@ function msgBody() {
         <h3>${esc(s.name)} 특이사항 <small>직접 입력</small></h3>
         <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea>
         <p><label><input type="checkbox" id="mabs" ${isAbsent(k, s, room) ? 'checked' : ''}> 이 날 결석</label></p></div>
-      <div><h3>문자 미리보기</h3><pre id="mpreview">${esc(textFor(s, room))}</pre>
+      <div><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="16">${esc(shownText(s, room))}</textarea>
+        <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 위 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
         <p><button class="primary" data-m="copy">복사하기</button> <button data-m="next">다음 학생</button></p>
         ${kept ? `<details><summary>이 날 복사해 둔 글 (${esc(kept.at)})</summary><pre class="kept">${esc(kept.text)}</pre></details>` : ''}</div>
     </div>` : '<p class="empty">이 반에 학생이 없습니다.</p>'}`;
 }
 
+/* 직접 고친 글이 있으면 그 글, 없으면 자동 문구 */
+const edited = s => slot('text')[keyNow() + '||' + s.id];
+const shownText = (s, room) => edited(s) !== undefined ? edited(s) : textFor(s, room);
+
 function preview() {
   const el = $('#mpreview');
-  if (el) el.textContent = textFor(db.students[view.mstu], membersOf(view.cls));
+  if (el) el.value = shownText(db.students[view.mstu], membersOf(view.cls));
 }
 
 function copyText(text) {
@@ -383,11 +388,12 @@ document.addEventListener('click', ev => {
   else if (d.m === 'stu') view.mstu = d.id;
   else if (d.m === 'absent') MSG().absent[k + '||' + view.mstu] = true;
   else if (d.m === 'reset') delete MSG().edit[k + '||' + d.part];
+  else if (d.m === 'auto') delete slot('text')[k + '||' + view.mstu];
   else if (d.m === 'next') {
     const i = room.findIndex(s => s.id === view.mstu);
     view.mstu = room[(i + 1) % room.length].id;
   } else if (d.m === 'copy') {
-    const id = view.mstu, s = db.students[id], cls = db.classes[view.cls], text = textFor(s, room), date = view.date;
+    const id = view.mstu, s = db.students[id], cls = db.classes[view.cls], text = $('#mpreview').value, date = view.date;
     copyText(text).then(() => {
       MSG().copied[k + '||' + id] = true;
       save();
@@ -409,6 +415,12 @@ document.addEventListener('input', ev => {
   } else if (t.id === 'mnote') MSG().note[keyNow() + '||' + view.mstu] = t.value;
   else if (t.id === 'mhscore') slot('handScore')[keyNow() + '||' + view.mstu] = t.value;
   else if (t.id === 'mhname') slot('handName')[keyNow()] = t.value;
+  else if (t.id === 'mpreview') {
+    slot('text')[keyNow() + '||' + view.mstu] = t.value;
+    $('#medited').hidden = false;
+    save();
+    return;
+  }
   else return;
   save();
   preview();
