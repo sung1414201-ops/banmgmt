@@ -1,15 +1,25 @@
 /* 시험지 비교: 같은 시험지(과정·과목·학평/분기·버전)를 치른 서초·대치 평균. 자료 window.PAPERS (이름 없음) */
 const paperKey = r => [r.fam, r.course, r.level, r.kind, r.ver].join('|');
 
+/* 묶음: GS·FIT 를 초등·중등으로. 과정 번호 4~6 은 초등, BM(예전 MM)은 3학년 과정도 초등 */
+const PAPER_GROUPS = ['GS 초등', 'GS/GSTOP 중등', 'FIT 초등', 'FIT 중등', '기타'];
+function paperGroup(r) {
+  const elem = r.fam === 'BM' || +r.course[0] >= 4;
+  if (r.fam === 'GS' || r.fam === 'GSTOP') return elem ? 'GS 초등' : 'GS/GSTOP 중등';
+  if (r.fam === 'FIT' || r.fam === 'BM') return elem ? 'FIT 초등' : 'FIT 중등';
+  return '기타';
+}
+
 function viewPaper() {
   const all = window.PAPERS || [];
   if (!all.length) return '<h2>시험지 비교</h2><p class="empty">평균 자료가 없습니다. 아래 \'새 자료 불러오기\'로 최신 데이터 파일을 넣으세요.</p>';
   db.papers = db.papers || {};
-  const fams = ['GS', 'GSTOP', 'FIT', 'BM', 'SG', 'S'].filter(f => all.some(r => r.fam === f));
-  if (!fams.includes(view.pf)) view.pf = fams[0];
-  const courses = [...new Set(all.filter(r => r.fam === view.pf).map(r => r.course))].sort();
+  const groups = PAPER_GROUPS.filter(g => all.some(r => paperGroup(r) === g));
+  if (!groups.includes(view.pf)) view.pf = groups[0];
+  const here = all.filter(r => paperGroup(r) === view.pf);
+  const courses = [...new Set(here.map(r => r.course))].sort();
   if (!courses.includes(view.pc)) view.pc = courses[0];
-  const mine = all.filter(r => r.fam === view.pf && r.course === view.pc);
+  const mine = here.filter(r => r.course === view.pc);
   const kinds = ['학평', '분기'].filter(k => mine.some(r => r.kind === k));
   if (!kinds.includes(view.pk)) view.pk = kinds[0];
   const list = mine.filter(r => r.kind === view.pk);
@@ -22,7 +32,7 @@ function viewPaper() {
     const rows = list.filter(r => paperKey(r) === key);
     const months = [...new Set(rows.map(r => r.year * 100 + r.month))].sort((a, b) => a - b);
     const side = (rs, c) => cell(rs.filter(r => r.campus === c));
-    return `<h3>${esc(rows[0].level)} · ${rows[0].ver ? 'V' + rows[0].ver : '버전 미확인'}</h3>
+    return `<h3>${esc(rows[0].fam)} ${esc(rows[0].level)} · ${rows[0].ver ? 'V' + rows[0].ver : '버전 미확인'}</h3>
       <p><label>단원 <input data-unit="${esc(key)}" value="${esc((db.papers[key] || {}).unit || '')}" placeholder="한 번만 적으면 됩니다" class="range"></label></p>
       <table class="list term"><tr><th>시험 본 달</th><th>서초</th><th>대치</th><th>합친 평균</th></tr>
       ${months.map(m => { const rs = rows.filter(r => r.year * 100 + r.month === m); return `<tr><td>${String(m).slice(2, 4)}년 ${m % 100}월</td><td>${side(rs, '서초')}</td><td>${side(rs, '대치')}</td><td>${cell(rs)}</td></tr>`; }).join('')}
@@ -30,7 +40,7 @@ function viewPaper() {
   }).join('');
   return `<h2>시험지 비교</h2>
     <p class="empty">같은 시험지를 치른 학생들의 평균입니다. 지금은 2026년 학력평가·분기고사 성적표까지 들어 있고, 열리지 않은 파일은 빠져 있습니다.</p>
-    ${pick('pf', fams, view.pf)}${pick('pc', courses, view.pc)}${pick('pk', kinds, view.pk, k => k === '학평' ? '학력평가' : '분기고사')}${blocks}`;
+    ${pick('pf', groups, view.pf)}${pick('pc', courses, view.pc)}${pick('pk', kinds, view.pk, k => k === '학평' ? '학력평가' : '분기고사')}${blocks}`;
 }
 
 document.addEventListener('click', ev => {

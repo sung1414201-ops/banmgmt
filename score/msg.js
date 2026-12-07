@@ -284,7 +284,7 @@ function viewMake() {
   const cls = msgClasses();
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   const withL = cls.filter(c => datesOf(c.key).length), without = cls.filter(c => !datesOf(c.key).length);
-  const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)}${datesOf(c.key).length ? ' · 최근 ' + datesOf(c.key)[0].slice(5) : ''}</small></button>`;
+  const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${datesOf(c.key).length ? ' · 최근 ' + datesOf(c.key)[0].slice(5) : ''}</small></button>`;
   const left = `<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}`;
   return `<div class="cols"><aside>${left}</aside><section>${view.cls ? msgBody() : '<p class="empty">왼쪽에서 반을 고르면 그날의 진도·과제·성적이 채워진 문자를 만듭니다.</p>'}</section></div>`;
 }
@@ -331,7 +331,7 @@ function msgBody() {
     <p class="hint">점수는 아래에서 학생을 고르고 '점수 직접 입력' 칸에 쓰세요.</p></div>`;
   const kept = s && Log.all[k + '||' + s.id];
 
-  return `<h2>${esc(classLabel(cls))} <small>담임 ${esc(cls.teacher)}</small></h2>
+  return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)}</small></h2>
     <p><label>수업일 <input type="date" id="mdate" value="${view.date}"></label>
       ${dates.slice(0, 6).map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
     <div class="lessons">${boxes}</div>

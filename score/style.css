@@ -170,3 +170,5 @@ input.wide { width: 100%; }
 .picker > div button { text-align: left; border: none; border-radius: 6px; padding: 8px 12px; background: #fff; }
 .picker > div button:hover { background: #eef4fb; }
 .picker > div button.on { background: #1968b3; color: #fff; font-weight: bold; }
+em.days { font-style: normal; font-size: 12px; font-weight: 600; color: #1968b3; background: #e8f1fa; border-radius: 4px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
+h2 em.days { font-size: 14px; vertical-align: 2px; }

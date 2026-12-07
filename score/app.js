@@ -84,7 +84,7 @@ function viewClass() {
   const left = GROUPS.map(g => {
     const mine = cls.filter(c => group[c.key] === g);
     return mine.length ? `<h3>${g}</h3>` + mine.map(c =>
-      `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('') : '';
+      `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('') : '';
   }).join('');
   return `<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : checkPage(cls.filter(c => c.active))}</section></div>`;
 }
@@ -104,7 +104,7 @@ function checkPage(cls) {
       const part = list.some(e => scored(e) < room);
       return `<td class="${part ? 'part' : 'done'}">${list.length}회${part ? ' · 빈 칸 있음' : ' ✓'}</td>`;
     }).join('');
-    rows.push(`<tr data-cls="${esc(c.key)}"><td>${esc(classLabel(c))}</td><td>${g}</td><td>${esc(c.teacher)}</td><td>${termInfo(today(), t.months).label}</td>${cells}</tr>`);
+    rows.push(`<tr data-cls="${esc(c.key)}"><td>${esc(classLabel(c))}${daysTag(c.key)}</td><td>${g}</td><td>${esc(c.teacher)}</td><td>${termInfo(today(), t.months).label}</td>${cells}</tr>`);
   }));
   return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} 이번 분기 입력 확인</h2>
     <p class="hint">줄을 누르면 그 반으로 갑니다. GS 는 두 달, FIT 은 석 달 단위입니다.</p>
@@ -139,7 +139,7 @@ function classPage(c) {
   const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
       list.filter(e => e.kind === k).map(e => `<button data-exam="${e.id}">${md(e.date)} <small>${scored(e)}/${Math.max(room, scored(e))}명</small></button>`).join(' ') || '<span class="empty">아직 없음</span>'
     }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새로 입력'}</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${course}${tabs}${slots}${termTable(c, list)}${lessonList(c)}`;
+  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${course}${tabs}${slots}${termTable(c, list)}${lessonList(c)}`;
 }
 
 /* 분기 누적표: 학생 × 시험. 칸은 과목 순서대로 '기본 / 심화' */
