@@ -23,10 +23,10 @@ input.bad { border-color: #b3261e; background: #fdecea; }
 #nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
 #nav button { background: transparent; border-color: transparent; color: #cfdcec; }
 #nav button.on { background: #fff; color: #14365c; }
-#teachers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 18px; background: #fff; border-bottom: 2px solid #1968b3; }
-#teachers span { margin-right: 4px; color: #14365c; font-weight: bold; }
-#teachers button { padding: 5px 13px; border-radius: 18px; }
-#teachers button.on { font-weight: bold; }
+#teachers { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 4px; padding: 8px 18px 0; background: #fff; border-bottom: 2px solid #1968b3; }
+#teachers span { margin: 0 10px 8px 0; color: #14365c; font-weight: bold; }
+#teachers button { padding: 7px 14px; border-radius: 8px 8px 0 0; border-bottom: none; margin-right: 2px; background: #f1f4f8; }
+#teachers button.on { font-weight: bold; background: #1968b3; color: #fff; border-color: #1968b3; }
 .course { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 8px; }
 .course input { width: 100px; }
 .course .hint { margin: 0; }
