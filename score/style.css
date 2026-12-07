@@ -318,3 +318,22 @@ body.previewing #badge { display: none; }
 }
 body:has(.pickbar) #badge { bottom: 96px; }
 #mpreview { width: 100%; box-sizing: border-box; line-height: 1.6; resize: vertical; }
+#clash { position: fixed; right: 12px; bottom: 56px; z-index: 40; width: min(360px, 92vw); background: #fff8e1; border: 2px solid #e0a800; border-radius: 10px; padding: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+#clash pre { white-space: pre-wrap; max-height: 40vh; overflow: auto; margin: 8px 0; font: inherit; }
+#badge, #sync { cursor: pointer; }
+.attend button { min-width: 64px; }
+.attend button.on { background: #1f4e9c; border-color: #1f4e9c; color: #fff; font-weight: 700; }
+#badge.todo { background: #d9480f; font-size: 17px; padding: 14px 26px; }
+#idlewarn { position: fixed; inset: 0; z-index: 100; background: rgba(10,20,40,.55); display: flex; align-items: center; justify-content: center; }
+#idlewarn > div { background: #fff; border: 4px solid #d9480f; border-radius: 16px; padding: 28px 36px; text-align: center; max-width: 92vw; }
+#idlewarn b { font-size: 28px; color: #d9480f; }
+#idlewarn button { font-size: 20px; padding: 14px 32px; }
+/* 저장 버튼: 늘 화면 아래 가운데(자판이 올라오면 그 위), 다른 것보다 앞에 */
+#badge { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(14px + var(--kb, 0px) + env(safe-area-inset-bottom)); z-index: 60; white-space: nowrap; }
+#badge[hidden] { display: none; }
+#badge.todo { min-width: 0; text-align: center; font-size: 13px; padding: 7px 14px; border: 1px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+body:has(.pickbar) #badge { bottom: calc(96px + var(--kb, 0px)); }
+body:has(#badge.todo:not([hidden])) { padding-bottom: 60px; }
+#clash { bottom: calc(90px + var(--kb, 0px)); }
+
+.timetable { margin: -4px 0 10px; font-size: 14px; color: #33475b; }

@@ -18,11 +18,18 @@ const monthKey = x => String(x.date || x.at || '').slice(0, 7) || 'etc';
 /* ── 시험은 하나씩 따로, 점수는 학생 한 칸씩 저장한다. 여러 사람이 같이 넣어도 서로 지우지 않는다. ── */
 const SENT = {};            // 저장소에 있다고 알고 있는 시험
 let lastBlob = '', examTimer = null, writing = 0;
+/* 저장은 [저장] 버튼으로 한다. 잊었을 때를 위해 이만큼 쉬면(idle), 계속 치는 중이라도 이만큼마다(max) 자동으로 보낸다 */
+const SAVE = { idle: 5 * 60e3, max: 10 * 60e3, msgIdle: 5 * 60e3, msgMax: 10 * 60e3 };
+let examSince = 0;
+const CLIENT = Math.random().toString(36).slice(2, 8);   // 이 화면의 표시. 내 저장이 담긴 내용인지 알아본다
+const FLY = {};             // '시험|학생' → 보내는 중인 점수 칸
+let sent = 0;
+const QUEUE = {};           // 시험마다 내 저장은 순서대로
 const copy = x => JSON.parse(JSON.stringify(x));
 const same = (a, b) => canon(a) === canon(b);
 const canon = x => Array.isArray(x) ? '[' + x.map(canon).join(',') + ']'
   : x && typeof x === 'object' ? '{' + Object.keys(x).sort().map(k => k + ':' + canon(x[k])).join(',') + '}' : JSON.stringify(x === undefined ? null : x);
-const plainExam = d => { const e = copy(d); delete e.t; delete e.st; delete e.log; delete e.updatedAt; delete e.deleted; e.scores = e.scores || {}; e.extra = e.extra || []; return e; };
+const plainExam = d => { const e = copy(d); delete e.t; delete e.st; delete e.log; delete e.updatedAt; delete e.deleted; delete e.w; e.scores = e.scores || {}; e.extra = e.extra || []; return e; };
 const col = () => FB.store.collection(FB.col);
 const examDoc = id => col().doc('score_exam_' + id);
 const examQuery = () => col().where('t', '==', 'scoreExam');
@@ -33,7 +40,7 @@ const blobText = () => JSON.stringify({ data: STATE.data, db: STATE.db && Object
 function track(promise) {
   writing++;
   syncState('저장 중…');
-  promise.then(() => { if (!--writing && !SYNC.pending) syncState('☁ 저장됨'); },
+  promise.then(() => { if (!--writing && !SYNC.pending) idleState(); },
     () => { writing--; syncState('⚠ 저장 실패 (새로고침 후 확인)'); });
 }
 
@@ -47,33 +54,93 @@ function mergeCells(base, mine, theirs) {
   });
 }
 
-/* 점수 저장: 저장소의 지금 값을 읽어 합친 뒤 쓴다. 인터넷이 끊겼으면 그냥 써 두고 나중에 올라간다 */
-function writeScores(ref, change, cells) {
-  if (!navigator.onLine) return ref.update(change);
-  return FB.store.runTransaction(async tx => {
+const pause = ms => new Promise(ok => setTimeout(ok, ms));
+const whenOnline = () => navigator.onLine ? Promise.resolve() : new Promise(ok => window.addEventListener('online', ok, { once: true }));
+function inOrder(ref, job) {
+  const next = (QUEUE[ref.path] || Promise.resolve()).then(job);
+  QUEUE[ref.path] = next.catch(() => {});
+  return next;
+}
+/* 읽고-합치고-쓰기. 다른 사람과 부딪히거나 끊기면 쉬었다가 다시 한다. 남의 점수를 덮는 방식으로는 넘어가지 않는다 */
+async function transact(fn) {
+  for (let i = 0; ; i++) {
+    await whenOnline();
+    try { return await FB.store.runTransaction(fn); }
+    catch (e) {
+      if (i >= 40 || (e && ['permission-denied', 'not-found', 'invalid-argument'].includes(e.code))) throw e;
+      await pause(Math.min(300 * (i + 1), 4000) * (0.5 + Math.random()));
+    }
+  }
+}
+/* 보내는 칸을 적어 둔다: 내 저장이 담기기 전의 내용이 들어와도 화면의 칸이 지워지지 않게 */
+function flying(examId, cells) {
+  const n = ++sent;
+  cells.forEach(([id, base]) => { const k = examId + '|' + id; FLY[k] = { seq: n, base: FLY[k] ? FLY[k].base : base }; });
+  return n;
+}
+const landed = (examId, cells, n) => cells.forEach(([id]) => { const k = examId + '|' + id; if (FLY[k] && FLY[k].seq <= n) delete FLY[k]; });
+
+/* 점수 저장: 저장소의 지금 값을 읽어, 내가 바꾼 칸만 얹어 쓴다 */
+function writeScores(ref, examId, change, cells) {
+  const n = flying(examId, cells);
+  change['w.' + CLIENT] = n;
+  return inOrder(ref, () => transact(async tx => {
     const snap = await tx.get(ref), cur = (snap.data() || {}).scores || {};
-    const out = Object.assign({}, change);
-    cells.forEach(([id, base, mine]) => { if (mine !== undefined) out['scores.' + id] = mergeCells(base, mine, cur[id]); });
+    const out = Object.assign({}, change), over = [];
+    cells.forEach(([id, base, mine]) => {
+      if (mine === undefined) return;
+      out['scores.' + id] = mergeCells(base, mine, cur[id]);
+      (cur[id] || []).forEach((v, i) => {
+        const was = (base || [])[i] ?? null, put = mine[i] ?? null;
+        if (put !== was && (v ?? null) !== was && (v ?? null) !== put) over.push(`${((STATE.db.students || {})[id] || {}).name || ''}: ${v ?? '빈칸'} → ${put ?? '빈칸'}`);
+      });
+    });
     tx.update(ref, out);
-  }).catch(() => ref.update(change));
+    return over;
+  })).then(over => { if (over && over.length && typeof showClash === 'function') showClash('다른 선생님이 먼저 넣은 값을 내 값으로 바꿔 저장했습니다.\n' + over.join('\n'), true); })
+    .catch(e => { landed(examId, cells, n); throw e; });
 }
 
 /* 새 시험: 같은 번호의 시험을 다른 사람이 먼저 만들었으면 덮지 않고 점수만 보탠다 */
 function createExam(ref, now) {
-  const doc = stamped(Object.assign({ t: 'scoreExam', updatedAt: Date.now() }, now));
-  if (!navigator.onLine) return ref.set(doc);
-  return FB.store.runTransaction(async tx => {
+  const cells = Object.keys(now.scores).map(id => [id, []]);
+  const n = flying(now.id, cells);
+  const doc = stamped(Object.assign({ t: 'scoreExam', updatedAt: Date.now() }, now, { w: { [CLIENT]: n } }));
+  return inOrder(ref, () => transact(async tx => {
     const snap = await tx.get(ref);
     if (!snap.exists || snap.data().deleted) { tx.set(ref, doc); return; }
-    const cur = snap.data().scores || {}, add = stamped({ updatedAt: Date.now() });
+    const cur = snap.data().scores || {}, add = stamped({ updatedAt: Date.now(), ['w.' + CLIENT]: n });
     Object.entries(now.scores).forEach(([id, v]) => { add['scores.' + id] = mergeCells([], v, cur[id]); });
     tx.update(ref, add);
-  }).catch(() => ref.set(doc, { merge: true }));
+  })).catch(e => { landed(now.id, cells, n); throw e; });
+}
+
+/* 아직 안 보낸 입력이 있는가 */
+function unsaved() {
+  if (!STATE.db) return false;
+  const msg = STATE.db.msg, prev = MSG_SYNC.prev;
+  if (msg && prev && MSG_FIELDS.some(f => !same(msg[f] || {}, prev[f] || {}))) return true;
+  return STATE.db.exams.some(e => !SENT[e.id] || !same(plainExam(e), SENT[e.id])) || Object.keys(SENT).length !== STATE.db.exams.length;
+}
+function idleState() {
+  const left = unsaved();
+  syncState(left ? '저장하기' : '☁ 저장됨');
+}
+
+function queueSave() {
+  const now = Date.now();
+  clearTimeout(examTimer);
+  examSince = examSince || now;
+  examTimer = setTimeout(syncExams, Math.max(0, Math.min(SAVE.idle, examSince + SAVE.max - now)));
+  clearTimeout(MSG_SYNC.timer);
+  MSG_SYNC.since = MSG_SYNC.since || now;
+  MSG_SYNC.timer = setTimeout(saveMsg, Math.max(0, Math.min(SAVE.msgIdle, MSG_SYNC.since + SAVE.msgMax - now)));
 }
 
 function syncExams() {
   clearTimeout(examTimer);
   examTimer = null;
+  examSince = 0;
   const by = (FB.auth.currentUser || {}).email || '';
   const here = new Set();
   STATE.db.exams.forEach(e => {
@@ -93,38 +160,61 @@ function syncExams() {
     if (log.length) change.log = firebase.firestore.FieldValue.arrayUnion(...log);
     change.updatedAt = Date.now();
     stamped(change);
-    track(cells.length ? writeScores(examDoc(e.id), change, cells) : examDoc(e.id).update(change));
+    const ref = examDoc(e.id);
+    track(cells.length ? writeScores(ref, e.id, change, cells) : inOrder(ref, () => ref.update(change)));
   });
   /* 지운 시험은 표시만 해 둔다(되살릴 수 있게) */
   Object.keys(SENT).forEach(id => {
     if (here.has(id)) return;
     delete SENT[id];
-    track(examDoc(id).update(stamped({ deleted: true, updatedAt: Date.now() })));
+    const ref = examDoc(id);
+    track(inOrder(ref, () => ref.update(stamped({ deleted: true, updatedAt: Date.now() }))));
   });
+  if (!writing && !SYNC.pending) idleState();
 }
 
 /* 다른 사람·다른 기기에서 넣은 시험을 화면에 합친다. 내가 아직 안 보낸 칸은 그대로 둔다. */
 function applyExam(d) {
   const id = d.id, list = STATE.db.exams, i = list.findIndex(e => e.id === id);
   if (d.deleted) {
+    if (i >= 0 && SENT[id] && !same(plainExam(list[i]), SENT[id]) && typeof showClash === 'function')
+      showClash('입력하던 시험이 삭제되었습니다. 방금 친 내용은 저장되지 않았습니다. 실장에게 알려 주세요.', true);
     delete SENT[id];
     if (i < 0) return false;
     list.splice(i, 1);
     return true;
   }
-  const remote = plainExam(d), old = SENT[id];
+  const remote = plainExam(d), old = SENT[id], seen = (d.w || {})[CLIENT] || 0;
+  Object.keys(FLY).forEach(k => { if (k.startsWith(id + '|') && FLY[k].seq <= seen) delete FLY[k]; });
   if (old && same(old, remote)) return false;
   SENT[id] = copy(remote);
   if (i < 0) { list.push(remote); return true; }
   const mine = list[i];
-  Object.keys(remote).forEach(k => { if (k !== 'scores' && (!old || same(mine[k], old[k]))) mine[k] = remote[k]; });
+  if (!old) {
+    /* 내가 아직 안 보낸 새 시험을 다른 사람이 먼저 만든 경우: 설정은 그쪽, 내가 친 점수는 남긴다 */
+    Object.keys(remote).forEach(k => { if (k !== 'scores') mine[k] = remote[k]; });
+    Object.entries(remote.scores).forEach(([sid, v]) => { mine.scores[sid] = mine.scores[sid] ? mergeCells([], mine.scores[sid], v) : v.slice(); });
+    return true;
+  }
+  Object.keys(remote).forEach(k => { if (k !== 'scores' && same(mine[k], old[k])) mine[k] = remote[k]; });
   new Set([...Object.keys(remote.scores), ...Object.keys(mine.scores)]).forEach(sid => {
-    if (old && !same(mine.scores[sid], old.scores[sid])) {
+    if (FLY[id + '|' + sid]) {
+      /* 보내는 중: 들어온 내용에는 아직 내 저장이 없다. 화면은 그대로, 기준은 내가 마지막에 보낸 값
+         (그래야 보내는 사이에 다시 고친 것도 다음 저장에 빠지지 않는다) */
+      if (old.scores[sid] === undefined) delete SENT[id].scores[sid]; else SENT[id].scores[sid] = copy(old.scores[sid]);
+      return;
+    }
+    if (!same(mine.scores[sid], old.scores[sid])) {
       /* 아직 안 보낸 칸은 두고, 다른 사람이 넣은 다른 과목 칸은 받아들인다 */
+      (mine.scores[sid] || []).forEach((v, n) => {
+        const was = (old.scores[sid] || [])[n] ?? null, now = (remote.scores[sid] || [])[n] ?? null;
+        if (now !== was && (v ?? null) !== was && now !== (v ?? null) && typeof showClash === 'function')
+          showClash(`${((STATE.db.students || {})[sid] || {}).name || ''} ${(mine.subjects[n] || {}).name || ''}: 다른 선생님이 ${now ?? '빈칸'} 으로 저장했습니다. [저장하기]를 누르면 내 값 ${v ?? '빈칸'} 으로 바뀝니다.`, true);
+      });
       if (mine.scores[sid] && remote.scores[sid]) mine.scores[sid] = mergeCells(old.scores[sid], mine.scores[sid], remote.scores[sid]);
       return;
     }
-    if (remote.scores[sid] === undefined) delete mine.scores[sid]; else mine.scores[sid] = remote.scores[sid];
+    if (remote.scores[sid] === undefined) delete mine.scores[sid]; else mine.scores[sid] = copy(remote.scores[sid]);
   });
   return true;
 }
@@ -142,6 +232,7 @@ function redraw() {
     });
     refresh();
   } else if (!at || !/INPUT|TEXTAREA/.test(at.tagName)) render();
+  else if (view.page === 'msg' && typeof refreshMsg === 'function') refreshMsg(at);
 }
 
 /* ── 기기에 담아 두기 ── */
@@ -262,30 +353,31 @@ const Log = {
     const months = new Set();
     list.forEach(x => {
       STATE.log[x.id] = x;
-      const m = monthKey(x);
+      const m = dayKey(x);
       (MINE.logs[m] = MINE.logs[m] || {})[x.id] = x;
       months.add(m);
     });
-    months.forEach(writeLogMonth);
+    months.forEach(writeLogDay);
     return Promise.resolve();
   },
   list() { return Object.values(STATE.log); }
 };
-const logDocId = month => `score_tlog_${FB.auth.currentUser.uid}_${month}`;
-function writeLogMonth(month) {
-  track(col().doc(logDocId(month)).set(stamped({ t: 'scoreTlog', data: JSON.stringify(Object.values(MINE.logs[month] || {})) })));
+const dayKey = x => String(x.date || x.at || '').slice(0, 10) || 'etc';
+const logDocId = day => `score_tlog_${FB.auth.currentUser.uid}_${day}`;
+function writeLogDay(day) {
+  track(col().doc(logDocId(day)).set(stamped({ t: 'scoreTlog', data: JSON.stringify(Object.values(MINE.logs[day] || {})) })));
 }
 function readLog(id, d) {
   const mine = id.startsWith('score_tlog_' + FB.auth.currentUser.uid + '_');
   JSON.parse(d.data).forEach(x => {
     STATE.log[x.id] = x;
-    if (mine) { const m = monthKey(x); (MINE.logs[m] = MINE.logs[m] || {})[x.id] = x; }
+    if (mine) { const m = dayKey(x); (MINE.logs[m] = MINE.logs[m] || {})[x.id] = x; }
   });
 }
 
 /* ── 문자에 직접 넣은 내용: 반·날짜마다 한 문서. 담임과 심화 선생님이 같이 보고, 바꾼 칸만 쓴다 ── */
 const MSG_FIELDS = ['edit', 'note', 'absent', 'video', 'copied', 'exams', 'handName', 'handScore', 'text'];
-const MSG_SYNC = { base: null, prev: null, timer: null };
+const MSG_SYNC = { base: null, prev: null, timer: null, since: 0 };
 const classDay = key => key.split('||').slice(0, 2).join('||');
 function msgDocId(day) {
   let h = 2166136261;
@@ -306,7 +398,10 @@ function applyMsg(d) {
   const msg = STATE.db.msg, prev = MSG_SYNC.prev;
   let changed = false;
   Object.entries(d.m || {}).forEach(([f, list]) => Object.entries(list).forEach(([k, v]) => {
-    if (prev && !same(msg[f][k], prev[f][k])) return;   // 아직 안 보낸 내 입력은 둔다
+    if (prev && !same(msg[f][k], prev[f][k])) {         // 아직 안 보낸 내 입력은 둔다
+      if (v !== null && !same(v, prev[f][k]) && !same(v, msg[f][k])) clash(f, v, msg[f][k]);
+      return;
+    }
     if (v === null) { if (k in msg[f]) { delete msg[f][k]; changed = true; } }
     else {
       const next = f === 'edit' ? Object.assign({}, msg[f][k], v) : v;
@@ -317,9 +412,17 @@ function applyMsg(d) {
   return changed;
 }
 
+/* 두 사람이 같은 칸을 같이 쓴 경우: 나중에 저장한 글이 남으므로, 상대 글을 따로 보여 줘 잃지 않게 한다 */
+function clash(field, theirs, mine) {
+  const words = v => typeof v === 'string' ? v : v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).filter(([n, x]) => !mine || mine[n] !== x).map(([, x]) => x).join('\n') : '';
+  const text = words(theirs).trim();
+  if (text && ['edit', 'note', 'text', 'handName', 'handScore'].includes(field) && typeof showClash === 'function') showClash(text);
+}
+
 function saveMsg() {
   clearTimeout(MSG_SYNC.timer);
   MSG_SYNC.timer = null;
+  MSG_SYNC.since = 0;
   const msg = STATE.db.msg, prev = MSG_SYNC.prev;
   if (!msg || !prev) return;
   if (msg.pw !== undefined) localStorage.setItem('seochoScore.pw', msg.pw ? '1' : '0');
@@ -465,7 +568,8 @@ async function cloudInit() {
   }
 }
 
-let loginNote = '';   // 로그아웃 직후 다시 그려져도 안내가 남게
+let loginNote = sessionStorage.getItem('seochoScore.out') || '';   // 로그아웃 직후 다시 그려져도 안내가 남게
+sessionStorage.removeItem('seochoScore.out');
 function cloudLogin(msg = loginNote) {
   loginNote = '';
   gate(`<form id="tlogin" class="login"><p class="hint">선생님 이름과 받은 코드를 넣어 주세요.</p>
@@ -473,10 +577,11 @@ function cloudLogin(msg = loginNote) {
     <input id="lcode" type="password" placeholder="코드" autocomplete="current-password" required>
     <button class="primary">로그인</button></form>
     ${msg ? `<p class="hint warnline">${msg}</p>` : ''}<p class="hint"><button id="signin">실장 · Google 로그인</button></p>`);
-  document.getElementById('signin').onclick = () => FB.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
-    .catch(e => cloudLogin('로그인하지 못했습니다 (' + (e.code || '') + ')'));
+  document.getElementById('signin').onclick = () => (localStorage.setItem(USED, Date.now()), FB.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
+    .catch(e => cloudLogin('로그인하지 못했습니다 (' + (e.code || '') + ')')));
   document.getElementById('tlogin').onsubmit = async ev => {
     ev.preventDefault();
+    localStorage.setItem(USED, Date.now());
     const name = document.getElementById('lname').value.replace(/\s/g, ''), code = document.getElementById('lcode').value.trim().toLowerCase();
     try { await FB.auth.signInWithEmailAndPassword(await teacherLoginId(name, code), code); }
     catch (e) { cloudLogin(e.code === 'auth/too-many-requests' ? '여러 번 틀렸습니다. 잠시 뒤 다시 해 주세요.' : '이름이나 코드가 맞지 않습니다.'); }
@@ -488,6 +593,14 @@ const isTeacherUser = u => !!u && (u.providerData || []).some(p => p.providerId 
 async function cloudStart() {
   try {
     const user = FB.auth.currentUser;
+    if (lastUsed() && Date.now() - lastUsed() > IDLE_OUT) {
+      localStorage.removeItem(USED);
+      await cacheClear();
+      loginNote = '20분 넘게 사용이 없어 로그아웃했습니다. 다시 로그인해 주세요.';
+      await FB.auth.signOut();
+      return;
+    }
+    used();
     if (isTeacherUser(user)) {
       const who = await FB.store.collection('scoreUsers').doc(user.uid).get();
       if (!who.exists) { await cacheClear(); loginNote = '지금은 사용할 수 없는 코드입니다. 실장에게 문의해 주세요.'; await FB.auth.signOut(); return; }
@@ -556,10 +669,8 @@ async function startApp() {
       Store.load = () => STATE.db;
       Store.save = db => {
         STATE.db = db;
-        clearTimeout(examTimer);
-        examTimer = setTimeout(syncExams, 700);
-        clearTimeout(MSG_SYNC.timer);
-        MSG_SYNC.timer = setTimeout(saveMsg, 1000);
+        queueSave();
+        if (SYNC.ready && !writing && !SYNC.pending) idleState();
         if (!window.ME && blobText() !== lastBlob) schedulePush();
       };
     }
@@ -567,6 +678,7 @@ async function startApp() {
   SYNC.ready = true;
   syncState('☁ 저장됨');
   accountRow();
+  watchIdle();
   /* 문자 바로가기: 주소 끝에 ?tab=msg */
   if (new URLSearchParams(location.search).get('tab') === 'msg') { view.page = 'msg'; render(); }
   if (SYNC.migrate) schedulePush();
@@ -582,18 +694,20 @@ function accountRow() {
     file.remove();
   }
   const flush = async () => {
-    if (examTimer) syncExams();
-    if (MSG_SYNC.timer) saveMsg();
+    flushNow();
+    if (writing && !navigator.onLine) { alert('인터넷이 끊겨 아직 저장되지 않은 내용이 있습니다. 연결된 뒤에 다시 눌러 주세요.'); return false; }
+    while (writing) await pause(200);
     await FB.store.waitForPendingWrites();
     clearTimeout(CACHE.timer);
     await cacheClear();
+    return true;
   };
   const again = document.createElement('button');
   again.textContent = '전체 새로 불러오기';
-  again.onclick = async () => { await flush(); sessionStorage.setItem('seochoScore.full', '1'); location.reload(); };
+  again.onclick = async () => { if (!await flush()) return; sessionStorage.setItem('seochoScore.full', '1'); location.reload(); };
   const out = document.createElement('button');
   out.textContent = window.ME ? window.ME + ' 선생님 로그아웃' : '로그아웃';
-  out.onclick = async () => { await flush(); await FB.auth.signOut(); location.reload(); };
+  out.onclick = async () => { if (!await flush()) return; localStorage.removeItem(USED); await FB.auth.signOut(); location.reload(); };
   row.append(' · ', again, ' ', out);
   if (!window.ME && FB.col === 'score') {
     const label = document.createElement('label');
@@ -683,11 +797,81 @@ async function push() {
   }
 }
 
-window.addEventListener('beforeunload', ev => { if (examTimer) syncExams(); if (MSG_SYNC.timer) saveMsg(); if (SYNC.pending || SYNC.busy || writing) { ev.preventDefault(); ev.returnValue = ''; } });
+/* 기다리던 것을 지금 보낸다(창 닫기·다른 앱으로 넘어가기) */
+function flushNow() {
+  if (examTimer) syncExams();
+  if (MSG_SYNC.timer) saveMsg();
+}
+/* [저장하기]를 누르면, 그리고 다른 화면으로 가거나 문자를 복사하면 바로 보낸다 */
+document.addEventListener('click', ev => {
+  const t = ev.target;
+  if (!t || !t.closest) return;
+  if (t.id === 'badge' || t.id === 'sync' || t.closest('[data-page], [data-back], [data-cls], [data-m="copy"]')) setTimeout(flushNow, 300);
+});
+/* 20분 동안 아무 동작이 없으면: 안 보낸 것을 저장하고 로그아웃 (같이 쓰는 PC) */
+const IDLE_OUT = 20 * 60e3, IDLE_WARN = 3 * 60e3, USED = 'seochoScore.used';
+const lastUsed = () => +localStorage.getItem(USED) || 0;
+function used() { if (Date.now() - lastUsed() > 5000) localStorage.setItem(USED, Date.now()); }
+async function idleLogout() {
+  flushNow();
+  /* 저장이 끝날 때까지 잠깐 기다린다(끊겨 있으면 15초만) */
+  for (let i = 0; i < 75 && writing; i++) await pause(200);
+  await Promise.race([FB.store.waitForPendingWrites(), pause(3000)]);
+  clearTimeout(CACHE.timer);
+  await cacheClear();
+  sessionStorage.setItem('seochoScore.out', writing ? '20분 동안 사용이 없어 로그아웃했습니다. 인터넷이 끊겨 마지막 입력은 저장되지 않았을 수 있습니다.' : '20분 동안 사용이 없어 로그아웃했습니다. 입력한 내용은 저장했습니다.');
+  localStorage.removeItem(USED);
+  await FB.auth.signOut();
+  writing = 0; SYNC.pending = false;
+  location.reload();
+}
+/* 로그아웃 3분 전부터: 가운데 알림과 남은 시간. 아무 곳이나 누르면 다시 20분 */
+let plainTitle = '';
+function idleWarn(left) {
+  let box = document.getElementById('idlewarn');
+  if (left === null) {
+    if (box) { box.remove(); document.title = plainTitle; }
+    return;
+  }
+  if (!box) {
+    plainTitle = document.title;
+    box = document.createElement('div');
+    box.id = 'idlewarn';
+    box.innerHTML = '<div><h2>⏰ 곧 자동 로그아웃됩니다</h2><p><b></b> 남았습니다</p><button class="primary">계속 사용하기</button><p class="hint">상담 중이면 눌러 주세요.</p></div>';
+    box.onclick = () => { localStorage.setItem(USED, Date.now()); idleWarn(null); };
+    document.body.appendChild(box);
+  }
+  const s = Math.ceil(left / 1000);
+  box.querySelector('b').textContent = `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`;
+  document.title = s % 2 ? '⏰ 눌러 주세요' : plainTitle;
+}
+
+function watchIdle() {
+  used();
+  ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart'].forEach(n => document.addEventListener(n, used, { passive: true, capture: true }));
+  let leaving = false;
+  const check = () => {
+    if (leaving) return;
+    const quiet = Date.now() - lastUsed();
+    if (quiet > IDLE_OUT) { leaving = true; idleWarn(null); idleLogout(); }
+    else idleWarn(quiet > IDLE_OUT - IDLE_WARN ? IDLE_OUT - quiet : null);
+  };
+  setInterval(check, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}
+
+window.addEventListener('beforeunload', ev => { flushNow(); if (SYNC.pending || SYNC.busy || writing) { ev.preventDefault(); ev.returnValue = ''; } });
+const OPENED = Date.now();
+let checked = Date.now();
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden || !FB || !STATE.data || SYNC.pending || SYNC.busy) return;
+  if (document.hidden) return;
+  if (!FB || !STATE.data || SYNC.pending || SYNC.busy) return;
+  const idle = !writing && !unsaved() && !/INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  if (idle && Date.now() - OPENED > 12 * 3600e3) { location.reload(); return; }   // 오래 켜 둔 화면: 새 버전·오늘 날짜로
+  if (Date.now() - checked < 10 * 60e3) return;
+  checked = Date.now();
   const m = await FB.meta.get().catch(() => null);
-  if (m && m.exists && m.data().rev > SYNC.rev && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) location.reload();
+  if (m && m.exists && m.data().rev > SYNC.rev && idle) location.reload();
 });
 
 cloudInit();

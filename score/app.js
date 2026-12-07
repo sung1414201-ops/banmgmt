@@ -30,14 +30,26 @@ function save() {
   try { Store.save(db); if (!window.firebase) saveBadge('저장됨'); } catch (e) { alert('저장에 실패했습니다. 백업 파일을 먼저 내려받으세요.'); }
 }
 
-/* 점수 입력 화면 아래에 저장 상태를 띄운다(따로 저장 버튼 없음: 넣는 즉시 저장) */
+/* 휴대폰·태블릿: 자판이 올라온 높이만큼 저장 버튼을 올린다 */
+if (window.visualViewport) {
+  const lift = () => document.documentElement.style.setProperty('--kb', Math.max(0, window.innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px');
+  visualViewport.addEventListener('resize', lift);
+  visualViewport.addEventListener('scroll', lift);
+}
+
+/* 저장 표시는 입력한 사람에게만: 저장할 것이 있으면 버튼, 저장하고 나면 잠깐 알리고 사라진다. 조회만 할 때는 없다 */
+var badgeTimer;   // 첫 화면을 만들 때의 저장이 이 줄보다 먼저 불린다(let 이면 오류)
 function saveBadge(text) {
   let b = document.getElementById('badge');
-  if (!b) { b = document.createElement('div'); b.id = 'badge'; document.body.appendChild(b); }
-  const warn = /⚠/.test(text), busy = /중/.test(text) && !warn;
-  b.className = warn ? 'warn' : busy ? 'busy' : '';
-  b.textContent = warn ? text : busy ? '저장 중…' : '✓ 자동 저장됨';
-  b.hidden = !(view.exam && view.page !== 'msg') && !warn;
+  if (!b) { b = document.createElement('div'); b.id = 'badge'; b.hidden = true; document.body.appendChild(b); }
+  const warn = /⚠/.test(text), busy = /중/.test(text) && !warn, todo = text === '저장하기';
+  const entered = b.className === 'todo' || b.className === 'busy' || !window.firebase;
+  if (!warn && !busy && !todo && !entered) return;
+  b.className = warn ? 'warn' : busy ? 'busy' : todo ? 'todo' : '';
+  b.textContent = warn ? text : busy ? '저장 중…' : todo ? '💾 저장하기' : '✓ 저장됨';
+  b.hidden = false;
+  clearTimeout(badgeTimer);
+  if (!warn && !busy && !todo) badgeTimer = setTimeout(() => { b.hidden = true; }, 3000);
 }
 
 const FULL_VIEW = ['성우진', '한승희', '정예운', '김나연', '박수현'];
@@ -50,7 +62,7 @@ const PAGES = [['cls', '반별 성적'], ['paper', '시험지 비교'], ['cho', 
 
 function nav() {
   $('#nav').innerHTML = PAGES.filter(([k]) => !window.ME || !['mf', 'backup'].includes(k)).map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
-  const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c), ...basicTeachers(c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   /* 선생님 로그인(window.ME)이 생기면: 본인 탭만, 전체는 아래 다섯 분만. 지금(실장 로그인)은 전부 보인다. */
   const me = window.ME || '';
   const full = !me || FULL_VIEW.includes(me);
@@ -77,9 +89,6 @@ function render() {
   else h = viewClass();
   $('#app').innerHTML = banner + h;
   if (view.exam && view.page !== 'msg') refresh();
-  const b = document.getElementById('badge');
-  if (view.exam && view.page !== 'msg') { if (!b) saveBadge('저장됨'); else b.hidden = false; }
-  else if (b && b.className !== 'warn') b.hidden = true;
 }
 
 function classList() {
@@ -114,7 +123,7 @@ function viewClass() {
   const left = GROUPS.map(g => {
     const mine = cls.filter(c => group[c.key] === g);
     return mine.length ? `<h3>${g}</h3>` + mine.map(c =>
-      `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('') : '';
+      `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${otherBasic(c)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('') : '';
   }).join('');
   return `<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : canCheck() ? checkPage(cls.filter(c => c.active)) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
 }
@@ -175,8 +184,19 @@ function classPage(c) {
   const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
       list.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'
     }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새 시험'} 점수 넣기</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
+  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${timetableLine(c, t)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
 }
+
+/* 시간표 기준 담당. 담임이 아닌 선생님이 기본을 맡는 반은 목록에도 적는다 */
+const otherBasic = c => { const t = basicTeachers(c).filter(n => n !== c.teacher); return t.length ? ' · 기본 ' + esc(t.join(',')) : ''; };
+function timetableLine(c, t) {
+  const tt = timetableOf(c.key);
+  if (!tt) return '';
+  const part = (label, range, who) => who.length ? `<b>${label}</b> ${esc(range || '-')} · ${esc(who.join(', '))} 선생님` : '';
+  return `<p class="timetable">${[part('기본', t.basic, tt.basicBy), part('심화', t.deep, deepOf(c, tt))].filter(Boolean).join(' &nbsp;|&nbsp; ')}</p>`;
+}
+/* 반 화면에서 심화 담당을 고쳐 적었으면 그것, 아니면 시간표(담임이 맡는 경우 포함) */
+const deepOf = (c, tt) => ((db.courses || {})[c.gid] || {}).deepTeacher != null ? deepTeachers(db, c) : tt.deepBy;
 
 /* 같은 과정(기본 범위가 같은) 다른 반. 점수는 보기만 한다 */
 function sameCourse(c) {
@@ -310,7 +330,7 @@ function viewEntry() {
     <p><label>시험일 <input type="date" id="date" value="${e.date}"></label></p>
     ${subs}${e.subjects.length < 3 ? '<button data-addsub>+ 과목</button>' : ''}</details>
     ${classTabs}<p class="blankbar"><button class="todo" data-blank></button></p>
-    <p class="hint">노란 칸에 점수를 쓰면 바로 저장됩니다(저장 버튼 없음). 중간에 나가도 남아 있으니 이어서 넣으세요. Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
+    <p class="hint">${window.firebase ? '노란 칸에 점수를 쓰고 아래 <b>[저장하기]</b>를 누르세요. 다른 화면으로 가도 저장됩니다.' : '노란 칸에 점수를 쓰면 바로 저장됩니다.'} Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
     <table class="list entry"><tr><th><label><input type="checkbox" id="pickall"> 이름</label></th>${e.cls ? '<th>학년</th>' : ''}${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${stats(e).useSum ? '총점' : '평균'}</th><th>석차</th><th></th></tr>
     ${room.map((s, r) => `${head(s)}<tr data-sid="${s.id}" data-g="${esc((classOf(s) || {}).key || '-')}"><td><label><input type="checkbox" class="pick" ${(view.pick || {})[s.id] ? 'checked' : ''}> ${esc(s.name)}</label>${s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : ''}</td>
       ${e.cls ? `<td>${gradeLabel(s.grade)}</td>` : ''}

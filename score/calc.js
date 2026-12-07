@@ -262,7 +262,9 @@ const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOff
 
 /* 학년별 모의는 '종류-달-학년'으로 번호를 정해, 두 사람이 동시에 만들어도 하나가 된다 */
 function examId(db, kind, init, date) {
-  const fixed = !init.cls && init.grade && (kind === 'cho' || kind === 'jung') ? `m-${kind}-${date.slice(0, 7)}-${init.grade}` : '';
+  /* 두 사람이 동시에 만들어도 하나가 되도록: 모의는 달·학년, 반 시험은 반·날짜로 번호를 정한다 */
+  const fixed = init.cls ? `c-${kind}-${db.classes[init.cls].gid}-${date}`
+    : init.grade && (kind === 'cho' || kind === 'jung') ? `m-${kind}-${date.slice(0, 7)}-${init.grade}` : '';
   if (fixed && !db.exams.some(e => e.id === fixed)) return fixed;
   return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
@@ -323,22 +325,27 @@ function guessTrack(name) {
   return { group: fit ? 'FIT 중등' : 'GS 고등', months, basic: course, deep: HIGH_PREV[course] || '' };
 }
 
-/* 심화 담당: 반 화면에서 적은 것이 있으면 그것, 없으면 업무보고에서 심화를 적은 선생님(담임 제외) */
+/* 시간표에서 읽은 반 정보(명단에 같이 담긴다): { basic, basicBy, deep, deepBy } */
+const rosterOf = key => ((typeof window !== 'undefined' && window.ROSTER) || { classes: [] }).classes.find(x => x.key === key);
+const timetableOf = key => (rosterOf(key) || {}).tt || null;
+
+/* 심화 담당: 반 화면에서 적은 것 → 시간표 → 업무보고에서 심화를 적은 선생님 순서 (담임 제외) */
 function deepTeachers(db, c) {
   const set = ((db.courses || {})[c.gid] || {}).deepTeacher;
   if (set != null) return set.split(/[,·\s]+/).filter(Boolean);
+  const tt = timetableOf(c.key);
+  if (tt) return tt.deepBy.filter(t => t !== c.teacher);
   const found = ((typeof window !== 'undefined' && window.LESSONS) || [])
     .filter(l => l.part === 'adv' && db.classes[l.cls] && db.classes[l.cls].gid === c.gid)
     .map(l => String(l.teacher).replace(/[A-Z]$/, ''));
   return [...new Set(found)].filter(t => t && t !== c.teacher);
 }
-const teaches = (db, c, name) => c.teacher === name || deepTeachers(db, c).includes(name);
+/* 담임이 아닌 선생님이 기본을 맡는 반도 있다(시간표 기준) */
+const basicTeachers = c => (timetableOf(c.key) || { basicBy: [] }).basicBy;
+const teaches = (db, c, name) => c.teacher === name || deepTeachers(db, c).includes(name) || basicTeachers(c).includes(name);
 
 /* 반 이름 옆에 적는 수업요일(개강명단 기준) */
-function daysOf(key) {
-  const c = ((typeof window !== 'undefined' && window.ROSTER) || { classes: [] }).classes.find(x => x.key === key);
-  return (c && c.days) || '';
-}
+const daysOf = key => (rosterOf(key) || {}).days || '';
 const daysTag = key => daysOf(key) ? ` <em class="days">${daysOf(key)}</em>` : '';
 
 /* 학년별 시험에서 학생이 속한 대표 반: 정규반 먼저, 그다음 구분·반 이름 순 */
@@ -351,7 +358,10 @@ const compareClass = (db, a, b) => {
 const mainClass = (db, s) => s.classes.map(k => db.classes[k]).filter(Boolean).sort((a, b) => compareClass(db, a, b))[0] || null;
 
 function trackOf(db, c) {
-  const t = Object.assign(guessTrack(c.name), (db.courses || {})[c.gid]);
+  const guess = guessTrack(c.name), tt = timetableOf(c.key);
+  /* 과정 이름은 반 이름 추측이 더 자세하면(대수 → 대수상) 그대로 두고, 시간표와 다르면 시간표를 따른다 */
+  if (tt && guess.months) ['basic', 'deep'].forEach(k => { if (tt[k] && !String(guess[k]).startsWith(tt[k])) guess[k] = tt[k]; });
+  const t = Object.assign(guess, (db.courses || {})[c.gid]);
   t.program = !t.months ? 'etc' : t.months === 3 || /^(FIT|MM|BM)/.test(c.name) ? 'fit' : 'gs';
   if (c.block === '프리미엄관') t.group = '프리미엄관';
   /* GS·FIT 모두 학력평가와 분기고사가 번갈아 있다(공용 폴더 성적표 기준) */

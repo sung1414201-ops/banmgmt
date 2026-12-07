@@ -340,14 +340,16 @@ function msgBody() {
     <h3>학생 <small>${room.length}명</small></h3>
     ${rawAbsent(k) ? `<p class="hint">업무보고의 결석생 칸: ${esc(rawAbsent(k))}</p>` : ''}
     <div class="chips">${chips}</div>
+    ${s ? `<p class="attend"><b>${esc(s.name)}</b> 이 날
+      <button data-m="present" class="${isAbsent(k, s, room) ? '' : 'on'}">출석</button>
+      <button data-m="absent" class="${isAbsent(k, s, room) ? 'on' : ''}">결석</button></p>` : ''}
     ${examBox}
     ${videoBox}
     ${s ? `<div class="compose">
       <div><h3>${esc(s.name)} 점수 직접 입력 <small>비우면 안 들어감</small></h3>
         <input id="mhscore" class="wide" placeholder="예: 기본 85점 / 심화 70점" value="${esc(slot('handScore')[k + '||' + s.id] || '')}">
         <h3>${esc(s.name)} 특이사항 <small>직접 입력</small></h3>
-        <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea>
-        <p><label><input type="checkbox" id="mabs" ${isAbsent(k, s, room) ? 'checked' : ''}> 이 날 결석</label></p></div>
+        <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea></div>
       <div><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="16">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 위 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
         <p><button class="primary" data-m="copy">복사하기</button> <button data-m="next">다음 학생</button></p>
@@ -362,6 +364,37 @@ const shownText = (s, room) => edited(s) !== undefined ? edited(s) : textFor(s, 
 function preview() {
   const el = $('#mpreview');
   if (el) el.value = shownText(db.students[view.mstu], membersOf(view.cls));
+}
+
+/* 글을 치는 중에 다른 선생님 내용이 들어오면: 지금 치는 칸만 두고 나머지 칸을 새 내용으로 */
+function refreshMsg(at) {
+  if (view.mtab === 'log' || !view.cls || !view.mstu) return;
+  const k = keyNow(), id = k + '||' + view.mstu;
+  /* 치는 칸의 저장값이 화면과 다르면 방금 다른 선생님이 바꾼 것(내가 치면 바로 저장값에 담긴다). 옛 글 위에 이어 쓰지 않게 바꾼다 */
+  const put = (el, v) => {
+    if (!el || el.value === v) return;
+    el.value = v;
+    if (el === at) showClash('지금 치시는 칸을 다른 선생님이 방금 고쳤습니다. 새 내용으로 바꿨으니 확인해 주세요.', true);
+  };
+  document.querySelectorAll('input[data-mf], textarea[data-mf]').forEach(el => put(el, lessonOf(k, el.dataset.part)[el.dataset.mf] || ''));
+  put($('#mnote'), MSG().note[id] || '');
+  put($('#mhscore'), slot('handScore')[id] || '');
+  put($('#mhname'), slot('handName')[k] || '');
+  if (at.id !== 'mpreview' || edited(db.students[view.mstu]) === undefined) preview();
+  else put(at, edited(db.students[view.mstu]));
+}
+
+function showClash(text, notice) {
+  let box = document.getElementById('clash');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'clash';
+    box.innerHTML = '<b></b><pre></pre><button>확인</button>';
+    box.querySelector('button').onclick = () => box.remove();
+    document.body.appendChild(box);
+  }
+  box.querySelector('b').textContent = notice ? '알림' : '다른 선생님이 같은 칸에 쓴 글입니다. 내 글로 저장되니 필요하면 옮겨 적어 주세요.';
+  box.querySelector('pre').textContent = text;
 }
 
 function copyText(text) {
@@ -387,6 +420,7 @@ document.addEventListener('click', ev => {
   else if (d.m === 'date') { view.date = d.d; view.mstu = null; }
   else if (d.m === 'stu') view.mstu = d.id;
   else if (d.m === 'absent') MSG().absent[k + '||' + view.mstu] = true;
+  else if (d.m === 'present') MSG().absent[k + '||' + view.mstu] = false;
   else if (d.m === 'reset') delete MSG().edit[k + '||' + d.part];
   else if (d.m === 'auto') delete slot('text')[k + '||' + view.mstu];
   else if (d.m === 'next') {
@@ -429,7 +463,6 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'mdate' && t.value) { view.date = t.value; view.mstu = null; }
-  else if (t.id === 'mabs') MSG().absent[keyNow() + '||' + view.mstu] = t.checked;
   else if (t.id === 'mpw') MSG().pw = t.checked;
   else if (t.dataset.me) {
     const set = new Set(chosen());
