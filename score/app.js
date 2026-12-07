@@ -58,7 +58,7 @@ const CHECK_VIEW = ['성우진', '한승희', '정예운', '박수현'];
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
-const PAGES = [['cls', '반별 성적'], ['paper', '시험지 비교'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업']];
+const PAGES = [['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지 비교'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업']];
 
 function nav() {
   $('#nav').innerHTML = PAGES.filter(([k]) => !window.ME || !['mf', 'backup'].includes(k)).map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
@@ -84,6 +84,7 @@ function render() {
   else if (view.page === 'students') h = viewStudents();
   else if (view.page === 'backup') h = viewBackup();
   else if (view.page === 'msg') h = viewMsg();
+  else if (view.page === 'card') h = viewCard();
   else if (view.exam) h = viewEntry();
   else if (['cho', 'jung'].includes(view.page)) h = viewGrade();
   else h = viewClass();
@@ -184,7 +185,7 @@ function classPage(c) {
   const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
       list.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'
     }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새 시험'} 점수 넣기</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${timetableLine(c, t)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
+  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${timetableLine(c, t)}${planFold(c)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
 }
 
 /* 시간표 기준 담당. 담임이 아닌 선생님이 기본을 맡는 반은 목록에도 적는다 */
@@ -323,9 +324,10 @@ function viewEntry() {
       <input data-sub="${i}" data-f="range" value="${esc(s.range)}" placeholder="범위" class="range">
       <label>만점 <input data-sub="${i}" data-f="max" type="number" min="1" value="${s.max}" class="num"></label>
       ${e.subjects.length > 1 ? `<button data-delsub="${i}">과목 빼기</button>` : ''}</div>`).join('');
-  const notice = e.kind === 'nm' || e.kind === 'cho' || e.kind === 'jung' ? e.notice || '' : (e.notice == null ? defaultNotice(e) : e.notice);
+  const notice = e.notice == null ? defaultNotice(e) : e.notice;
   return `<p><button data-back>← 목록</button></p>
     <h2>${KINDS[e.kind].label} <small>${esc(where)}</small></h2>
+    ${e.cls ? planFold(db.classes[e.cls]) : ''}
     <details class="fold setup"${view.openSetup ? ' open' : ''}><summary>시험일·과목·범위 <small>${e.date} · ${esc(e.subjects.map(s => `${s.name} ${s.max}점`).join(' / '))}</small></summary>
     <p><label>시험일 <input type="date" id="date" value="${e.date}"></label></p>
     ${subs}${e.subjects.length < 3 ? '<button data-addsub>+ 과목</button>' : ''}</details>
@@ -403,12 +405,12 @@ function setScore(input) {
   refresh();
 }
 
-function showReports(ids) {
-  const e = db.exams.find(x => x.id === view.exam), st = stats(e);
+function showReports(ids, e = db.exams.find(x => x.id === view.exam)) {
+  const st = stats(e);
   const list = ids.map(id => db.students[id]).filter(s => st.of(s.id).has);
   if (!list.length) { alert('점수가 입력된 학생이 없습니다.'); return; }
   $('#print').innerHTML = `<div class="printbar"><b>성적표 ${list.length}장</b>
-      <button class="primary" data-doprint>인쇄 / PDF 저장</button> <button data-png="${list.map(s => s.id).join(',')}">이미지 저장</button> <button data-closeprint>닫기</button>
+      <button class="primary" data-doprint>인쇄 / PDF 저장</button> <button data-png="${list.map(s => s.id).join(',')}" data-eid="${e.id}">이미지 저장</button> <button data-closeprint>닫기</button>
       <span>인쇄 창에서 '대상: PDF로 저장', '배경 그래픽' 켜기</span></div>` + list.map(s => reportFor(db, e, s)).join('');
   const base = e.cls ? classLabel(db.classes[e.cls]) : gradeLabel(e.grade);
   document.title = `${base} ${monthOf(e)}월 ${KINDS[e.kind].label} 성적표${list.length === 1 ? ' ' + list[0].name : ''}`;

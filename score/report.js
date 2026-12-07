@@ -9,16 +9,10 @@ function studentClass(db, s, e) {
   return classLabel(mainClass(db, s));
 }
 
-function defaultNotice(e) {
-  const m = monthOf(e);
-  if (e.kind === 'hl' || e.kind === 'bg') {
-    const k = KINDS[e.kind].label;
-    return '[' + k + ']\n1. ' + k + '는 100점 만점입니다. 석차백분율은 전체인원을 100명이라고 했을 때, 학생의 석차입니다.\n'
-      + '2. ' + m + '월 ' + k + ' 클리닉을 통해 틀린 문제를 확실히 알도록 지도하겠습니다.\n'
-      + '3. 과제는 본인의 성취력과 연관되는 과정이니 집에서 과제를 잘 해올 수 있도록 관심 부탁드립니다.';
-  }
-  return '';
-}
+const defaultNotice = e => commonNotice(e);   // card.js: 원본 성적표 구성 + 실장이 적은 일정
+
+/* 선생님 한마디(자동 문장 또는 고쳐 쓴 글) */
+const sayBox = (db, e, s) => { const t = cardComment(db, e, s).trim(); return t ? `<div class="saybox"><b>선생님 한마디</b><p>${esc(t)}</p></div>` : ''; };
 
 /* 막대그래프. groups: [{label, bars:[{v,color}]}] */
 function barChart(groups, max, w, h, legend) {
@@ -152,6 +146,7 @@ function reportCard(db, e, s) {
     </table>
     ${compareChart(names, me, max)}
     ${trendChart(db, e, s)}
+    ${sayBox(db, e, s)}
     ${notice ? `<h2>공지사항</h2><div class="notice">${esc(notice)}</div>` : ''}
     ${logo()}
   </section>`;
@@ -171,11 +166,15 @@ function reportCumul(db, e, s) {
         ${row('과 목', [esc(sub.name)])}${row('범 위', [esc(sub.range) || '-'])}${row('점 수', [`<b>${f0(x.score)}</b>`])}
         ${row('평 균', [f1(x.avg)])}${row('과목 석차', [x.rank || '-'])}${row('최고 점수', [f0(x.max)])}${row('응시 인원', [x.n + '명'])}
       </table>
-      ${barChart([{ label: sub.name, bars: [{ v: x.score, color: c[0] }, { v: x.avg, color: '#bfbfbf' }] }], max, 300, 190, [['내 점수', c[0]], ['평균', '#bfbfbf']])}
+      ${barChart([{ label: sub.name, bars: [{ v: x.score, color: c[0] }, { v: x.avg, color: '#bfbfbf' }] }], max, 300, 125, [['내 점수', c[0]], ['평균', '#bfbfbf']])}
     </div>`;
   }).join('');
   /* 과목 이름이 회차마다 바뀔 수 있어, 칸 순서(1번째·2번째 과목)로 누적한다. */
-  const cum = e.subjects.map((sub, i) => {
+  /* 과목이 셋 이상이면 한 표에 모은다(A4 한 장에 들어가게) */
+  const many = e.subjects.length > 2;
+  const cum = many ? `<table class="grid cum" style="--tint:#e9eef8"><tr><th>과목</th>${cu.rounds.map((_, k) => `<th>${k + 1}회</th>`).join('')}</tr>${
+    e.subjects.map((sub, i) => row(esc(sub.name), sts.map(({ r }) => `<b>${f0((r.scores[s.id] || [])[i])}</b>`))
+      + row('<small>평균</small>', sts.map(({ st }) => f1(st.subs[i] ? st.subs[i].avg : null)))).join('')}</table>` : e.subjects.map((sub, i) => {
     const c = NM_COLORS[i % 3];
     const cells = sts.map(({ r, st }) => ({ v: (r.scores[s.id] || [])[i], a: st.subs[i] }));
     return `<table class="grid cum" style="--tint:${c[1]}">
@@ -192,8 +191,9 @@ function reportCumul(db, e, s) {
     <div class="subs">${blocks}</div>
     <h2>회차별 누적 성적</h2>
     ${cum}
-    ${barChart(groups, max, 680, 170, e.subjects.map((x, i) => [x.name, NM_COLORS[i % 3][0]]))}
-    ${e.notice ? `<div class="notice">${esc(e.notice)}</div>` : ''}
+    ${barChart(groups, max, 680, 115, e.subjects.map((x, i) => [x.name, NM_COLORS[i % 3][0]]))}
+    ${sayBox(db, e, s)}
+    ${(e.notice == null ? defaultNotice(e) : e.notice) ? `<div class="notice">${esc(e.notice == null ? defaultNotice(e) : e.notice)}</div>` : ''}
     ${logo()}
   </section>`;
 }

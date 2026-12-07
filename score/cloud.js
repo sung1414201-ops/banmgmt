@@ -6,7 +6,7 @@
      score_tlog_* 복사한 문자 / score_tmsg_* 반·날짜별 문자 입력 / score_log_* 예전 문자 기록
    읽기 줄이기: 한 번 받은 것은 기기에 담아 두고, 다음부터는 서버 시각(st)이 그 뒤인 문서만 받는다. */
 const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'msg.js', 'export.js'];
+const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'card.js', 'plan.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'msg.js', 'export.js'];
 const CHUNK = 200000;
 const SYNC = { rev: 0, pending: false, busy: false, timer: null };
 let FB = null;
@@ -376,7 +376,7 @@ function readLog(id, d) {
 }
 
 /* ── 문자에 직접 넣은 내용: 반·날짜마다 한 문서. 담임과 심화 선생님이 같이 보고, 바꾼 칸만 쓴다 ── */
-const MSG_FIELDS = ['edit', 'note', 'absent', 'video', 'copied', 'exams', 'handName', 'handScore', 'text'];
+const MSG_FIELDS = ['edit', 'note', 'absent', 'video', 'copied', 'exams', 'handName', 'handScore', 'text', 'card'];
 const MSG_SYNC = { base: null, prev: null, timer: null, since: 0 };
 const classDay = key => key.split('||').slice(0, 2).join('||');
 function msgDocId(day) {
@@ -416,7 +416,7 @@ function applyMsg(d) {
 function clash(field, theirs, mine) {
   const words = v => typeof v === 'string' ? v : v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).filter(([n, x]) => !mine || mine[n] !== x).map(([, x]) => x).join('\n') : '';
   const text = words(theirs).trim();
-  if (text && ['edit', 'note', 'text', 'handName', 'handScore'].includes(field) && typeof showClash === 'function') showClash(text);
+  if (text && ['edit', 'note', 'text', 'handName', 'handScore', 'card'].includes(field) && typeof showClash === 'function') showClash(text);
 }
 
 function saveMsg() {
@@ -462,7 +462,7 @@ async function dropOldMessages() {
       else { await col().doc(id).delete(); delete CACHE.docs[id]; }
     } else if (d.t === 'scoreMsg') {
       const [cls, date] = d.day.split('||'), c = STATE.db.classes[cls];
-      if (!expired(date, c && c.gid)) continue;
+      if (cls === 'card' || !expired(date, c && c.gid)) continue;   // 성적표 한마디는 남긴다
       SYNC.rebundle = true;
       await col().doc(id).delete();
       delete CACHE.docs[id];
@@ -662,7 +662,7 @@ async function startApp() {
   lastBlob = SYNC.migrate ? '' : blobText();
   const d = STATE.data;
   document.getElementById('made').textContent = d.made || '';
-  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.PAPERS = d.papers || []; window.CHO = d.cho || [];
+  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.PAPERS = d.papers || []; window.CHO = d.cho || []; window.PLAN = d.plan || null;
   for (const f of APP_SCRIPTS) {
     await loadScript(f + '?v=' + BUILD_ID);
     if (f === 'calc.js') {

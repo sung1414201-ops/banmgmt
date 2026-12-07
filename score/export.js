@@ -183,7 +183,7 @@ async function examImages(e, ids, button) {
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button[data-xlsx], button[data-png]');
   if (!b) return;
-  const e = db.exams.find(x => x.id === view.exam);
+  const e = db.exams.find(x => x.id === (b.dataset.eid || view.exam));
   if (!e) return;
   if ('xlsx' in b.dataset) examXlsx(e);
   else examImages(e, b.dataset.png ? b.dataset.png.split(',') : roomOf(db, e).map(s => s.id), b);

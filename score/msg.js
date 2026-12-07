@@ -333,7 +333,7 @@ function msgBody() {
     <p class="hint">점수는 아래에서 학생을 고르고 '점수 직접 입력' 칸에 쓰세요.</p></div>`;
   const kept = s && Log.all[k + '||' + s.id];
 
-  return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)}</small></h2>
+  return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)}</small></h2>${planFold(cls)}
     <p><label>수업일 <input type="date" id="mdate" value="${view.date}"></label>
       ${dates.slice(0, 6).map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
     <div class="lessons">${boxes}</div>
