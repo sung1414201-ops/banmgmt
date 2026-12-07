@@ -42,8 +42,12 @@ function datesOf(cls) {
   return [...new Set(all.filter(k => k.startsWith(cls + '||')).map(k => k.split('||')[1]))].sort().reverse();
 }
 
+/* 개강 전이라 이 반에서 같이 듣는 다른 반(수업일 기준) */
+const guestsOf = cls => ((window.ROSTER || {}).guests || []).filter(g => g.to === cls && view.date < g.before).map(g => g.from);
+
 function membersOf(cls) {
-  return Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(cls))
+  const keys = [cls, ...guestsOf(cls)];
+  return Object.values(db.students).filter(s => s.status === '재원' && s.classes.some(k => keys.includes(k)))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
 
@@ -172,7 +176,7 @@ function videosOf(k) {
 /* 성적은 자동으로 넣지 않고, 화면에서 고른 시험만 넣는다. */
 function examChoices() {
   const room = membersOf(view.cls);
-  return db.exams.filter(e => e.cls ? examInClass(db, e, view.cls) : room.some(s => nums(e.scores[s.id] || []).length))
+  return db.exams.filter(e => e.cls ? [view.cls, ...guestsOf(view.cls)].some(k => examInClass(db, e, k)) : room.some(s => nums(e.scores[s.id] || []).length))
     .filter(e => room.some(s => nums(e.scores[s.id] || []).length))
     .sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 8);
 }
@@ -306,7 +310,7 @@ function msgBody() {
 
   const chips = room.map(s => {
     const a = isAbsent(k, s, room), done = MSG().copied[k + '||' + s.id];
-    return `<button data-m="stu" data-id="${s.id}" class="chip ${view.mstu === s.id ? 'on' : ''} ${a ? 'absent' : ''}">${done ? '✓ ' : ''}${esc(s.name)}${a ? ' <small>결석</small>' : ''}</button>`;
+    return `<button data-m="stu" data-id="${s.id}" class="chip ${view.mstu === s.id ? 'on' : ''} ${a ? 'absent' : ''}">${done ? '✓ ' : ''}${esc(s.name)}${guestsOf(view.cls).filter(g => s.classes.includes(g) && db.classes[g]).map(g => ` <small>${esc(db.classes[g].name)}</small>`).join('')}${a ? ' <small>결석</small>' : ''}</button>`;
   }).join('');
 
   const s = view.mstu && db.students[view.mstu];
