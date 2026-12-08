@@ -299,7 +299,7 @@ function newExam(db, kind, init) {
 
 /* ── 반 묶음·과정·분기 ──
    GS 는 두 달(1~2, 3~4 …), FIT·MM 은 석 달(12~2, 3~5, 6~8, 9~11). 과정은 반 이름에서 추측하고 반 화면에서 고칠 수 있다. */
-const GROUPS = ['GS 고등', 'GS 중등', 'GS 초등', 'FIT 중등', 'FIT 초등', '단과·개별·PL', '중대기·경시', '프리미엄관'];
+const GROUPS = ['GS 고등', 'GS 중등', 'GS 초등', 'FIT 중등', 'FIT 초등', '매쓰마일', '단과·개별·PL', '중대기·경시', '프리미엄관'];
 const HIGH_PREV = { '공수1상': '3-2', '공수1하': '공수1상', '공수2상': '공수1상', '공수2하': '공수1하', '대수상': '공수2', '대수하': '공수2하',
   '미적1상': '대수상', '미적1하': '대수하', '미적2상': '미적1상', '미적2하': '미적1하' };
 
@@ -309,7 +309,7 @@ function prevSemester(n, s, elementary) {
 }
 
 function guessTrack(name) {
-  const etc = { group: GROUPS[5], months: 0, basic: '', deep: '' };
+  const etc = { group: '단과·개별·PL', months: 0, basic: '', deep: '' };
   if (/중대기|경시/.test(name)) return { ...etc, group: '중대기·경시' };
   if (/PL|단과|개진|개별|맞춤|현행|\d부|^\d|^중 /.test(name)) return etc;
   const m = name.match(/^(GSTOP|GS|G|FIT|MM|BM)\s*(.+)$/);
@@ -318,7 +318,7 @@ function guessTrack(name) {
   const sem = rest.match(/^(\d)-(\d)/);
   const fit = head === 'FIT' || head === 'MM' || head === 'BM';
   const months = fit ? 3 : 2;
-  if (head === 'MM' || head === 'BM') return { group: 'FIT 초등', months, basic: sem ? sem[0] : '', deep: '' };
+  if (head === 'MM' || head === 'BM') return { group: '매쓰마일', months, basic: sem ? sem[0] : '', deep: '' };
   if (sem) {
     const n = +sem[1], elementary = head === 'G' || n >= 4;
     const group = fit ? (elementary ? 'FIT 초등' : 'FIT 중등') : (elementary ? 'GS 초등' : 'GS 중등');

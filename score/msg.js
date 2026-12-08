@@ -38,7 +38,7 @@ const keyNow = () => view.cls + '||' + view.date;
 
 function datesOf(cls) {
   const m = MSG();
-  const all = [...Object.keys(m.auto), ...Object.keys(m.edit).map(k => k.split('||').slice(0, 2).join('||'))];
+  const all = [...Object.keys(m.auto), ...[...Object.keys(m.edit), ...Object.keys(m.form || {})].map(k => k.split('||').slice(0, 2).join('||'))];
   return [...new Set(all.filter(k => k.startsWith(cls + '||')).map(k => k.split('||')[1]))].sort().reverse();
 }
 
@@ -203,6 +203,7 @@ function scoreLines(s) {
 
 function textFor(s, room) {
   const k = keyNow(), cls = db.classes[view.cls];
+  if (msgKind(cls)) return personalText(s, cls);
   const d = new Date(view.date + 'T00:00:00');
   const absent = isAbsent(k, s, room);
   const out = [`${d.getMonth() + 1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]})`, `${s.name}학생의 [${cls.name}] 수업안내`];
@@ -285,15 +286,22 @@ function viewMsg() {
 function viewMake() {
   const cls = msgClasses();
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
-  const shown = cls.filter(c => !folded(c));
+  const shown = cls.filter(c => !folded(c) && !msgKind(c));
+  /* 수업마다 학생별로 보내는 반은 맨 위에: 오늘 몇 명 복사했는지 같이 */
+  const every = kind => cls.filter(c => !folded(c) && msgKind(c) === kind).map(c => {
+    const [n, all] = sentCount(c, today());
+    return `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${n ? ` · 오늘 ${n}/${all}명` : ''}</small></button>`;
+  }).join('');
+  const mm = every('mm'), pl = every('pl');
   const withL = shown.filter(c => datesOf(c.key).length), without = shown.filter(c => !datesOf(c.key).length);
   const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${datesOf(c.key).length ? ' · 최근 ' + datesOf(c.key)[0].slice(5) : ''}</small></button>`;
-  const left = `<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}${foldList(cls.filter(folded), btn)}`;
+  const left = `${mm ? '<h3>매쓰마일</h3>' + mm : ''}${pl ? '<h3>PL·개별</h3>' + pl : ''}<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}${foldList(cls.filter(folded), btn)}`;
   return `<div class="cols"><aside>${left}</aside><section>${view.cls ? msgBody() : '<p class="empty">왼쪽에서 반을 고르면 그날의 진도·과제·성적이 채워진 문자를 만듭니다.</p>'}</section></div>`;
 }
 
 function msgBody() {
   const cls = db.classes[view.cls], dates = datesOf(view.cls);
+  if (msgKind(cls)) return personalBody(cls);
   if (view.msgCls !== view.cls) { view.msgCls = view.cls; view.date = dates[0] || today(); view.mstu = null; }
   const k = keyNow(), room = membersOf(view.cls);
   if (!room.some(s => s.id === view.mstu)) view.mstu = room.length ? room[0].id : null;
@@ -378,6 +386,11 @@ function refreshMsg(at) {
     if (el === at) showClash('지금 치시는 칸을 다른 선생님이 방금 고쳤습니다. 새 내용으로 바꿨으니 확인해 주세요.', true);
   };
   document.querySelectorAll('input[data-mf], textarea[data-mf]').forEach(el => put(el, lessonOf(k, el.dataset.part)[el.dataset.mf] || ''));
+  document.querySelectorAll('[data-pf]').forEach(el => {
+    const [scope, name] = el.dataset.pf.split(':');
+    const from = scope === 's' ? ownForm(k, view.mstu) : scope === 'c' ? commonForm(k) : commonForm(k).books[+scope.slice(1)] || {};
+    put(el, from[name] || '');
+  });
   put($('#mnote'), MSG().note[id] || '');
   put($('#mhscore'), slot('handScore')[id] || '');
   put($('#mhname'), slot('handName')[k] || '');
@@ -411,6 +424,19 @@ function copyText(text) {
   return navigator.clipboard ? navigator.clipboard.writeText(text).catch(old) : old();
 }
 
+/* 지금 학생의 글을 복사하고 기록에 남긴다. after: 복사된 뒤 할 일(카카오 창 열기) */
+function copyOne(after) {
+  const k = keyNow(), id = view.mstu, s = db.students[id], cls = db.classes[view.cls], text = $('#mpreview').value, date = view.date;
+  copyText(text).then(() => {
+    if (after) after();
+    keepForm(id);
+    MSG().copied[k + '||' + id] = true;
+    save();
+    return Log.put([{ id: k + '||' + id, date, gid: cls.gid, cls: classLabel(cls), teacher: cls.teacher, sid: id, name: s.name, text, at: stamp() }])
+      .then(render, () => alert('복사는 됐지만 기록 저장에 실패했습니다.'));
+  }, () => alert('복사하지 못했습니다. 미리보기 글을 끌어서 복사하세요.'));
+}
+
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button[data-m]');
   if (!t) return;
@@ -428,13 +454,7 @@ document.addEventListener('click', ev => {
     const i = room.findIndex(s => s.id === view.mstu);
     view.mstu = room[(i + 1) % room.length].id;
   } else if (d.m === 'copy') {
-    const id = view.mstu, s = db.students[id], cls = db.classes[view.cls], text = $('#mpreview').value, date = view.date;
-    copyText(text).then(() => {
-      MSG().copied[k + '||' + id] = true;
-      save();
-      return Log.put([{ id: k + '||' + id, date, gid: cls.gid, cls: classLabel(cls), teacher: cls.teacher, sid: id, name: s.name, text, at: stamp() }])
-        .then(render, () => alert('복사는 됐지만 기록 저장에 실패했습니다.'));
-    }, () => alert('복사하지 못했습니다. 미리보기 글을 끌어서 복사하세요.'));
+    copyOne();
     return;
   }
   save();

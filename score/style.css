@@ -411,3 +411,13 @@ button.quarter span { font-size: 12px; color: #1968b3; }
 .rare { margin-top: 16px; }
 .rare summary { cursor: pointer; color: #667; }
 .home .rare .others { margin-top: 8px; }
+
+/* 학생별 문자 */
+#app button.kakao { background: #fae100; border-color: #fae100; color: #3a1d1d; font-weight: 700; }
+.book { display: grid; grid-template-columns: 160px 1fr 1fr; gap: 8px; align-items: start; }
+.trio { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.trio input, .book input, .book textarea { width: 100%; box-sizing: border-box; }
+@media (max-width: 760px) { .book { grid-template-columns: 1fr; } }
+.compose .lesson { padding-top: 0; }
+.compose .lesson label span { width: 74px; }
+.trio label span { width: auto !important; white-space: nowrap; }
