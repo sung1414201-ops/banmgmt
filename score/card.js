@@ -1,4 +1,4 @@
-/* 반별 성적표: 반 그래프 · 학생별 한마디 · 한 명씩/한 번에 받기. 안내 문구는 원본 엑셀 성적표의 구성(1~4번)을 따른다 */
+/* 반별 성적표: 공지사항 · 반 그래프 · 학생별 한마디(직접 쓰기) · 한 명씩/한 번에 받기. 공지는 원본 엑셀 성적표의 구성(1~4번)을 따른다 */
 
 /* ---------- 공통 안내(공지) ---------- */
 const WEEK = '일월화수목금토';
@@ -17,23 +17,27 @@ function datesFor(from, to, days) {
     if (days && days.includes(WEEK[x.getDay()])) list.push(d);
   }
   if (!list.length || list.length > 3) return `${dayLabel(from)} ~ ${dayLabel(to)}`;
-  return list.map((d, i) => dayLabel(d, !i || d.slice(0, 7) !== list[i - 1].slice(0, 7))).join(', ');
+  return joinDays(list);
 }
+const joinDays = list => list.map((d, i) => dayLabel(d, !i || d.slice(0, 7) !== list[i - 1].slice(0, 7))).join(', ');
 
 const commonOf = ym => (((typeof db !== 'undefined' && db.courses) || {}).__common || {})[ym] || {};
 
-function commonNotice(e) {
+/* pick: 이 시험 화면에서 고른 날짜 {c:[클리닉], b:[분기고사]}. 안 고른 것은 실장의 공통 일정을 쓴다 */
+function commonNotice(e, pick = {}) {
   const c = commonOf(e.date.slice(0, 7)), m = monthOf(e);
   const extra = String(c.extra || '').trim();
   if (e.kind !== 'hl' && e.kind !== 'bg') return extra;
   const k = KINDS[e.kind].label, days = e.cls ? daysOf(e.cls) : '';
   const lines = [`${k}는 100점 만점입니다. 석차백분율은 전체 인원을 100명이라고 했을 때, 학생의 석차입니다.`];
   if (e.kind === 'hl') {
-    const clinic = datesFor(c.cFrom, c.cTo, days);
-    const done = clinic && (c.cTo || c.cFrom) < today();
+    const mine = key => (pick[key] || []).filter(Boolean).sort();
+    const cs = mine('c'), bs = mine('b');
+    const clinic = cs.length ? joinDays(cs) : datesFor(c.cFrom, c.cTo, days);
+    const done = clinic && (cs.length ? cs[cs.length - 1] : c.cTo || c.cFrom) < today();
     lines.push((clinic ? `${m}월 학력평가 클리닉은 ${clinic}에 ${done ? '진행되었습니다' : '진행될 예정입니다'}. ` : '')
       + '틀린 문제에 대해서는 클리닉을 통해 확실히 알도록 지도하겠습니다.');
-    const next = datesFor(c.bFrom, c.bTo, days);
+    const next = bs.length ? joinDays(bs) : datesFor(c.bFrom, c.bTo, days);
     if (next) lines.push(`분기고사는 ${next}에 진행될 예정입니다.`);
   }
   if (extra) lines.push(extra);
@@ -41,83 +45,10 @@ function commonNotice(e) {
   return `[${k}]\n` + lines.map((x, i) => `${i + 1}. ${x}`).join('\n');
 }
 
-/* ---------- 학생별 한마디(점수 상황에 맞춘 자동 문장) ---------- */
-const SAY = {
-  full: ['만점을 받았습니다. 집중해서 끝까지 잘 풀어낸 점을 칭찬해 주세요.', '모든 문제를 정확히 풀어 만점을 받았습니다. 아주 훌륭합니다.'],
-  top: ['이번 시험에서 가장 높은 점수를 받았습니다. 그동안의 노력이 잘 나타났습니다.', '가장 좋은 성적을 거두었습니다. 꾸준히 공부한 결과가 보입니다.'],
-  high: ['전체 평균을 크게 웃도는 우수한 점수를 받았습니다.', '평균보다 눈에 띄게 높은 점수로, 배운 내용을 잘 소화하고 있습니다.', '우수한 성적을 거두었습니다. 배운 내용을 탄탄하게 익히고 있습니다.'],
-  near: ['만점에 가까운 좋은 점수를 받았습니다.', '대부분의 문제를 정확히 해결했습니다.'],
-  above: ['전체 평균보다 높은 점수를 받았습니다.', '평균 이상의 안정적인 성적을 보여 주었습니다.', '평균을 웃도는 점수로 잘 따라오고 있습니다.'],
-  mid: ['전체 평균과 비슷한 점수를 받았습니다.', '평균 수준의 성적으로, 한 단계 더 올라갈 여지가 충분합니다.'],
-  below: ['전체 평균에는 조금 미치지 못했습니다.', '이번에는 평균보다 약간 아쉬운 점수였습니다.'],
-  low: ['이번 시험에서는 어려워한 문제가 많았습니다.', '이번 범위에서 아직 익숙하지 않은 부분이 보였습니다.'],
-  up: ['지난 {k}보다 평균 대비 성적이 눈에 띄게 올랐습니다.', '지난 {k}와 비교해 뚜렷하게 좋아졌습니다.'],
-  down: ['지난 {k}에 비해서는 다소 주춤했는데, 원인을 함께 확인하겠습니다.', '지난 {k}보다 조금 내려가 틀린 유형을 다시 살펴보겠습니다.'],
-  upLow: ['그래도 지난 {k}보다는 평균 대비 성적이 올랐습니다. 좋은 흐름입니다.'],
-  keep: ['지난 {k}와 비슷한 흐름을 유지하고 있습니다.'],
-  gap: ["'{a}' 부분은 잘 잡혀 있고, '{b}' 부분은 조금 더 보완하겠습니다.", "'{a}' 부분에 비해 '{b}' 부분은 연습이 더 필요합니다."],
-  endHigh: ['지금의 흐름이 이어지도록 심화 문제까지 꼼꼼히 챙기겠습니다.', '앞으로 더 높은 수준의 문제에도 도전하도록 돕겠습니다.'],
-  endMid: ['자주 틀리는 유형을 반복해서 한 단계 더 올리겠습니다.', '틀린 문제를 정확히 짚어 다음 시험에서 더 좋아지도록 지도하겠습니다.'],
-  endLow: ['기본 개념과 과제를 꼼꼼히 확인하며 차근차근 지도하겠습니다.', '틀린 문제부터 다시 정리하면 충분히 올라갈 수 있습니다. 잘 챙기겠습니다.']
-};
-
-const seedOf = text => { let h = 2166136261; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
-
-/* 평균 대비 차이(100점 환산). 응시가 3명 미만이면 평균과 견주지 않는다 */
-function standing(e, sid) {
-  const me = stats(e).of(sid);
-  if (!me.has) return null;
-  const subs = me.sub.map((v, i) => v.score == null ? null : {
-    i, pct: v.score / e.subjects[i].max * 100,
-    gap: v.avg == null || v.n < 3 ? null : (v.score - v.avg) / e.subjects[i].max * 100
-  }).filter(Boolean);
-  if (!subs.length) return null;
-  const gaps = subs.map(x => x.gap).filter(x => x != null);
-  return { me, subs, pct: mean(subs.map(x => x.pct)), gap: gaps.length ? mean(gaps) : null };
-}
-
-function suggestComment(db, e, s) {
-  const now = standing(e, s.id);
-  if (!now) return '';
-  const seed = seedOf(s.id + '|' + e.id);
-  let turn = 0;
-  const say = (key, fill) => {
-    const list = SAY[key], t = list[(seed >>> (turn++ * 3)) % list.length];
-    return fill ? t.replace(/\{(\w)\}/g, (_, x) => fill[x]) : t;
-  };
-  const { me, subs, pct, gap } = now;
-  const level = pct >= 99.9 ? 'full'
-    : gap == null ? (pct >= 90 ? 'near' : pct >= 70 ? '' : 'low')
-      : me.rank === 1 && me.n >= 5 ? 'top' : gap >= 12 ? 'high' : pct >= 90 ? 'near' : gap >= 4 ? 'above' : gap > -4 ? 'mid' : gap > -15 ? 'below' : 'low';
-  const out = [level ? say(level) : `이번 ${KINDS[e.kind].label}에서 ${Math.round(pct)}점(100점 환산)을 받았습니다.`];
-
-  const before = db.exams.filter(x => x.kind === e.kind && x.date < e.date && nums(x.scores[s.id] || []).length)
-    .sort((a, b) => a.date < b.date ? 1 : -1)[0];
-  const old = before && (dateOf(e.date) - dateOf(before.date)) / 864e5 <= 190 ? standing(before, s.id) : null;
-  const move = old && old.gap != null && gap != null ? gap - old.gap : null;
-  const k = KINDS[e.kind].label;
-  const weak = ['below', 'low'].includes(level), fell = move != null && move <= -7;
-  if (move != null && Math.abs(move) >= 7) out.push(say(fell ? 'down' : weak ? 'upLow' : 'up', { k }));
-
-  /* 짧은 이름(기본·심화)을 쓰고, 이름이 '과목1' 같은 것이면 범위를 쓴다 */
-  const label = i => { const x = e.subjects[i]; return /^과목/.test(x.name) && x.range ? x.range : x.name; };
-  const ordered = subs.slice().sort((a, b) => (b.gap ?? b.pct) - (a.gap ?? a.pct));
-  if (ordered.length > 1) {
-    const a = ordered[0], b = ordered[ordered.length - 1];
-    if ((a.gap ?? a.pct) - (b.gap ?? b.pct) >= 15 && b.pct < 90 && label(a.i) !== label(b.i)) out.push(say('gap', { a: label(a.i), b: label(b.i) }));
-  }
-  if (out.length === 1 && move != null && Math.abs(move) < 3) out.push(say('keep', { k }));
-  if (out.length < 3 && level !== 'full' && !fell) out.push(say(['top', 'high', 'near'].includes(level) ? 'endHigh' : ['below', 'low'].includes(level) ? 'endLow' : 'endMid'));
-  return out.join(' ');
-}
-
-/* 고쳐 쓴 글은 문자 입력과 같은 길로 저장한다(선생님도 저장 가능). 빈 글 = 넣지 않음 */
+/* ---------- 학생별 한마디: 선생님이 직접 쓴 글만. 비어 있으면 성적표에 넣지 않는다 ---------- */
 const cardKey = (e, sid) => `card||${e.id}||${sid}`;
 const cardStore = () => { const m = (db.msg = db.msg || { auto: {} }); return (m.card = m.card || {}); };
-function cardComment(db, e, s) {
-  const own = ((db.msg || {}).card || {})[cardKey(e, s.id)];
-  return own != null ? own : suggestComment(db, e, s);
-}
+const cardComment = (db, e, s) => ((db.msg || {}).card || {})[cardKey(e, s.id)] || '';
 
 /* ---------- 반 화면 ---------- */
 const cardMembers = (e, key) => roomOf(db, e).filter(s => e.cls || s.classes.includes(key)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -203,20 +134,35 @@ function cardClass(c) {
   const rows = list.map(s => {
     const m = st.of(s.id);
     if (!m.has) return `<tr class="none"><td></td><td>${esc(s.name)}</td><td colspan="4">점수 없음</td></tr>`;
-    const own = cardStore()[cardKey(e, s.id)];
     return `<tr data-cs="${s.id}"><td><input type="checkbox" class="cpick" ${(view.cpick || {})[s.id] === false ? '' : 'checked'}></td><td>${esc(s.name)}</td><td><b>${f1(m.value)}</b><small>${m.rank ? m.rank + '/' + m.n + '등' : ''}</small></td>
-      <td class="say"><textarea data-ccm="${s.id}" rows="3">${esc(cardComment(db, e, s))}</textarea>${own != null ? `<button data-cx="auto:${s.id}">자동 문장으로 되돌리기</button>` : ''}</td>
+      <td class="say"><textarea data-ccm="${s.id}" rows="2" placeholder="직접 쓰기 (비우면 성적표에 안 들어갑니다)">${esc(cardComment(db, e, s))}</textarea></td>
       <td class="act"><button data-cx="show:${s.id}">미리보기</button> <button data-cx="png:${s.id}">받기</button></td></tr>`;
   }).join('');
   return `${head}
     <p><label>시험 <select id="cexam">${exams.slice(0, 40).map(x => `<option value="${x.id}"${x.id === e.id ? ' selected' : ''}>${x.date} ${KINDS[x.kind].label}</option>`).join('')}</select></label></p>
+    ${noticeBox(e)}
     <div class="cardsum"><h3>${examName(e)} 반 그래프</h3>${scoreBars(e, have) || '<p class="empty">점수가 없습니다.</p>'}
       <p><button data-cx="sum">반 성적표 보기·인쇄</button> <button data-cx="sumpng">반 성적표 이미지 받기</button></p></div>
-    <p class="hint">한마디는 점수에 맞춰 자동으로 적힌 것입니다. 고치면 [저장하기]를 누르세요. 비우면 성적표에 넣지 않습니다.</p>
+    <p class="hint">선생님 한마디는 필요한 학생만 직접 쓰고 [저장하기]를 누르세요.</p>
     <table class="list cardlist"><tr><th><input type="checkbox" id="cpickall" checked></th><th>이름</th><th>점수</th><th>선생님 한마디</th><th></th></tr>${rows}</table>
     <div class="pickbar"><b>개인 성적표</b> <span id="cpicked">${have.filter(s => (view.cpick || {})[s.id] !== false).length}명</span>
       <button class="primary" data-cx="view">미리보기</button> <button data-cx="zip">이미지로 한 번에 받기</button> <button data-cx="print">PDF 저장·인쇄</button></div>
     ${cardSettings(e)}`;
+}
+
+/* 이 시험 성적표 모두에 똑같이 들어가는 공지. 날짜를 고르면 원본 4줄 규칙대로 다시 만든다 */
+const noticeText = e => e.notice == null ? commonNotice(e) : e.notice;
+function noticeBox(e) {
+  const pick = (view.nd || {})[e.id] || {};
+  const day = (k, i) => `<input type="date" data-nd="${k}${i}" value="${(pick[k] || [])[i] || ''}">`;
+  const text = noticeText(e), hl = e.kind === 'hl';
+  const lack = hl && e.notice == null && (!/클리닉은 /.test(text) || !/분기고사는 /.test(text));
+  return `<div class="noticebox"><h3>📢 공지사항 <small>${e.cls ? '이 반' : '이 시험을 같이 본 반'} 성적표 모두에 똑같이 들어갑니다</small></h3>
+    ${hl ? `<p class="nd"><span>클리닉 ${day('c', 0)} ${day('c', 1)}</span> <span>분기고사 ${day('b', 0)} ${day('b', 1)}</span></p>
+    <p class="hint">반 수업 날짜를 고르면 아래 글에 바로 들어갑니다(하루면 한 칸만).</p>` : ''}
+    ${lack ? '<p class="warn">클리닉·분기고사 날짜가 빠져 있습니다. 위에서 골라 주세요.</p>' : ''}
+    <textarea id="cnotice" rows="${hl ? 8 : 5}">${esc(text)}</textarea>
+    ${e.notice == null ? '' : '<p><button data-cx="notice">처음 문구로 되돌리기</button></p>'}</div>`;
 }
 
 /* 실장만: 모든 성적표 안내에 들어갈 일정. 달마다 따로 적어 지난 일정이 다음 달에 남지 않게 한다 */
@@ -255,7 +201,7 @@ document.addEventListener('click', ev => {
   if (!e) return;
   if (what === 'show') showReports([sid], e);
   else if (what === 'png') examImages(e, [sid], b);
-  else if (what === 'auto') { delete cardStore()[cardKey(e, sid)]; save(); render(); }
+  else if (what === 'notice') { e.notice = null; delete (view.nd || {})[e.id]; save(); render(); }
   else if (what === 'sum') showSheet(e, view.cls);
   else if (what === 'sumpng') {
     const was = b.textContent;
@@ -275,6 +221,7 @@ document.addEventListener('click', ev => {
 
 document.addEventListener('input', ev => {
   const t = ev.target;
+  if (t.id === 'cnotice') { cardExam().notice = t.value; save(); return; }
   if (!t.dataset || t.dataset.ccm === undefined) return;
   cardStore()[cardKey(cardExam(), t.dataset.ccm)] = t.value;
   save();
@@ -285,7 +232,14 @@ document.addEventListener('change', ev => {
   if (view.page !== 'card') return;
   if (t.id === 'cexam') { view.cardExam = t.value; view.cpick = {}; view.cym = ''; render(); }
   else if (t.id === 'cym' && t.value) { view.cym = t.value; view.csetOpen = true; render(); }
-  else if (t.dataset.cset) {
+  else if (t.dataset.nd) {
+    const e = cardExam();
+    const pick = ((view.nd = view.nd || {})[e.id] = view.nd[e.id] || { c: [], b: [] });
+    pick[t.dataset.nd[0]][+t.dataset.nd[1]] = t.value;
+    e.notice = commonNotice(e, pick);
+    save();
+    render();
+  } else if (t.dataset.cset) {
     const ym = $('#cym').value;
     db.courses = db.courses || {};
     const all = (db.courses.__common = db.courses.__common || {});

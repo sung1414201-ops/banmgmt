@@ -11,7 +11,7 @@ function studentClass(db, s, e) {
 
 const defaultNotice = e => commonNotice(e);   // card.js: 원본 성적표 구성 + 실장이 적은 일정
 
-/* 선생님 한마디(자동 문장 또는 고쳐 쓴 글) */
+/* 선생님 한마디(선생님이 직접 쓴 글이 있을 때만) */
 const sayBox = (db, e, s) => { const t = cardComment(db, e, s).trim(); return t ? `<div class="saybox"><b>선생님 한마디</b><p>${esc(t)}</p></div>` : ''; };
 
 /* 막대그래프. groups: [{label, bars:[{v,color}]}] */
