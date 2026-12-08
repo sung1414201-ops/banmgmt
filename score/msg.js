@@ -285,9 +285,10 @@ function viewMsg() {
 function viewMake() {
   const cls = msgClasses();
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
-  const withL = cls.filter(c => datesOf(c.key).length), without = cls.filter(c => !datesOf(c.key).length);
+  const shown = cls.filter(c => !folded(c));
+  const withL = shown.filter(c => datesOf(c.key).length), without = shown.filter(c => !datesOf(c.key).length);
   const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${datesOf(c.key).length ? ' · 최근 ' + datesOf(c.key)[0].slice(5) : ''}</small></button>`;
-  const left = `<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}`;
+  const left = `<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}${foldList(cls.filter(folded), btn)}`;
   return `<div class="cols"><aside>${left}</aside><section>${view.cls ? msgBody() : '<p class="empty">왼쪽에서 반을 고르면 그날의 진도·과제·성적이 채워진 문자를 만듭니다.</p>'}</section></div>`;
 }
 
