@@ -255,7 +255,7 @@ window.addEventListener('hashchange',()=>{if(NAVSKIP){NAVSKIP=false;updateBack()
 function goBack(){if(NAVST.length>1){NAVST.pop();NAVSKIP=true;location.hash=NAVST[NAVST.length-1]}else location.hash='#/'}
 document.addEventListener('DOMContentLoaded',updateBack);
 /* 새 버전 알림: 사이트에 새 버전이 올라오면 화면 아래에 알려줘요 */
-const BUILD_ID='20261208225545';
+const BUILD_ID='20261208230249';
 async function checkNewVersion(){
   if(BUILD_ID==='dev'||!/^https?:/.test(location.protocol))return;
   try{const t=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text());
@@ -1903,12 +1903,12 @@ function mgBoard(q,sy){
   const YT=Y.YT,LT=Y.tot(lastC);
   const miss=mgStuAll().filter(o=>mgSY(o.mon)===sy&&o.src==='명단'&&!o.e.reason).length,flags=mgReps().filter(r=>r.flagWhy&&!r.flagDone&&!MG_HIGH.includes(r.t)&&mgSY(r.mon)===sy).length;
   const kpi=`<div class="mgk">
-   <div class="card"><div class="sub">${yl} 퇴원</div><div class="v">${YT.aa}</div><div>${mgPct(YT.rate)}</div></div>
+   <div class="card"><div class="sub">${yl} 퇴원${Y.upto?` (${Y.upto})`:''}</div><div class="v">${YT.aa}</div><div>${mgPct(YT.rate)}</div></div>
    <div class="card"><div class="sub">${latest?'이번':'마지막'} 분기 퇴원 (${esc(lastC.name)})</div><div class="v">${LT.aa}</div><div>${mgPct(LT.rate)} <span class="sub">${latest?'진행 중':''}</span></div></div>
    <a class="card" href="#/mgmt?t=todo&s=miss" style="color:inherit"><div class="sub">사유 기록 없음</div><div class="v" style="color:${miss?'#dc2626':'#16a34a'}">${miss}</div><div class="sub">점검 →</div></a>
    <a class="card" href="#/mgmt?t=todo&s=flag" style="color:inherit"><div class="sub">확인 필요 (미확인)</div><div class="v" style="color:${flags?'#ea580c':'#16a34a'}">${flags}</div><div class="sub">점검 →</div></a>
   </div>`;
-  const hd=`<tr><th class="tn">선생님</th>${cols.map(c=>`<th><a href="javascript:mgBGo('','${c.q}')">${esc(c.name)}</a><div style="font-weight:400;font-size:11px">${c.src==='시트'?'시트 숫자·보고서 명단':c.src==='명단'?'명단 비교':'보고서만'}</div></th>`).join('')}<th class="yr"><a href="javascript:mgBGo('','year')">${yl} 1년</a><div style="font-weight:400;font-size:11px">${mgSYRange(sy)}</div></th></tr>`;
+  const hd=`<tr><th class="tn">선생님</th>${cols.map(c=>`<th><a href="javascript:mgBGo('','${c.q}')">${esc(c.name)}</a><div style="font-weight:400;font-size:11px">${c.src==='시트'?'시트 숫자·보고서 명단':c.src==='명단'?'명단 비교':'보고서만'}${Y.use.includes(c)?'':' · 진행 중(1년 합계 전)'}</div></th>`).join('')}<th class="yr"><a href="javascript:mgBGo('','year')">${yl} 1년</a><div style="font-weight:400;font-size:11px">${Y.upto?Y.upto+' 합계':mgSYRange(sy)}</div></th></tr>`;
   const body=tl.map(t=>`<tr class="${t==='성우진'?'me':''}"><td class="tn"><a href="javascript:mgBGo('${esc(t)}','year')" title="이 선생님 ${yl} 전체">${esc(t)}</a></td>${cols.map(c=>cellH(t,c,C[t][c.q])).join('')}
     <td class="yr">${Y1[t].o||Y1[t].S.length?`<span class="cell${dt===t&&dq==='year'?' sel':''}" onclick="mgBGo('${esc(t)}','year')"><div class="n">${Y1[t].aa}</div>${mgPct(Y1[t].rate)}<div class="mgm">분기 평균 합 <b>${Math.round(Y1[t].m)}</b>명</div>${Y1[t].aa>Y1[t].a?`<div class="mg-warn">율 계산 제외 ${Y1[t].aa-Y1[t].a}</div>`:''}</span>`:'<span class="z">0</span>'}</td></tr>`).join('');
   const ft=`<tr class="tot"><td class="tn">전체</td>${cols.map(c=>{const x=Y.tot(c);return `<td><span class="cell${!dt&&dq===c.q?' sel':''}" onclick="mgBGo('','${c.q}')"><div class="n">${x.aa}</div>${mgPct(x.rate)}${x.m?`<div class="mgm">관리 <b>${Math.round(x.m)}</b>명</div>`:''}</span></td>`}).join('')}<td class="yr"><span class="cell${!dt&&dq==='year'?' sel':''}" onclick="mgBGo('','year')"><div class="n">${YT.aa}</div>${mgPct(YT.rate)}<div class="mgm">분기 평균 합 <b>${Math.round(YT.m)}</b>명</div></span></td></tr>`;
@@ -1920,7 +1920,7 @@ function mgBoard(q,sy){
 }
 function mgBDetail(t,qk,cols,C,Y1,yl){
   let S,title,x=null;
-  if(qk==='year'){S=t?Y1[t].S:[].concat(...cols.map(c=>mgStu(null,c.months)));title=`${yl} 전체`}
+  if(qk==='year'){const Yc=mgYearCalc(mgSY(cols[0].months[0]));S=t?Y1[t].S:[].concat(...Yc.use.map(c=>mgStu(null,c.months)));title=`${yl} ${Yc.upto||'전체'}`}
   else{const c=cols.find(z=>z.q===qk);if(!c)return '';S=mgStu(t||null,c.months);title=c.name;if(t)x=C[t]&&C[t][qk]}
   S=S.slice().sort((a,b)=>b.date.localeCompare(a.date));
   const by={};S.forEach(o=>{const r=o.e.reason||'기록 없음';const b=by[r]||(by[r]={n:0,sub:{}});b.n++;if(o.e.sub)b.sub[o.e.sub]=(b.sub[o.e.sub]||0)+1});
@@ -1998,16 +1998,19 @@ function mgYearCalc(sy){const key='yc'+sy;if(MGC[key])return MGC[key];
   cols.forEach(c=>{if(c.src!=='보고서')mgQR(c.q).forEach(r=>ts.add(r.t))});mgStuAll().forEach(o=>{if(mgSY(o.mon)===sy)ts.add(o.resp)});
   [...ts].forEach(t=>{if(ex.includes(t)||MG_HIGH.includes(t))ts.delete(t)});
   const C={};ts.forEach(t=>{C[t]={};cols.forEach(c=>C[t][c.q]=mgCell(t,c))});
+  // 1년 합계·퇴원율은 끝난 분기만(2026-12-08 사용자). 진행 중 분기는 끝나면 저절로 들어감. 끝난 분기가 하나도 없으면 진행 중 숫자를 보여 줌
+  const now=today().slice(0,7),done=cols.filter(c=>c.months[c.months.length-1]<now),use=done.length?done:cols;
+  const last=use.length?use[use.length-1].months.slice(-1)[0]:'',upto=use.length<cols.length?`${+last.slice(5)}월까지`:'';
   // a·m = 퇴원율 계산용(관리 인원 있는 칸만), aa·o = 화면 숫자(모든 칸)
-  const yr=t=>{let a=0,m=0,o=0,h=0,aa=0,S=[];cols.forEach(c=>{const x=C[t][c.q];o+=x.out!=null?x.out:x.S.length;aa+=x.adj!=null?x.adj:x.S.length;h+=x.hs||0;S=S.concat(x.S);if(x.avg!=null&&x.adj!=null){a+=x.adj;m+=x.avg}});return {o,a,m,h,aa,rate:m?a/m*100:null,S}};
+  const yr=t=>{let a=0,m=0,o=0,h=0,aa=0,S=[];use.forEach(c=>{const x=C[t][c.q];o+=x.out!=null?x.out:x.S.length;aa+=x.adj!=null?x.adj:x.S.length;h+=x.hs||0;S=S.concat(x.S);if(x.avg!=null&&x.adj!=null){a+=x.adj;m+=x.avg}});return {o,a,m,h,aa,rate:m?a/m*100:null,S}};
   const Y1={};ts.forEach(t=>Y1[t]=yr(t));
   const tot=c=>{let o=0,a=0,m=0,aa=0,oo=0,h=0;ts.forEach(t=>{const x=C[t][c.q];if(x.out!=null)o+=x.out;oo+=x.out!=null?x.out:x.S.length;aa+=x.adj!=null?x.adj:x.S.length;h+=x.hs||0;if(x.avg!=null&&x.adj!=null){a+=x.adj;m+=x.avg}});return {o,a,m,aa,oo,h,rate:m?a/m*100:null}};
   const YT=[...ts].reduce((s,t)=>{s.o+=Y1[t].o;s.a+=Y1[t].a;s.m+=Y1[t].m;s.h+=Y1[t].h;s.aa+=Y1[t].aa;return s},{o:0,a:0,m:0,h:0,aa:0});YT.rate=YT.m?YT.a/YT.m*100:null;
-  return MGC[key]={cols,ts:[...ts],C,Y1,tot,YT}}
+  return MGC[key]={cols,use,upto,ts:[...ts],C,Y1,tot,YT}}
 function mgYearTable(sy){const ys=mgYears();
   const rows=ys.map(y=>{const Y=mgYearCalc(y),S=mgStuAll().filter(o=>mgSY(o.mon)===y),by={};S.forEach(o=>{if(o.e.reason)by[o.e.reason]=(by[o.e.reason]||0)+1});
     return {y,Y,top:Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,2),miss:S.filter(o=>o.src==='명단'&&!o.e.reason).length}});
-  return `<h3 style="margin-top:16px">학년도별 누적</h3><div class="card" style="overflow:auto"><table class="t"><tr><th>학년도</th><th>분기</th><th>퇴원</th><th>퇴원율</th><th>많은 사유</th><th>기록 없음</th></tr>${rows.map(r=>`<tr style="${r.y===sy?'background:#eff6ff':''}"><td class="nw"><a href="javascript:mgSetSY(${r.y})"><b>${mgSYName(r.y)}</b></a> <span class="sub">${mgSYRange(r.y)}</span></td><td class="sub">${r.Y.cols.map(c=>esc(c.name)).join(' · ')}</td><td><b>${r.Y.YT.o}</b></td><td>${mgPct(r.Y.YT.rate)||'-'}</td><td>${r.top.map(([k,n])=>`<span style="color:${MG_CC[k]}">${esc(k)} ${n}</span>`).join(' · ')||'-'}</td><td>${r.miss||'-'}</td></tr>`).join('')}</table><div class="sub">새 학년도(3월)가 시작되면 한 줄씩 늘어나요. 퇴원율은 관리 인원이 있는 분기만으로 계산해요.</div></div>`}
+  return `<h3 style="margin-top:16px">학년도별 누적</h3><div class="card" style="overflow:auto"><table class="t"><tr><th>학년도</th><th>분기</th><th>퇴원</th><th>퇴원율</th><th>많은 사유</th><th>기록 없음</th></tr>${rows.map(r=>`<tr style="${r.y===sy?'background:#eff6ff':''}"><td class="nw"><a href="javascript:mgSetSY(${r.y})"><b>${mgSYName(r.y)}</b></a> <span class="sub">${mgSYRange(r.y)}</span></td><td class="sub">${r.Y.cols.map(c=>esc(c.name)).join(' · ')}</td><td><b>${r.Y.YT.o}</b></td><td>${mgPct(r.Y.YT.rate)||'-'}</td><td>${r.top.map(([k,n])=>`<span style="color:${MG_CC[k]}">${esc(k)} ${n}</span>`).join(' · ')||'-'}</td><td>${r.miss||'-'}</td></tr>`).join('')}</table><div class="sub">새 학년도(3월)가 시작되면 한 줄씩 늘어나요. 진행 중인 분기는 끝난 뒤에 합계에 들어가요. 퇴원율은 관리 인원이 있는 분기만으로 계산해요.</div></div>`}
 function mgQTable(sel,cols){ // 분기 자세한 표 (예전 [담임별 퇴원])
   const qc=cols.filter(c=>c.src!=='보고서');if(!qc.length)return '<div class="sub">명단·시트 기록이 있는 분기가 없어요.</div>';
   if(!qc.some(c=>c.q===sel))sel=qc[qc.length-1].q;const col=qc.find(c=>c.q===sel);
@@ -2046,7 +2049,7 @@ function mgLog(q,sy){
    <td class="nw sub">${o.src==='명단'?'명단'+(o.sure?'':' (사라짐)'):o.src==='보고서에만'?'보고서에만':'보고서'}${r?` <a href="#/mgmt?t=rep&id=${r.id}">📄</a>`:''}${o.src==='명단'&&o.ck?`<div><button class="btn sm" onclick="mgCancel('${esc(o.ck)}')">${o.st?'되돌리기':'퇴원 취소'}</button></div>`:''}${o.st&&r&&o.st.startsWith('중복')?`<div><button class="btn sm" onclick="mgKeep('${r.id}')">따로 셈</button></div>`:''}</td></tr>`};
   const opt=(k,v,arr)=>`<select onchange="${go(k,'this.value')}">${arr.map(([a,b])=>`<option value="${esc(a)}" ${a===v?'selected':''}>${esc(b)}</option>`).join('')}</select>`;
   return `<div class="card" style="margin-bottom:10px"><div class="row" style="flex-wrap:wrap"><b style="font-size:17px">${mgSYName(sy)} 퇴원 기록부</b><span>${mgCnt(live,1)}</span><span class="sub">${mgFSplit(live)}</span><span class="sp"></span><span class="sub">사유 기록 없음 <b class="${miss?'weak':''}">${miss}</b></span></div>
-   <div class="sub" style="margin-top:4px">한 학생 = 한 줄. 명단 비교(9월~)와 그룹웨어 퇴원보고서를 합쳐 같은 학생은 한 번만 셉니다. 빠진 줄(퇴원 취소·중복 보고서)은 '빠진 것도 보기'로 확인해요. 빨간 줄 = 사유 기록 없음.</div>${(()=>{const sc=Y.cols.filter(c=>c.src==='시트');if(!sc.length)return '';const lv=all.filter(o=>!o.st),adj=lv.length-lv.filter(o=>mgAdjK(o.k)).length;return lv.length===Y.YT.o?'':`<div class="sub" style="margin-top:4px;color:#b45309">※ [현황] 숫자(퇴원 ${Y.YT.o})와 다를 수 있어요: ${sc.map(c=>esc(c.name)).join('·')}은 퇴원율 숫자는 인원현황 시트 기록이 정본이고, 이 기록부는 그 기간 퇴원보고서의 학생 명단이에요(보고서가 더 많거나 빠진 차이는 [현황] 칸의 '보고서 n건'으로 표시).</div>`})()}</div>
+   <div class="sub" style="margin-top:4px">한 학생 = 한 줄. 명단 비교(9월~)와 그룹웨어 퇴원보고서를 합쳐 같은 학생은 한 번만 셉니다. 빠진 줄(퇴원 취소·중복 보고서)은 '빠진 것도 보기'로 확인해요. 빨간 줄 = 사유 기록 없음.</div>${(()=>{const sc=Y.cols.filter(c=>c.src==='시트');if(!sc.length)return '';const lv=all.filter(o=>!o.st&&Y.use.some(c=>c.months.includes(o.mon))),adj=lv.length-lv.filter(o=>mgAdjK(o.k)).length;return lv.length===Y.YT.o?'':`<div class="sub" style="margin-top:4px;color:#b45309">※ [현황] 숫자(퇴원 ${Y.YT.o})와 다를 수 있어요: ${sc.map(c=>esc(c.name)).join('·')}은 퇴원율 숫자는 인원현황 시트 기록이 정본이고, 이 기록부는 그 기간 퇴원보고서의 학생 명단이에요(보고서가 더 많거나 빠진 차이는 [현황] 칸의 '보고서 n건'으로 표시).</div>`})()}</div>
   <div class="row" style="margin-bottom:8px;flex-wrap:wrap"><b>묶어 보기</b>${[['m','달별'],['t','선생님별'],['f','분야별']].map(([v,l])=>`<a class="btn sm ${gb===v?'pri':''}" href="javascript:${go('g',"'"+v+"'")}">${l}</a>`).join('')}
    <b>분기</b>${opt('q',qq,[['','전체'],...Y.cols.map(c=>[c.q,c.name])])}<b>담임</b>${opt('f',tf,[['','전체'],...ts.map(x=>[x,x])])}<b>분야</b>${opt('fl',fl,[['','전체'],['정규','정규'],['보조','보조(PL·단과·내신)'],...MG_FIELDS.slice(1).map(x=>[x,x])])}<b>사유</b>${opt('c',cf,[['','전체'],...MG_REASONS.map(x=>[x,x]),['없음','기록 없음']])}
    <input placeholder="이름·반·내용 검색" value="${esc(kw)}" onchange="${go('kw','this.value')}" style="width:150px">
@@ -2064,7 +2067,7 @@ function mgHelp(){const ex=MG_HIGH.join('·');return `<div class="card" style="l
  <h3>숫자 규칙</h3>
  <div>• <b>퇴원 = 전체 퇴원</b>. 전출(학원 안 이동)·내신 퇴원·이사·유학도 빼지 않고 모두 셉니다(보정 없음).</div>
  <div>• 사유(이사·유학 등)는 [사유] 탭에서 봅니다.</div>
- <div>• <b>퇴원율 = 퇴원 ÷ 관리 인원(분기 평균)</b>. 분기 평균 = 그 분기 달마다 월말 명단의 담임 인원 평균(시트 기록 기간은 분기초·말 평균). 1년 퇴원율 = 학년도 분기 퇴원 합 ÷ 분기 평균 합. 정규 퇴원율은 정규만 따로.</div>
+ <div>• <b>퇴원율 = 퇴원 ÷ 관리 인원(분기 평균)</b>. 분기 평균 = 그 분기 달마다 월말 명단의 담임 인원 평균(시트 기록 기간은 분기초·말 평균). 1년 퇴원율 = 학년도의 끝난 분기 퇴원 합 ÷ 분기 평균 합(진행 중 분기는 끝난 뒤에 들어감). 정규 퇴원율은 정규만 따로.</div>
  <div>• 분기 = 3~5 · 6~8 · 9~11 · 12~2월. 담임 교체는 GS·FIT 3·6·9·12월, PL·단과 매달.</div>
  <h3>세는 규칙</h3>
  <div>• 같은 학생의 퇴원보고서가 여러 건이면 <b>가장 최근 건만</b> 셉니다(다른 퇴원이면 [점검]에서 '따로 셈').</div>
