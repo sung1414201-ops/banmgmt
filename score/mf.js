@@ -152,7 +152,7 @@ function viewMf() {
     <p><a class="bookmark" href="${esc(mfBookmark())}" onclick="return false">성적 가져오기</a></p>
     <h3>가져올 때</h3>
     <p>① 매쏠로지에 로그인 → ② 즐겨찾기 '성적 가져오기' 누르기 → ③ 다 모이면 '성적 사이트로 보내기' → ④ 여기서 '반영하기'</p>
-    <p class="empty">최근 4주치를 다시 확인합니다. 빈 칸은 채우고, 매쏠로지에서 고친 점수는 바꿉니다. 사이트에서 직접 고친 칸은 덮지 않습니다.</p>
+    <p class="empty">최근 2주치(금요일은 4주치)를 다시 확인합니다. 빈 칸은 채우고, 매쏠로지에서 고친 점수는 바꿉니다. 사이트에서 직접 고친 칸은 덮지 않습니다.</p>
     <h3>보내기가 안 될 때</h3>
     <p>매쏠로지 화면에서 '복사'를 누르고 아래 칸에 붙여넣으세요.</p>
     <p><textarea data-mfpaste rows="3" placeholder="여기에 붙여넣기(Ctrl+V)"></textarea></p>`;

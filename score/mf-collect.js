@@ -1,5 +1,5 @@
 /* 매쏠로지 화면에서 즐겨찾기 '성적 가져오기'로 실행. 화면이 불러오는 학습지 목록을 읽기만 한다(채점칸은 누르지 않는다).
-   최근 4주의 일일 TEST 만 모아 성적 사이트로 넘긴다. 공개 파일: 학생 정보 없음. */
+   최근 2주(금요일은 4주)의 일일 TEST 만 모아 성적 사이트로 넘긴다. 공개 파일: 학생 정보 없음. */
 (async () => {
   const SITE = 'https://sung1414201-ops.github.io/banmgmt/score/';
   if (location.hostname !== 'teacher.mathflat.com') { alert('매쏠로지(teacher.mathflat.com)에 로그인한 화면에서 눌러 주세요.'); return; }
@@ -11,7 +11,7 @@
   const say = html => { box.innerHTML = '<b style="color:#1968b3">성적 가져오기</b><div style="margin-top:8px">' + html + '</div>'; };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const now = new Date();
-  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 28);
+  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() === 5 ? 28 : 14));
   const cutoff = since.getFullYear() + '-' + String(since.getMonth() + 1).padStart(2, '0') + '-' + String(since.getDate()).padStart(2, '0');
 
   const got = [];
