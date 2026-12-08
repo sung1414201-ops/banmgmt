@@ -54,7 +54,7 @@ function saveBadge(text) {
 
 const FULL_VIEW = ['성우진', '한승희', '정예운', '김나연', '박수현'];
 /* 입력 확인(누가 넣었고 빈 칸이 있는지)은 실장·원장·부원장·팀장만. 지금은 실장 로그인뿐이라 ME 가 비어 있다 */
-const CHECK_VIEW = ['성우진', '한승희', '정예운', '박수현'];
+const CHECK_VIEW = FULL_VIEW;
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
