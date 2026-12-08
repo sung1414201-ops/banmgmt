@@ -6,7 +6,7 @@
      score_tlog_* 복사한 문자 / score_tmsg_* 반·날짜별 문자 입력 / score_log_* 예전 문자 기록
    읽기 줄이기: 한 번 받은 것은 기기에 담아 두고, 다음부터는 서버 시각(st)이 그 뒤인 문서만 받는다. */
 const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'card.js', 'plan.js', 'paperq.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'msg.js', 'export.js'];
+const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'card.js', 'plan.js', 'paperq.js', 'schedule.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'msg.js', 'export.js'];
 const CHUNK = 200000;
 const SYNC = { rev: 0, pending: false, busy: false, timer: null };
 let FB = null;

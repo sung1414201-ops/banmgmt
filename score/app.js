@@ -329,7 +329,7 @@ function viewEntry() {
     <h2>${KINDS[e.kind].label} <small>${esc(where)}</small></h2>
     ${rangeBox(db.classes[e.cls] || Object.values(db.classes).find(x => e.gid && x.gid === e.gid && x.active), e.kind, e.date)}
     ${e.cls ? planFold(db.classes[e.cls]) : ''}
-    <details class="fold setup"${view.openSetup ? ' open' : ''}><summary>시험일·과목·범위 <small>${e.date} · ${esc(e.subjects.map(s => `${s.name} ${s.max}점`).join(' / '))}</small></summary>
+    <details class="fold setup"${view.openSetup ? ' open' : ''}><summary>시험일·과목·범위 <small>${e.date}${planDay(db, e.kind, e.cls) === e.date ? ' (일정표 기준)' : ''} · ${esc(e.subjects.map(s => `${s.name} ${s.max}점`).join(' / '))}</small></summary>
     <p><label>시험일 <input type="date" id="date" value="${e.date}"></label></p>
     ${subs}${e.subjects.length < 3 ? '<button data-addsub>+ 과목</button>' : ''}</details>
     ${classTabs}<p class="blankbar"><button class="todo" data-blank></button></p>
@@ -565,7 +565,13 @@ document.addEventListener('click', ev => {
   }
   else if (d.new) {
     const byClass = KINDS[d.new].by === 'class';
-    view.exam = newExam(db, d.new, byClass ? { cls: view.cls } : { grade: view.grade }).id;
+    /* 일정표 날짜의 시험이 이미 있으면 하나 더 만들지 않고 연다 */
+    const day = byClass ? planDay(db, d.new, view.cls) : '';
+    const had = day && db.exams.find(x => x.kind === d.new && x.date === day && examInClass(db, x, view.cls));
+    const made = had || newExam(db, d.new, byClass ? { cls: view.cls } : { grade: view.grade });
+    view.exam = made.id;
+    const months = byClass ? trackOf(db, db.classes[view.cls]).months : 0;
+    if (months) view.term = termInfo(made.date, months).key;
     view.pick = {};
     save();
   }

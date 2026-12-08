@@ -33,11 +33,15 @@ function commonNotice(e, pick = {}) {
   if (e.kind === 'hl') {
     const mine = key => (pick[key] || []).filter(Boolean).sort();
     const cs = mine('c'), bs = mine('b');
-    const clinic = cs.length ? joinDays(cs) : datesFor(c.cFrom, c.cTo, days);
-    const done = clinic && (cs.length ? cs[cs.length - 1] : c.cTo || c.cFrom) < today();
+    /* 순서: 화면에서 고른 날짜 → 실장의 공통 일정 → 월간 일정표 */
+    const plan = planAfter(e), own = c.cFrom || c.cTo;
+    const cFrom = own ? c.cFrom : (plan.clinic || {}).from, cTo = own ? c.cTo : (plan.clinic || {}).to;
+    const clinic = cs.length ? joinDays(cs) : datesFor(cFrom, cTo, days);
+    const done = clinic && (cs.length ? cs[cs.length - 1] : cTo || cFrom) < today();
     lines.push((clinic ? `${m}월 학력평가 클리닉은 ${clinic}에 ${done ? '진행되었습니다' : '진행될 예정입니다'}. ` : '')
       + '틀린 문제에 대해서는 클리닉을 통해 확실히 알도록 지도하겠습니다.');
-    const next = bs.length ? joinDays(bs) : datesFor(c.bFrom, c.bTo, days);
+    const set = c.bFrom || c.bTo;
+    const next = bs.length ? joinDays(bs) : datesFor(set ? c.bFrom : (plan.exam || {}).from, set ? c.bTo : (plan.exam || {}).to, days);
     if (next) lines.push(`분기고사는 ${next}에 진행될 예정입니다.`);
   }
   if (extra) lines.push(extra);
@@ -159,7 +163,7 @@ function noticeBox(e) {
   const lack = hl && e.notice == null && (!/클리닉은 /.test(text) || !/분기고사는 /.test(text));
   return `<div class="noticebox"><h3>📢 공지사항 <small>${e.cls ? '이 반' : '이 시험을 같이 본 반'} 성적표 모두에 똑같이 들어갑니다</small></h3>
     ${hl ? `<p class="nd"><span>클리닉 ${day('c', 0)} ${day('c', 1)}</span> <span>분기고사 ${day('b', 0)} ${day('b', 1)}</span></p>
-    <p class="hint">반 수업 날짜를 고르면 아래 글에 바로 들어갑니다(하루면 한 칸만).</p>` : ''}
+    <p class="hint">월간 일정표에 있는 날짜는 아래 글에 자동으로 들어갑니다. 다르면 위에서 반 수업 날짜를 고르세요(하루면 한 칸만).</p>` : ''}
     ${lack ? '<p class="warn">클리닉·분기고사 날짜가 빠져 있습니다. 위에서 골라 주세요.</p>' : ''}
     <textarea id="cnotice" rows="${hl ? 8 : 5}">${esc(text)}</textarea>
     ${e.notice == null ? '' : '<p><button data-cx="notice">처음 문구로 되돌리기</button></p>'}</div>`;

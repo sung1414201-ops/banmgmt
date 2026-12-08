@@ -269,8 +269,11 @@ function examId(db, kind, init, date) {
   return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
+/* 학력평가·분기고사의 기본 시험일은 월간 일정표(schedule.js) 기준 */
+const planDay = (db, kind, cls) => cls && (kind === 'hl' || kind === 'bg') && typeof scheduledDay === 'function' ? scheduledDay(db.classes[cls], kind) : '';
+
 function newExam(db, kind, init) {
-  const date = init.date || today();
+  const date = init.date || planDay(db, kind, init.cls) || today();
   const gid = init.cls ? db.classes[init.cls].gid : null;
   const before = db.exams.filter(x => x.kind === kind && (!init.cls || x.gid === gid)).sort((a, b) => a.date < b.date ? 1 : -1);
   const prev = before.find(x => init.cls || !init.grade || x.grade === init.grade) || before[0];

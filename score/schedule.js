@@ -1,0 +1,44 @@
+/* 시험 일정: 월간 일정표(GS.G.FIT.MM)의 날짜를 그대로 옮긴 것. 새 일정표를 받으면 아래 목록에 줄을 더한다(추측해서 넣지 않는다).
+   kind: hl 학력평가 · bg 분기고사 · clinic 학력평가 클리닉 / fam: GS · G(초등) · FIT(MM 포함) */
+const EXAM_PLAN = [
+  { kind: 'bg', fam: ['FIT'], from: '2026-11-16', to: '2026-11-20' },
+  { kind: 'hl', fam: ['GS'], from: '2026-11-23', to: '2026-11-25' },
+  { kind: 'hl', fam: ['G'], from: '2026-11-23', to: '2026-11-27' },
+  { kind: 'clinic', fam: ['GS', 'G'], from: '2026-11-30', to: '2026-12-06' },
+  { kind: 'bg', fam: ['GS', 'G'], from: '2026-12-14', to: '2026-12-17' }
+];
+
+const dayShift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+
+/* 반이 따르는 일정. FIT3-2 는 GS 와 같은 일정(공용 폴더 성적표 기준) */
+function planFam(c) {
+  if (/^FIT\s*3-2/.test(c.name)) return 'GS';
+  if (/^G\s*\d/.test(c.name)) return 'G';
+  const p = trackOf(db, c).program;
+  return p === 'fit' ? 'FIT' : p === 'gs' ? 'GS' : '';
+}
+
+const plansFor = (c, kind) => EXAM_PLAN.filter(x => x.kind === kind && x.fam.includes(planFam(c)));
+
+/* 그 기간에서 이 반의 첫 수업 날. 수업 요일을 모르거나 겹치지 않으면 '' */
+function firstClassDay(c, from, to) {
+  const days = daysOf(c.key);
+  for (let d = from; d <= to; d = dayShift(d, 1)) if (days.includes('일월화수목금토'[new Date(d + 'T00:00:00Z').getUTCDay()])) return d;
+  return '';
+}
+
+/* 점수를 넣을 때의 기본 시험일: 지난 45일 안의 가장 최근 시험, 없으면 열흘 안에 올 시험 */
+function scheduledDay(c, kind) {
+  const found = plansFor(c, kind).map(x => firstClassDay(c, x.from, x.to)).filter(Boolean).sort();
+  const now = today();
+  const past = found.filter(d => d <= now && d >= dayShift(now, -45)).pop();
+  return past || found.find(d => d > now && d <= dayShift(now, 10)) || '';
+}
+
+/* 이 학력평가 성적표에 적을 클리닉 기간과 다음 분기고사 기간 */
+function planAfter(e) {
+  const c = e.cls ? db.classes[e.cls] : Object.values(db.classes).find(x => e.gid && x.gid === e.gid && x.active);
+  if (!c) return {};
+  const next = (kind, within) => plansFor(c, kind).find(x => x.to >= e.date && x.from > e.date && x.from <= dayShift(e.date, within));
+  return { clinic: next('clinic', 21), exam: next('bg', 75) };
+}
