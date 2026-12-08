@@ -1,6 +1,6 @@
 {
- "name": "서초 성적표",
- "short_name": "성적표",
+ "name": "CMS 반 관리 프로그램",
+ "short_name": "CMS 반 관리",
  "lang": "ko",
  "id": "./",
  "start_url": "./",

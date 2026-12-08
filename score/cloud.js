@@ -551,7 +551,7 @@ const loadScript = src => new Promise((ok, no) => {
 
 function gate(html) {
   const g = document.getElementById('gate');
-  g.innerHTML = html ? `<div class="gatebox"><h2>서초 성적표</h2>${html}</div>` : '';
+  g.innerHTML = html ? `<div class="gatebox"><h2>CMS 반 관리 프로그램</h2>${html}</div>` : '';
   g.style.display = html ? 'flex' : 'none';
 }
 const syncState = t => { const e = document.getElementById('sync'); if (e) e.textContent = t; if (typeof saveBadge === 'function') saveBadge(t); };

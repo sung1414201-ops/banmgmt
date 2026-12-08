@@ -687,7 +687,7 @@ document.addEventListener('click', ev => {
   }
   else if (d.show) return showReports([d.show]);
   else if ('doprint' in d) return window.print();
-  else if ('closeprint' in d) { document.body.classList.remove('previewing'); $('#print').innerHTML = ''; document.title = '서초 성적표'; return; }
+  else if ('closeprint' in d) { document.body.classList.remove('previewing'); $('#print').innerHTML = ''; document.title = 'CMS 반 관리 프로그램'; return; }
   else if ('csv' in d) return csv();
   else if ('delexam' in d) {
     if (!confirm('이 시험과 점수를 지울까요? 되돌릴 수 없습니다.')) return;
