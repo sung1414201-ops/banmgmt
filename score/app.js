@@ -129,6 +129,12 @@ const termShort = (key, months) => { const m = +key.slice(5); return `${m}~${(m 
 /* 거의 안 쓰는 중대기·경시·단과는 맨 아래에 접어 둔다 */
 const folded = c => /중대기|경시|단과/.test(c.name);
 const foldList = (list, btn) => list.length ? `<details class="fold rare"${list.some(c => c.key === view.cls) ? ' open' : ''}><summary>중대기·단과 <small>${list.length}개 반</small></summary>${list.map(btn).join('')}</details>` : '';
+/* 개별진도·PL(분기 없는 반)은 담당 선생님별로 묶어 보여 준다 */
+const solo = c => !folded(c) && !trackOf(db, c).months;
+const byTeacher = (list, btn) => [...new Set(list.map(c => c.teacher))].sort((a, b) => a.localeCompare(b, 'ko')).map(t => {
+  const mine = list.filter(c => c.teacher === t);
+  return `<h4>${t ? esc(t) + ' 선생님' : '담당 미정'} <small>${mine.length}개 반</small></h4>` + mine.map(btn).join('');
+}).join('');
 const progOf = c => folded(c) ? 'fold' : trackOf(db, c).program;
 /* 프리미엄관 반은 GS·FIT·PL 에도 그대로 있고, 첫 화면 버튼으로 모아 볼 수도 있다 */
 const premium = c => trackOf(db, c).group === '프리미엄관';
@@ -169,10 +175,10 @@ function viewClass() {
   const group = {};
   cls.forEach(c => { group[c.key] = trackOf(db, c).group; });
   const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${otherBasic(c)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`;
-  const left = GROUPS.map(g => {
+  const left = (view.prog === 'etc' ? byTeacher(cls, btn) : GROUPS.map(g => {
     const mine = cls.filter(c => group[c.key] === g && !folded(c));
-    return mine.length ? `<h3>${g === '단과·개별·PL' ? '개별·PL' : g}</h3>` + mine.map(btn).join('') : '';
-  }).join('') + (view.prog === 'fold' ? cls.map(btn).join('') : foldList(cls.filter(folded), btn));
+    return mine.length ? `<h3>${g === '단과·개별·PL' ? '개별·PL' : g}</h3>` + mine.filter(c => !solo(c)).map(btn).join('') + byTeacher(mine.filter(solo), btn) : '';
+  }).join('')) + (view.prog === 'fold' ? cls.map(btn).join('') : foldList(cls.filter(folded), btn));
   return `${pickedBar()}<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : canCheck() ? checkPage(cls.filter(c => c.active)) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
 }
 

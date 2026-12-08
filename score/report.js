@@ -3,7 +3,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 const f1 = v => v == null ? '-' : (Math.round(v * 10) / 10).toFixed(1);
 const f0 = v => v == null ? '-' : String(Math.round(v * 10) / 10);
 
-function classLabel(c) { return c ? c.name + (c.no > 1 ? ' (' + c.no + ')' : '') : ''; }
+function classLabel(c) { return c ? (SPECIAL[c.name] ? SPECIAL[c.name][0] : c.name) + (c.no > 1 ? ' (' + c.no + ')' : '') : ''; }
 function studentClass(db, s, e) {
   if (e.cls) return classLabel(db.classes[e.cls]);
   return classLabel(mainClass(db, s));

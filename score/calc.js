@@ -308,7 +308,11 @@ function prevSemester(n, s, elementary) {
   return !elementary && n === 1 ? '6-2' : (n - 1) + '-2';
 }
 
+/* 이름만으로는 개별반처럼 보이지만 정규 GS 중등으로 다루는 중1 특별반: [화면 이름, 과정] */
+const SPECIAL = { '중1현행': ['중1특별(현행)', '현행'], '중 2-1': ['중1특별(2-1)', '2-1'], '중 3-1': ['중1특별(3-1)', '3-1'] };
+
 function guessTrack(name) {
+  if (SPECIAL[name]) return { group: 'GS 중등', months: 2, basic: SPECIAL[name][1], deep: '' };
   const etc = { group: '단과·개별·PL', months: 0, basic: '', deep: '' };
   if (/중대기|경시/.test(name)) return { ...etc, group: '중대기·경시' };
   if (/PL|단과|개진|개별|맞춤|현행|\d부|^\d|^중 /.test(name)) return etc;
@@ -352,7 +356,7 @@ const daysOf = key => (rosterOf(key) || {}).days || '';
 const daysTag = key => daysOf(key) ? ` <em class="days">${daysOf(key)}</em>` : '';
 
 /* 학년별 시험에서 학생이 속한 대표 반: 정규반 먼저, 그다음 구분·반 이름 순 */
-const classRank = (db, c) => [c.block === '초·중등' ? 0 : 1, GROUPS.indexOf(trackOf(db, c).group), c.name];
+const classRank = (db, c) => [c.block !== '초·중등' ? 2 : SPECIAL[c.name] ? 1 : 0, GROUPS.indexOf(trackOf(db, c).group), c.name];
 const compareClass = (db, a, b) => {
   if (!a || !b) return (a ? 0 : 1) - (b ? 0 : 1);
   const x = classRank(db, a), y = classRank(db, b);
