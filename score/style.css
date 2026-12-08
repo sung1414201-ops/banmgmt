@@ -424,3 +424,16 @@ aside h4 { margin: 10px 0 4px; font-size: 12.5px; color: #1968b3; }
 .compose .lesson { padding-top: 0; }
 .compose .lesson label span { width: 74px; }
 .trio label span { width: auto !important; white-space: nowrap; }
+
+/* 관리 탭 */
+.check td { vertical-align: top; }
+.ck { margin: 2px 0; }
+.cklabel { display: inline-block; min-width: 52px; color: #667; font-size: 13px; }
+.did { color: #1d7a45; font-weight: 700; }
+.miss { color: #b3261e; }
+.wait { color: #8a6d1d; }
+#app table.check { table-layout: fixed; }
+.check th:nth-child(1) { width: 13%; }
+.check th:nth-child(2), .check th:nth-child(3) { width: 27%; }
+.check td, .check small { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 700px) { #app table.check { table-layout: auto; font-size: 13px; } }

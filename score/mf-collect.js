@@ -11,7 +11,7 @@
   const say = html => { box.innerHTML = '<b style="color:#1968b3">성적 가져오기</b><div style="margin-top:8px">' + html + '</div>'; };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const now = new Date();
-  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() === 5 ? 28 : 14));
+  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (window.__mfDays ?? (now.getDay() === 5 ? 28 : 14)));
   const cutoff = since.getFullYear() + '-' + String(since.getMonth() + 1).padStart(2, '0') + '-' + String(since.getDate()).padStart(2, '0');
 
   const got = [];
