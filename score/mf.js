@@ -89,9 +89,11 @@ function mfImport(db, rows) {
       const cls = Object.keys(count).sort((a, b) => { const x = rank(a), y = rank(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; })[0];
       if (!cls) return;
       e = db.exams.find(x => x.kind === 'nm' && x.cls === cls && x.date === w.date);
-      /* 반을 옮긴 학생의 지난 시험: 같은 날 같은 점수가 이미 다른 반 시험에 있으면 또 만들지 않는다 */
-      const scored = found.filter(f => f.score != null);
-      if (!e && scored.length && scored.every(f => db.exams.some(x => x.kind === 'nm' && x.date === w.date && (x.scores[f.s.id] || []).includes(f.score)))) return;
+      /* 반을 옮긴 학생의 지난 시험: 같은 날 같은 범위의 시험이 이 학생들에게 이미 있으면 거기에 넣는다(두 번 만들지 않는다) */
+      if (!e) {
+        const range = mfSubject(w.title).range;
+        e = db.exams.find(x => x.kind === 'nm' && x.date === w.date && x.subjects.some(s => s.range === range) && found.some(f => (x.scores[f.s.id] || []).some(v => v != null)));
+      }
       if (!e) {
         e = newExam(db, 'nm', { cls, date: w.date });
         e.subjects = [];
