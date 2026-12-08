@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const saved = Store.load();
 let db = saved || emptyDB();
-let view = { page: 'cls', term: '', tab: 'all', cls: null, grade: 0, exam: null, student: null, q: '' };
+let view = { page: 'home', prog: '', sel: '', term: '', tab: 'all', cls: null, grade: 0, exam: null, student: null, q: '' };
 let notes = [];
 let teacher = localStorage.getItem('seochoScore.teacher') || '';
 
@@ -58,7 +58,7 @@ const CHECK_VIEW = ['성우진', '한승희', '정예운', '박수현'];
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
-const PAGES = [['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업']];
+const PAGES = [['home', '처음'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업']];
 
 function nav() {
   $('#nav').innerHTML = PAGES.filter(([k]) => !window.ME || !['mf', 'backup'].includes(k)).map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
@@ -79,7 +79,8 @@ function render() {
   $('#print').innerHTML = '';
   const banner = notes.map(n => `<div class="banner">${esc(n)}</div>`).join('');
   let h = '';
-  if (view.page === 'paper') h = viewPaper();
+  if (view.page === 'home') h = viewHome();
+  else if (view.page === 'paper') h = viewPaper();
   else if (view.page === 'mf') h = viewMf();
   else if (view.page === 'students') h = viewStudents();
   else if (view.page === 'backup') h = viewBackup();
@@ -115,8 +116,48 @@ function openButton(e, front = '') {
   return `<button data-exam="${e.id}" class="${n ? 'todo' : 'full'}">${front}${n ? `✏️ 빈칸 ${n}명 입력하기` : '✓ 입력 완료 · 보기·수정'}</button>`;
 }
 
-function viewClass() {
+/* 첫 화면: 분기를 눌러 들어간다. GS 는 두 달, FIT 은 석 달이라 줄을 나눠 이번·지난·지지난 분기만 보인다 */
+function recentTerms(months) {
+  const out = [termInfo(today(), months)];
+  while (out.length < 3) {
+    const [y, m] = out[0].key.split('-').map(Number);
+    out.unshift(termInfo(new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10), months));
+  }
+  return out;
+}
+const termShort = (key, months) => { const m = +key.slice(5); return `${m}~${(m + months - 2) % 12 + 1}월`; };
+const progOf = c => trackOf(db, c).program;
+
+function viewHome() {
   const cls = classList();
+  const row = (prog, months, title) => {
+    const mine = cls.filter(c => progOf(c) === prog);
+    if (!mine.length) return '';
+    const cards = recentTerms(months).map((t, i) => {
+      const done = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && scored(e) && termInfo(e.date, months).key === t.key && mine.some(c => examInClass(db, e, c.key))).length;
+      const plan = i === 2 ? EXAM_PLAN.filter(x => KINDS[x.kind] && x.fam.includes(prog.toUpperCase()) && termInfo(x.from, months).key === t.key)
+        .map(x => `<span>${KINDS[x.kind].label} ${md(x.from)}~${md(x.to)}</span>`).join('') : '';
+      return `<button class="quarter${i === 2 ? ' now' : ''}" data-quarter="${prog}:${t.key}">
+        <small>${t.key.slice(0, 4)}년 · ${['지지난 분기', '지난 분기', '이번 분기'][i]}</small><b>${termShort(t.key, months)}</b>
+        <em>${done ? '입력한 시험 ' + done + '건' : '입력한 시험 없음'}</em>${plan}</button>`;
+    }).join('');
+    return `<h3>${title} <small>${mine.length}개 반</small></h3><div class="quarters">${cards}</div>`;
+  };
+  const etc = cls.filter(c => progOf(c) === 'etc').length;
+  return `<div class="home"><h2>${teacher ? esc(teacher) + ' 선생님, ' : ''}어느 분기를 볼까요?</h2>
+    ${row('gs', 2, 'GS <small>두 달 단위</small>')}${row('fit', 3, 'FIT <small>석 달 단위</small>')}
+    <p class="others">${etc ? `<button data-quarter="etc:">단과·PL·프리미엄 등 ${etc}개 반</button>` : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button></p></div>`;
+}
+
+/* 첫 화면에서 고른 분기를 반 화면 위에 적어 둔다 */
+function pickedBar() {
+  if (!view.prog) return '';
+  const name = view.prog === 'etc' ? '단과·PL·프리미엄' : view.prog.toUpperCase() + ' ' + view.sel.slice(0, 4) + '년 ' + termShort(view.sel, view.prog === 'fit' ? 3 : 2) + ' 분기';
+  return `<p class="picked"><button data-page="home">‹ 분기 고르기</button> <b>${name}</b></p>`;
+}
+
+function viewClass() {
+  const cls = classList().filter(c => !view.prog || progOf(c) === view.prog);
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   if (!view.cls && limited() && cls.length) view.cls = cls[0].key;
   const group = {};
@@ -126,7 +167,7 @@ function viewClass() {
     return mine.length ? `<h3>${g}</h3>` + mine.map(c =>
       `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${otherBasic(c)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`).join('') : '';
   }).join('');
-  return `<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : canCheck() ? checkPage(cls.filter(c => c.active)) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
+  return `${pickedBar()}<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : canCheck() ? checkPage(cls.filter(c => c.active)) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
 }
 
 /* 이번 분기에 무엇을 넣었는지 한눈에 */
@@ -142,7 +183,7 @@ function checkPage(cls) {
   GROUPS.filter(g => now === '전체' || g === now).forEach(g => cls.forEach(c => {
     const t = trackOf(db, c);
     if (t.group !== g || !t.months) return;
-    const term = termInfo(today(), t.months).key, room = countIn(c.key);
+    const term = view.sel || termInfo(today(), t.months).key, room = countIn(c.key);
     const cells = kinds.map(k => {
       if (!t.kinds.includes(k)) return '<td></td>';
       const list = db.exams.filter(e => e.kind === k && examInClass(db, e, c.key) && termInfo(e.date, t.months).key === term && scored(e));
@@ -150,9 +191,9 @@ function checkPage(cls) {
       const part = list.some(e => scored(e) < room);
       return `<td class="${part ? 'part' : 'done'}">${list.length}회${part ? ' · ✏️ 빈칸 입력 ›' : ' ✓'}</td>`;
     }).join('');
-    rows.push(`<tr data-cls="${esc(c.key)}"><td>${esc(classLabel(c))}${daysTag(c.key)}</td>${now === '전체' ? `<td>${g}</td>` : ''}<td>${esc(c.teacher)}</td><td>${termInfo(today(), t.months).label.replace(/^\d{4}년 /, '')}</td>${cells}</tr>`);
+    rows.push(`<tr data-cls="${esc(c.key)}"><td>${esc(classLabel(c))}${daysTag(c.key)}</td>${now === '전체' ? `<td>${g}</td>` : ''}<td>${esc(c.teacher)}</td><td>${view.sel ? termShort(view.sel, t.months) : termInfo(today(), t.months).label.replace(/^\d{4}년 /, '')}</td>${cells}</tr>`);
   }));
-  return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} 이번 분기 입력 확인</h2>
+  return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} ${view.sel && view.sel !== termInfo(today(), view.prog === 'fit' ? 3 : 2).key ? termShort(view.sel, view.prog === 'fit' ? 3 : 2) : '이번'} 분기 입력 확인</h2>
     <p class="hint">줄을 누르면 그 반으로 갑니다. GS 는 두 달, FIT 은 석 달 단위입니다.</p>
     ${tabs}${rows.length ? `<table class="list check"><tr><th>반</th>${now === '전체' ? '<th>구분</th>' : ''}<th>담임</th><th>분기</th>${kinds.map(k => `<th>${KINDS[k].label}</th>`).join('')}</tr>${rows.join('')}</table>` : '<p class="empty">분기별로 입력하는 반이 없습니다.</p>'}`;
 }
@@ -169,6 +210,7 @@ function classPage(c) {
   if (months) {
     const now = termInfo(today(), months);
     terms[now.key] = now.label;
+    if (view.term) terms[view.term] = termInfo(view.term + '-01', months).label;
     [c, ...sameCourse(c)].forEach(o => db.exams.filter(e => examInClass(db, e, o.key)).forEach(e => { const x = termInfo(e.date, months); terms[x.key] = x.label; }));
     if (!terms[view.term]) view.term = now.key;
   }
@@ -523,7 +565,8 @@ document.addEventListener('click', ev => {
   const d = t.dataset;
   const e = db.exams.find(x => x.id === view.exam);
   if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
-  else if (d.cls) { view.cls = d.cls; view.term = ''; }
+  else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: null, exam: null, cg: '' }; notes = []; }
+  else if (d.cls) { view.cls = d.cls; view.term = view.sel; }
   else if (d.term) view.term = d.term;
   else if (d.tab) view.tab = d.tab;
   else if (d.teacher !== undefined) {
@@ -566,9 +609,17 @@ document.addEventListener('click', ev => {
   else if (d.new) {
     const byClass = KINDS[d.new].by === 'class';
     /* 일정표 날짜의 시험이 이미 있으면 하나 더 만들지 않고 연다 */
-    const day = byClass ? planDay(db, d.new, view.cls) : '';
+    let day = byClass ? planDay(db, d.new, view.cls) : '';
+    const span = byClass ? trackOf(db, db.classes[view.cls]).months : 0;
+    /* 지난 분기를 보면서 만들면 그 분기 날짜로 만든다 */
+    const past = span && view.term && view.term < termInfo(today(), span).key;
+    if (past) {
+      if (!confirm(`지난 분기(${termShort(view.term, span)})에 새 시험을 만듭니다. 계속할까요?`)) return;
+      const [y, m] = view.term.split('-').map(Number);
+      if (!day || termInfo(day, span).key !== view.term) day = new Date(Date.UTC(y, m - 1 + span - 1, 15)).toISOString().slice(0, 10);
+    }
     const had = day && db.exams.find(x => x.kind === d.new && x.date === day && examInClass(db, x, view.cls));
-    const made = had || newExam(db, d.new, byClass ? { cls: view.cls } : { grade: view.grade });
+    const made = had || newExam(db, d.new, byClass ? { cls: view.cls, date: day } : { grade: view.grade });
     view.exam = made.id;
     const months = byClass ? trackOf(db, db.classes[view.cls]).months : 0;
     if (months) view.term = termInfo(made.date, months).key;

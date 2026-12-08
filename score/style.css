@@ -395,3 +395,16 @@ table.rlist th { white-space: nowrap; font-weight: 600; }
 .noticebox textarea { width: 100%; box-sizing: border-box; font-size: 14px; line-height: 1.6; resize: vertical; }
 .noticebox .nd span { display: inline-block; margin: 0 18px 6px 0; font-weight: bold; }
 .noticebox .warn { color: #c0392b; font-weight: bold; }
+
+/* 첫 화면: 분기 카드 */
+.home { max-width: 760px; margin: 0 auto; }
+.home h3 { margin: 22px 0 8px; }
+.quarters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#app button.quarter { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px; border-radius: 12px; }
+button.quarter b { font-size: 26px; color: #14365c; }
+button.quarter small, button.quarter em { font-style: normal; color: #667; font-size: 12px; }
+button.quarter span { font-size: 12px; color: #1968b3; }
+#app .home button.quarter.now { border: 2px solid #1968b3; background: #f2f7fd; }
+.others { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.picked { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+@media (max-width: 760px) { #app button.quarter { padding: 10px; } button.quarter b { font-size: 19px; } }
