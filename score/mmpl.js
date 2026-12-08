@@ -59,13 +59,53 @@ function commonForm(k) {
   return { books, testCourse: last.testCourse || '', testUnit: '', testMax: last.testMax || '' };
 }
 
+/* PL·단과·개별의 '분기': 교재가 바뀔 때 새로 시작한다. term = 그 분기를 시작한 날(처음 분기는 '').
+   회차는 분기 안에서 세고, 지난 분기 기록은 그대로 남는다 */
+function nextNo(cls, date, id, term) {
+  /* 번호를 적었던 가장 최근 날에서 이어 센다(비운 날이 있어도 끊기지 않게) */
+  const r = lastForm(cls, date, id, 'session');
+  return (r.term || '') === term && /^\d+$/.test(r.session || '') ? String(+r.session + 1) : '';
+}
+
 function ownForm(k, id) {
   const saved = slot('form')[k + '||' + id] || {};
   const [cls, date] = k.split('||'), last = lastForm(cls, date, id);
-  /* 회차는 번호를 적었던 가장 최근 날에서 이어 센다(비운 날이 있어도 끊기지 않게) */
-  const no = lastForm(cls, date, id, 'session').session || '';
-  const next = /^\d+$/.test(no) ? String(+no + 1) : '';
-  return { course: last.course || '', session: next, progress: '', homework: '', testRange: '', score: '', max: last.max || '', grade: '', ...saved };
+  const term = saved.term !== undefined ? saved.term : last.term || '';
+  return { course: last.course || '', session: nextNo(cls, date, id, term), progress: '', homework: '', testRange: '', score: '', max: last.max || '', grade: '', ...saved, term };
+}
+
+function startTerm(id) {
+  const k = keyNow();
+  slot('form')[k + '||' + id] = { ...ownForm(k, id), term: view.date, session: '1', course: '' };
+}
+
+/* 잘못 눌렀을 때. 선생님들 사이에 칸 단위로 합쳐지므로 지우지 않고 이전 값을 다시 적는다 */
+function cancelTerm(id) {
+  const k = keyNow(), [cls, date] = k.split('||'), last = lastForm(cls, date, id), term = last.term || '';
+  slot('form')[k + '||' + id] = { ...ownForm(k, id), term, course: last.course || '', session: nextNo(cls, date, id, term) };
+}
+
+function termList(cls, id) {
+  const gid = k => (db.classes[k] || {}).gid || k, terms = {};
+  Object.keys(slot('form')).map(k => k.split('||').concat(k))
+    .filter(p => p[2] === id && gid(p[0]) === gid(cls))
+    .sort((a, b) => a[1] < b[1] ? -1 : 1)
+    .forEach(([, date, , key]) => {
+      const f = slot('form')[key], t = terms[f.term || ''] = terms[f.term || ''] || { from: date, course: '', session: '' };
+      t.to = date;
+      if (f.course) t.course = f.course;
+      if (f.session) t.session = f.session;
+    });
+  return Object.values(terms).sort((a, b) => a.from < b.from ? 1 : -1);
+}
+
+function termBox(f, id) {
+  const day = d => `${d.slice(2, 4)}.${+d.slice(5, 7)}.${+d.slice(8)}`, list = termList(view.cls, id);
+  return `<p class="hint">${f.term ? `이번 분기 ${shortDay(f.term)} 시작 ` : ''}${f.term === view.date
+    ? '<button data-p="unterm">새 분기 취소</button>'
+    : '<button data-p="newterm">새 분기 시작</button> <button data-p="newtermall">반 전체 새 분기</button>'}</p>
+    ${list.length > 1 ? `<details class="fold"><summary>분기 기록 ${list.length}개</summary>${list.map(t =>
+      `<p class="hint">${day(t.from)} ~ ${day(t.to)} · ${esc(t.course || '과정 미입력')}${t.session ? ` · ${esc(t.session)}회차까지` : ''}</p>`).join('')}</details>` : ''}`;
 }
 
 function personalText(s, cls) {
@@ -125,7 +165,8 @@ function personalBody(cls) {
   if (s) {
     const f = ownForm(k, s.id), last = lastForm(view.cls, view.date, s.id), [n, all] = sentCount(cls, view.date);
     const fields = kind === 'mm' ? input('s', 'score', '일일TEST 점수', f.score)
-      : `<div class="trio">${input('s', 'course', '과정', f.course, '중2 내신')}${input('s', 'session', '회차', f.session, '3')}</div>
+      : `<div class="trio">${input('s', 'course', '과정', f.course, f.term === view.date && last.course ? '지난 분기: ' + esc(last.course) : '중2 내신')}${input('s', 'session', '회차', f.session, '3')}</div>
+        ${termBox(f, s.id)}
         ${area('s', 'progress', 'L-Class 진도', f.progress, last.progress ? '지난번: ' + last.progress : '')}
         ${area('s', 'homework', '가정학습 과제', f.homework, last.homework ? '지난번: ' + last.homework : '')}
         ${input('s', 'testRange', '일일TEST 범위', f.testRange)}
@@ -171,6 +212,15 @@ document.addEventListener('click', ev => {
   if (t.dataset.p === 'addbook') {
     const c = (slot('form')[keyNow()] = commonForm(keyNow()));
     c.books.push({ name: '', p: '', h: '' });
+  } else if (t.dataset.p === 'newterm') {
+    if (!confirm(`${s.name} 학생의 새 분기를 ${shortDay(view.date)}부터 시작할까요?\n회차가 1부터 다시 시작됩니다. 지난 기록은 남습니다.`)) return;
+    startTerm(s.id);
+  } else if (t.dataset.p === 'newtermall') {
+    const room = membersOf(view.cls);
+    if (!confirm(`이 반 ${room.length}명 모두 새 분기를 ${shortDay(view.date)}부터 시작할까요?\n회차가 1부터 다시 시작됩니다. 지난 기록은 남습니다.`)) return;
+    room.forEach(x => startTerm(x.id));
+  } else if (t.dataset.p === 'unterm') {
+    cancelTerm(s.id);
   } else if (t.dataset.p === 'link') {
     const url = prompt(`${s.name} 학생의 카카오 채널 채팅 주소를 붙여 넣으세요. (비우면 지움)`, kakaoOf(s.id));
     if (url === null) return;
