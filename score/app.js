@@ -130,6 +130,8 @@ const termShort = (key, months) => { const m = +key.slice(5); return `${m}~${(m 
 const folded = c => /중대기|경시|단과/.test(c.name);
 const foldList = (list, btn) => list.length ? `<details class="fold rare"${list.some(c => c.key === view.cls) ? ' open' : ''}><summary>중대기·단과 <small>${list.length}개 반</small></summary>${list.map(btn).join('')}</details>` : '';
 const progOf = c => folded(c) ? 'fold' : trackOf(db, c).program;
+/* 프리미엄관 반은 GS·FIT·PL 에도 그대로 있고, 첫 화면 버튼으로 모아 볼 수도 있다 */
+const premium = c => trackOf(db, c).group === '프리미엄관';
 
 function viewHome() {
   const cls = classList();
@@ -146,22 +148,22 @@ function viewHome() {
     }).join('');
     return `<h3>${title} <small>${mine.length}개 반</small></h3><div class="quarters">${cards}</div>`;
   };
-  const etc = cls.filter(c => progOf(c) === 'etc').length, rare = cls.filter(folded).length;
+  const etc = cls.filter(c => progOf(c) === 'etc').length, rare = cls.filter(folded).length, prem = cls.filter(premium).length;
   return `<div class="home"><h2>${teacher ? esc(teacher) + ' 선생님, ' : ''}어느 분기를 볼까요?</h2>
     ${row('gs', 2, 'GS <small>두 달 단위</small>')}${row('fit', 3, 'FIT <small>석 달 단위</small>')}
-    <p class="others">${etc ? `<button data-quarter="etc:">PL·개별·프리미엄 ${etc}개 반</button>` : ''}<button data-page="msg">💬 문자 보내기</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button></p>
+    <p class="others">${prem ? `<button data-quarter="premium:">⭐ 프리미엄관 ${prem}개 반</button>` : ''}${etc ? `<button data-quarter="etc:">PL·개별 ${etc}개 반</button>` : ''}<button data-page="msg">💬 문자 보내기</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button></p>
     ${rare ? `<details class="fold rare"><summary>중대기·단과 <small>${rare}개 반</small></summary><p class="others"><button data-quarter="fold:">열기</button></p></details>` : ''}</div>`;
 }
 
 /* 첫 화면에서 고른 분기를 반 화면 위에 적어 둔다 */
 function pickedBar() {
   if (!view.prog) return '';
-  const name = view.prog === 'etc' ? 'PL·개별·프리미엄' : view.prog === 'fold' ? '중대기·단과' : view.prog.toUpperCase() + ' ' + view.sel.slice(0, 4) + '년 ' + termShort(view.sel, view.prog === 'fit' ? 3 : 2) + ' 분기';
+  const name = view.prog === 'premium' ? '프리미엄관' : view.prog === 'etc' ? 'PL·개별' : view.prog === 'fold' ? '중대기·단과' : view.prog.toUpperCase() + ' ' + view.sel.slice(0, 4) + '년 ' + termShort(view.sel, view.prog === 'fit' ? 3 : 2) + ' 분기';
   return `<p class="picked"><button data-page="home">‹ 분기 고르기</button> <b>${name}</b></p>`;
 }
 
 function viewClass() {
-  const cls = classList().filter(c => !view.prog || progOf(c) === view.prog);
+  const cls = classList().filter(c => !view.prog || (view.prog === 'premium' ? premium(c) : progOf(c) === view.prog));
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   if (!view.cls && limited() && cls.length) view.cls = cls[0].key;
   const group = {};
