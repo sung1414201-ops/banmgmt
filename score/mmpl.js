@@ -4,14 +4,42 @@
 const msgKind = c => /^(MM|BM)/.test(c.name) ? 'mm' : !/중대기|경시/.test(c.name) && !trackOf(db, c).months ? 'pl' : '';
 const kakaoOf = id => (slot('kakao')['keep||' + id] || '').trim();
 const isKakao = url => /^https:\/\/([a-z0-9-]+\.)*kakao\.com\//i.test(url);
+/* 학생 링크가 없을 때: 저장된 아무 링크에서 채널의 채팅 목록 주소를 만들어, 거기서 이름을 눌러 보내게 한다 */
+function chatList() {
+  const any = Object.values(slot('kakao')).find(u => isKakao(u || '') && /\/chats\/[^/?#]+/.test(u));
+  return any ? any.replace(/\/chats\/[^/?#]+.*$/, '/chats') : '';
+}
+
+/* 엑셀에서 복사해 붙인 줄마다 이름과 카카오 주소를 찾아 연결한다. 같은 이름이 여럿이면 학년·반으로 가리고, 못 가리면 넣지 않는다 */
+function putLinks(text) {
+  const students = Object.values(db.students).filter(s => s.status === '재원');
+  const out = { done: 0, none: [], many: [] };
+  text.split(/\r?\n/).forEach(line => {
+    const cells = line.split(/\t|,|\s+(?=https:)/).map(x => x.trim()).filter(Boolean);
+    const url = cells.find(isKakao);
+    if (!url) return;
+    let found = students.filter(s => cells.includes(s.name));
+    const narrow = test => { const n = found.filter(test); if (n.length) found = n; };
+    if (found.length > 1) narrow(s => cells.includes(gradeLabel(s.grade)));
+    if (found.length > 1) narrow(s => s.classes.some(k => db.classes[k] && cells.some(c => c.includes(db.classes[k].name))));
+    const who = found.length ? found[0].name : cells.find(c => !isKakao(c)) || '(이름 없음)';
+    if (found.length !== 1) { out[found.length ? 'many' : 'none'].push(who); return; }
+    slot('kakao')['keep||' + found[0].id] = url;
+    out.done++;
+  });
+  return out;
+}
+
 const shortDay = date => `${+date.slice(5, 7)}/${+date.slice(8)}(${'일월화수목금토'[new Date(date + 'T00:00:00Z').getUTCDay()]})`;
 
 /* 이 반(학생)에서 이 날 전에 마지막으로 쓴 것 */
-function lastForm(cls, date, id) {
+function lastForm(cls, date, id, has) {
+  /* 반 이름·담임이 바뀌어도 같은 반(gid)이면 이어진다 */
+  const gid = k => (db.classes[k] || {}).gid || k;
   const keys = Object.keys(slot('form')).filter(k => {
     const p = k.split('||');
-    return p[0] === cls && p[1] < date && p[2] === id;
-  }).sort();
+    return gid(p[0]) === gid(cls) && p[1] < date && p[2] === id && (!has || slot('form')[k][has]);
+  }).sort((a, b) => a.split('||')[1] < b.split('||')[1] ? -1 : 1);
   return keys.length ? slot('form')[keys[keys.length - 1]] : {};
 }
 
@@ -27,7 +55,9 @@ function commonForm(k) {
 function ownForm(k, id) {
   const saved = slot('form')[k + '||' + id] || {};
   const [cls, date] = k.split('||'), last = lastForm(cls, date, id);
-  const next = /^\d+$/.test(last.session || '') ? String(+last.session + 1) : '';
+  /* 회차는 번호를 적었던 가장 최근 날에서 이어 센다(비운 날이 있어도 끊기지 않게) */
+  const no = lastForm(cls, date, id, 'session').session || '';
+  const next = /^\d+$/.test(no) ? String(+no + 1) : '';
   return { course: last.course || '', session: next, progress: '', homework: '', testRange: '', score: '', max: last.max || '', grade: '', ...saved };
 }
 
@@ -100,7 +130,7 @@ function personalBody(cls) {
       <div><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 왼쪽 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
         <p><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
-        <p class="hint">${url ? '채널 링크 연결됨' : '<b>채널 링크 없음</b>'} <button data-p="link">${url ? '링크 바꾸기' : '링크 넣기'}</button></p>
+        <p class="hint">${url ? '채널 링크 연결됨' : '<b>채널 링크 없음</b>' + (chatList() ? ' · 발송을 누르면 채팅 목록이 열립니다' : ' · 발송을 누르면 복사만 됩니다')} <button data-p="link">${url ? '링크 바꾸기' : '링크 넣기'}</button></p>
         ${studentMessages(s.id)}</div></div>`;
   }
 
@@ -110,7 +140,11 @@ function personalBody(cls) {
     ${common}
     <h3>학생 ${done}</h3>
     <div class="chips">${room.map(x => `<button data-m="stu" data-id="${x.id}" class="chip ${view.mstu === x.id ? 'on' : ''}">${MSG().copied[k + '||' + x.id] ? '✓ ' : ''}${esc(x.name)}${kakaoOf(x.id) ? '' : ' <small>링크 없음</small>'}</button>`).join('')}</div>
-    ${own || '<p class="empty">이 반에 학생이 없습니다.</p>'}`;
+    ${own || '<p class="empty">이 반에 학생이 없습니다.</p>'}
+    <details class="fold"><summary>링크 한꺼번에 넣기</summary>
+      <p class="hint">엑셀에서 이름과 카카오 링크가 있는 줄들을 복사해 붙여 넣으세요. 다른 칸이 섞여 있어도 됩니다.</p>
+      <textarea id="mlinks" rows="5" style="width:100%" placeholder="홍길동  https://business.kakao.com/…/chats/…"></textarea>
+      <p><button data-p="bulk">연결하기</button></p></details>`;
 }
 
 document.addEventListener('input', ev => {
@@ -138,10 +172,12 @@ document.addEventListener('click', ev => {
     if (url === null) return;
     if (url.trim() && !isKakao(url.trim())) { alert('카카오 주소(https://…kakao.com/…)만 넣을 수 있습니다.'); return; }
     slot('kakao')['keep||' + s.id] = url.trim();
+  } else if (t.dataset.p === 'bulk') {
+    const r = putLinks($('#mlinks').value);
+    alert([`${r.done}명 연결했습니다.`, r.none.length ? '명단에서 못 찾음: ' + r.none.join(', ') : '', r.many.length ? '이름이 같아 넣지 않음(학생을 골라 직접 넣기): ' + r.many.join(', ') : ''].filter(Boolean).join('\n'));
   } else if (t.dataset.p === 'send') {
-    const url = kakaoOf(s.id);
-    if (!isKakao(url)) { alert('채널 링크를 먼저 넣어 주세요.'); return; }
-    copyOne(() => window.open(url, '_blank', 'noopener'));
+    const url = kakaoOf(s.id), to = isKakao(url) ? url : chatList();
+    copyOne(to ? () => window.open(to, '_blank', 'noopener') : () => alert('문자를 복사했습니다. 카카오 채널에서 학생을 찾아 붙여 넣으세요.'));
     return;
   }
   save();

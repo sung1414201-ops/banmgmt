@@ -149,7 +149,7 @@ function viewHome() {
   const etc = cls.filter(c => progOf(c) === 'etc').length, rare = cls.filter(folded).length;
   return `<div class="home"><h2>${teacher ? esc(teacher) + ' 선생님, ' : ''}어느 분기를 볼까요?</h2>
     ${row('gs', 2, 'GS <small>두 달 단위</small>')}${row('fit', 3, 'FIT <small>석 달 단위</small>')}
-    <p class="others">${etc ? `<button data-quarter="etc:">PL·개별·프리미엄 ${etc}개 반</button>` : ''}<button data-page="msg">💬 문자(매쓰마일·PL)</button><button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button></p>
+    <p class="others">${etc ? `<button data-quarter="etc:">PL·개별·프리미엄 ${etc}개 반</button>` : ''}<button data-page="msg">💬 문자(매쓰마일·PL)</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button></p>
     ${rare ? `<details class="fold rare"><summary>중대기·단과 <small>${rare}개 반</small></summary><p class="others"><button data-quarter="fold:">열기</button></p></details>` : ''}</div>`;
 }
 
@@ -570,6 +570,7 @@ document.addEventListener('click', ev => {
   const e = db.exams.find(x => x.id === view.exam);
   if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
   else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: null, exam: null, cg: '' }; notes = []; }
+  else if (d.danga) { const first = classList().find(c => /단과/.test(c.name)); view = { ...view, page: 'msg', mtab: 'make', cls: first.key, exam: null }; notes = []; }
   else if (d.cls) { view.cls = d.cls; view.term = view.sel; }
   else if (d.term) view.term = d.term;
   else if (d.tab) view.tab = d.tab;

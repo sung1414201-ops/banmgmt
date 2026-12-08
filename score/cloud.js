@@ -441,6 +441,8 @@ function saveMsg() {
 /* ── 문자 기록 폐기: 그 반의 새 분기가 시작되고 2주가 지나면 지운다. 성적은 건드리지 않는다 ── */
 function expired(date, gid) {
   const c = Object.values(STATE.db.classes).find(x => x.gid === gid);
+  /* PL·단과·개별은 회차가 계속 쌓이므로 지우지 않는다 */
+  if (c && typeof msgKind === 'function' && msgKind(c) === 'pl') return false;
   const months = (c && trackOf(STATE.db, c).months) || 3;
   const d = new Date(Date.now() - 14 * 864e5);
   const before = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
