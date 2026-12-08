@@ -321,7 +321,7 @@ function msgBody() {
 
   const chips = room.map(s => {
     const a = isAbsent(k, s, room), done = MSG().copied[k + '||' + s.id];
-    return `<button data-m="stu" data-id="${s.id}" class="chip ${view.mstu === s.id ? 'on' : ''} ${a ? 'absent' : ''}">${done ? '✓ ' : ''}${esc(s.name)}${guestsOf(view.cls).filter(g => s.classes.includes(g) && db.classes[g]).map(g => ` <small>${esc(db.classes[g].name)}</small>`).join('')}${a ? ' <small>결석</small>' : ''}</button>`;
+    return `<button data-m="stu" data-id="${s.id}" class="chip ${view.mstu === s.id ? 'on' : ''} ${a ? 'absent' : ''}">${done ? '✓ ' : ''}${esc(s.name)}${guestsOf(view.cls).filter(g => s.classes.includes(g) && db.classes[g]).map(g => ` <small>${esc(db.classes[g].name)}</small>`).join('')}${a ? ' <small>결석</small>' : ''}${noLink(s.id)}</button>`;
   }).join('');
 
   const s = view.mstu && db.students[view.mstu];
@@ -361,9 +361,11 @@ function msgBody() {
         <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea></div>
       <div><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="16">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 위 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
-        <p><button class="primary" data-m="copy">복사하기</button> <button data-m="next">다음 학생</button></p>
+        <p><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
+        ${linkLine(s.id)}
         ${kept ? `<details><summary>이 날 복사해 둔 글 (${esc(kept.at)})</summary><pre class="kept">${esc(kept.text)}</pre></details>` : ''}</div>
-    </div>` : '<p class="empty">이 반에 학생이 없습니다.</p>'}`;
+    </div>` : '<p class="empty">이 반에 학생이 없습니다.</p>'}
+    ${bulkBox()}`;
 }
 
 /* 직접 고친 글이 있으면 그 글, 없으면 자동 문구 */

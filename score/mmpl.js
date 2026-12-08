@@ -30,6 +30,13 @@ function putLinks(text) {
   return out;
 }
 
+const linkLine = id => `<p class="hint">${kakaoOf(id) ? '채널 링크 연결됨' : '<b>채널 링크 없음</b>' + (chatList() ? ' · 발송을 누르면 채팅 목록이 열립니다' : ' · 발송을 누르면 복사만 됩니다')} <button data-p="link">${kakaoOf(id) ? '링크 바꾸기' : '링크 넣기'}</button></p>`;
+const noLink = id => kakaoOf(id) ? '' : ' <small>링크 없음</small>';
+const bulkBox = () => `<details class="fold"><summary>링크 한꺼번에 넣기</summary>
+  <p class="hint">엑셀에서 이름과 카카오 링크가 있는 줄들을 복사해 붙여 넣으세요. 다른 칸이 섞여 있어도 됩니다.</p>
+  <textarea id="mlinks" rows="5" style="width:100%" placeholder="홍길동  https://business.kakao.com/…/chats/…"></textarea>
+  <p><button data-p="bulk">연결하기</button></p></details>`;
+
 const shortDay = date => `${+date.slice(5, 7)}/${+date.slice(8)}(${'일월화수목금토'[new Date(date + 'T00:00:00Z').getUTCDay()]})`;
 
 /* 이 반(학생)에서 이 날 전에 마지막으로 쓴 것 */
@@ -116,7 +123,7 @@ function personalBody(cls) {
 
   let own = '', done = '';
   if (s) {
-    const f = ownForm(k, s.id), last = lastForm(view.cls, view.date, s.id), url = kakaoOf(s.id), [n, all] = sentCount(cls, view.date);
+    const f = ownForm(k, s.id), last = lastForm(view.cls, view.date, s.id), [n, all] = sentCount(cls, view.date);
     const fields = kind === 'mm' ? input('s', 'score', '일일TEST 점수', f.score)
       : `<div class="trio">${input('s', 'course', '과정', f.course, '중2 내신')}${input('s', 'session', '회차', f.session, '3')}</div>
         ${area('s', 'progress', 'L-Class 진도', f.progress, last.progress ? '지난번: ' + last.progress : '')}
@@ -130,7 +137,7 @@ function personalBody(cls) {
       <div><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 왼쪽 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
         <p><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
-        <p class="hint">${url ? '채널 링크 연결됨' : '<b>채널 링크 없음</b>' + (chatList() ? ' · 발송을 누르면 채팅 목록이 열립니다' : ' · 발송을 누르면 복사만 됩니다')} <button data-p="link">${url ? '링크 바꾸기' : '링크 넣기'}</button></p>
+        ${linkLine(s.id)}
         ${studentMessages(s.id)}</div></div>`;
   }
 
@@ -139,12 +146,9 @@ function personalBody(cls) {
       ${dates.map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
     ${common}
     <h3>학생 ${done}</h3>
-    <div class="chips">${room.map(x => `<button data-m="stu" data-id="${x.id}" class="chip ${view.mstu === x.id ? 'on' : ''}">${MSG().copied[k + '||' + x.id] ? '✓ ' : ''}${esc(x.name)}${kakaoOf(x.id) ? '' : ' <small>링크 없음</small>'}</button>`).join('')}</div>
+    <div class="chips">${room.map(x => `<button data-m="stu" data-id="${x.id}" class="chip ${view.mstu === x.id ? 'on' : ''}">${MSG().copied[k + '||' + x.id] ? '✓ ' : ''}${esc(x.name)}${noLink(x.id)}</button>`).join('')}</div>
     ${own || '<p class="empty">이 반에 학생이 없습니다.</p>'}
-    <details class="fold"><summary>링크 한꺼번에 넣기</summary>
-      <p class="hint">엑셀에서 이름과 카카오 링크가 있는 줄들을 복사해 붙여 넣으세요. 다른 칸이 섞여 있어도 됩니다.</p>
-      <textarea id="mlinks" rows="5" style="width:100%" placeholder="홍길동  https://business.kakao.com/…/chats/…"></textarea>
-      <p><button data-p="bulk">연결하기</button></p></details>`;
+    ${bulkBox()}`;
 }
 
 document.addEventListener('input', ev => {
