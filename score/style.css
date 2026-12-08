@@ -437,3 +437,7 @@ aside h4 { margin: 10px 0 4px; font-size: 12.5px; color: #1968b3; }
 .check th:nth-child(2), .check th:nth-child(3) { width: 27%; }
 .check td, .check small { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 700px) { #app table.check { table-layout: auto; font-size: 13px; } }
+
+/* 공지문자 */
+.ntc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
+#ntcfold textarea { width: 100%; box-sizing: border-box; }

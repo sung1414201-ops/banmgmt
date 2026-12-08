@@ -96,5 +96,22 @@ function viewCheck() {
     <p class="hint">업무보고 모은 때: <b>${esc((window.REPORTED || {}).at || '없음')}</b> · 매쏠로지 가져온 때: <b>${esc(db.mfAt || '없음')}</b><br>
       문자는 이 사이트에서 [복사]·[카카오 발송]을 누른 기록 기준입니다. 성적과 문자는 담임 앞으로 셉니다.</p>
     <table class="list check"><tr><th>선생님</th><th>어제 ${md2(yday)}</th><th>오늘 ${md2(now)}</th><th>그 전 누락 <small>${md2(CHECK_FROM)}부터</small></th></tr>
-    ${rows || '<tr><td colspan="4">볼 기록이 없습니다.</td></tr>'}</table>`;
+    ${rows || '<tr><td colspan="4">볼 기록이 없습니다.</td></tr>'}</table>${checkNotice()}`;
+}
+
+/* 공지문자가 켜져 있을 때: 담임별로 몇 명에게 보냈는지 */
+function checkNotice() {
+  const n = noticeNow();
+  if (!n) return '';
+  const sent = new Set(Object.entries(MSG().ntcSent || {}).filter(([, v]) => v === n.id).map(([k]) => k.split('||')[2]));
+  const by = {};
+  Object.values(db.classes).filter(c => c.active && c.teacher && !folded(c)).forEach(c => {
+    const t = plainTeacher(c.teacher), set = by[t] || (by[t] = new Set());
+    Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(c.key)).forEach(s => set.add(s.id));
+  });
+  const rows = Object.keys(by).filter(t => by[t].size && (!teacher || t === plainTeacher(teacher))).sort((a, b) => a.localeCompare(b, 'ko')).map(t => {
+    const done = [...by[t]].filter(id => sent.has(id)).length, all = by[t].size;
+    return `<tr><td>${esc(t)}</td><td>${done === all ? '<span class="did">✓ 모두</span>' : `<b class="${done ? 'wait' : 'miss'}">${done}/${all}명</b>`}</td></tr>`;
+  }).join('');
+  return `<h3>📢 공지문자 보냄 <small>${md2(n.to)} 까지</small></h3><table class="list">${rows}</table>`;
 }

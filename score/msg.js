@@ -202,6 +202,11 @@ function scoreLines(s) {
 }
 
 function textFor(s, room) {
+  const body = lessonText(s, room), n = noticeNow();
+  return n && noticeOn(s.id) ? body + '\n\n' + n.text.trim() : body;
+}
+
+function lessonText(s, room) {
   const k = keyNow(), cls = db.classes[view.cls];
   if (msgKind(cls)) return personalText(s, cls);
   const d = new Date(view.date + 'T00:00:00');
@@ -280,7 +285,7 @@ function viewMsg() {
   const tabs = `<p class="tabs"><button data-m="tab" data-d="make" class="${view.mtab !== 'log' ? 'on' : ''}">문자 만들기</button>
     <button data-m="tab" data-d="log" class="${view.mtab === 'log' ? 'on' : ''}">복사한 문자 기록</button></p>`;
   if (view.mtab === 'log') return tabs + `<div class="cols"><section>${viewRecords()}</section></div>`;
-  return tabs + viewMake();
+  return tabs + noticeTop() + viewMake();
 }
 
 function viewMake() {
@@ -367,6 +372,7 @@ function msgBody() {
         <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea></div>
       <div><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="16">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 위 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
+        ${noticeCheck(s)}
         <p><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
         ${linkLine(s.id)}
         ${kept ? `<details><summary>이 날 복사해 둔 글 (${esc(kept.at)})</summary><pre class="kept">${esc(kept.text)}</pre></details>` : ''}</div>
@@ -438,6 +444,8 @@ function copyOne(after) {
   copyText(text).then(() => {
     if (after) after();
     keepForm(id);
+    const n = noticeNow();
+    if (n && noticeOn(id)) slot('ntcSent')[k + '||' + id] = n.id;
     MSG().copied[k + '||' + id] = true;
     save();
     return Log.put([{ id: k + '||' + id, date, gid: cls.gid, cls: classLabel(cls), teacher: cls.teacher, sid: id, name: s.name, text, at: stamp() }])
@@ -493,6 +501,15 @@ document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'mdate' && t.value) { view.date = t.value; view.mstu = null; }
   else if (t.id === 'mpw') MSG().pw = t.checked;
+  else if (t.id === 'mntc') {
+    const key = keyNow() + '||' + view.mstu, n = noticeNow(), mine = edited(db.students[view.mstu]);
+    slot('ntc')[key] = t.checked;
+    /* 직접 고친 글에는 공지를 붙이거나 빼 준다 */
+    if (n && mine !== undefined) {
+      const body = n.text.trim(), bare = mine.split(body).join('').trim();
+      slot('text')[key] = t.checked ? bare + '\n\n' + body : bare;
+    }
+  }
   else if (t.dataset.me) {
     const set = new Set(chosen());
     if (t.checked) set.add(t.dataset.me); else set.delete(t.dataset.me);
@@ -510,3 +527,66 @@ render();
 /* 기록을 다 읽은 뒤 한 번 더 그린다 */
 Log.ready.then(() => { if (!document.body.classList.contains('previewing')) render(); },
   () => alert('문자 기록 저장소를 열지 못했습니다. 이 브라우저에서는 문자 기록이 남지 않습니다.'));
+
+/* ---- 공지문자: 실장이 기간을 정해 켜면, 그동안 문자에 체크칸이 생긴다. 한 번 받은 학생에게는 다시 붙지 않는다.
+   db.notice = { id, text, from, to, on } (실장만 저장) / msg.ntc = 체크 여부, msg.ntcSent = 보낸 기록 (키: 반||날짜||학생) ---- */
+const noticeNow = () => { const n = db.notice; return n && n.on && (n.text || '').trim() && today() >= n.from && today() <= n.to ? n : null; };
+const noticeSentKeys = (n, id) => Object.entries(MSG().ntcSent || {}).filter(([k, v]) => v === n.id && k.endsWith('||' + id)).map(([k]) => k);
+function noticeOn(id) {
+  const n = noticeNow();
+  if (!n) return false;
+  const key = keyNow() + '||' + id, set = (MSG().ntc || {})[key];
+  if (set !== undefined) return set;
+  const sent = noticeSentKeys(n, id);
+  return !sent.length || sent.includes(key);
+}
+
+function noticeCheck(s) {
+  const n = noticeNow();
+  if (!n) return '';
+  const sent = noticeSentKeys(n, s.id)[0];
+  return `<div class="ntc"><label><input type="checkbox" id="mntc" ${noticeOn(s.id) ? 'checked' : ''}> 📢 <b>공지 함께 보내기</b></label>
+    ${sent ? `<span class="hint">${+sent.split('||')[1].slice(5, 7)}/${+sent.split('||')[1].slice(8)} 에 이미 보냈습니다</span>` : ''}
+    <button data-ntc="only">공지만 복사</button></div>`;
+}
+
+function noticeTop() {
+  const n = noticeNow(), day = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+  if (window.ME) return n ? `<p class="banner">📢 공지문자가 있습니다 (${day(n.to)} 까지). 문자 아래 <b>공지 함께 보내기</b>가 체크된 채로 나갑니다.</p>` : '';
+  const kept = db.notice || {};
+  const val = (k, fallback) => view['n' + k] !== undefined ? view['n' + k] : kept[k] || fallback;
+  const week = new Date(Date.parse(today()) + 6 * 864e5).toISOString().slice(0, 10);
+  const state = n ? `켜짐 · ${day(n.from)} ~ ${day(n.to)}` : kept.on && kept.from > today() ? `${day(kept.from)} 부터 켜집니다` : '꺼짐';
+  return `<details class="fold" id="ntcfold"${view.nopen ? ' open' : ''}><summary>📢 공지문자 <small>실장만 · ${state}</small></summary>
+    <textarea id="ntext" rows="6" placeholder="선생님들이 문자에 함께 보낼 공지 글">${esc(val('text', ''))}</textarea>
+    <p><label>기간 <input type="date" id="nfrom" value="${val('from', today())}"></label> ~ <input type="date" id="nto" value="${val('to', week)}"></p>
+    <p><button class="primary" data-ntc="on">${kept.on ? '고친 내용 저장' : '켜기'}</button> ${kept.on ? '<button data-ntc="off">끄기</button>' : ''}</p>
+    <p class="hint">켜져 있는 동안만 선생님 문자에 체크칸이 생깁니다. 선생님이 이미 열어 둔 화면은 새로고침해야 보입니다. 누가 보냈는지는 [관리] 탭에 나옵니다.</p></details>`;
+}
+
+document.addEventListener('input', ev => {
+  if (['ntext', 'nfrom', 'nto'].includes(ev.target.id)) view['n' + ev.target.id.slice(1)] = ev.target.value;
+});
+document.addEventListener('toggle', ev => { if (ev.target.id === 'ntcfold') view.nopen = ev.target.open; }, true);
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-ntc]');
+  if (!b) return;
+  const act = b.dataset.ntc;
+  if (act === 'only') {
+    const n = noticeNow(), key = keyNow() + '||' + view.mstu;
+    if (n) copyText(n.text.trim()).then(() => { slot('ntcSent')[key] = n.id; save(); render(); }, () => alert('복사하지 못했습니다.'));
+    return;
+  }
+  if (window.ME) return;
+  if (act === 'off') db.notice = { ...db.notice, on: false };
+  else {
+    const text = $('#ntext').value.trim(), from = $('#nfrom').value, to = $('#nto').value, old = db.notice || {};
+    if (!text) return alert('공지 글을 써 주세요.');
+    if (!from || !to || from > to || to < today()) return alert('기간을 확인해 주세요.');
+    /* 켜 둔 글을 고치면 같은 공지로 본다(보낸 학생에게 다시 붙지 않음). 껐다가 새 글을 켜면 새 공지 */
+    db.notice = { id: old.on || old.text === text ? old.id || 'n' + Date.now() : 'n' + Date.now(), text, from, to, on: true };
+  }
+  delete view.ntext; delete view.nfrom; delete view.nto;
+  save();
+  render();
+});

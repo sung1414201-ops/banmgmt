@@ -376,7 +376,7 @@ function readLog(id, d) {
 }
 
 /* ── 문자에 직접 넣은 내용: 반·날짜마다 한 문서. 담임과 심화 선생님이 같이 보고, 바꾼 칸만 쓴다 ── */
-const MSG_FIELDS = ['edit', 'note', 'absent', 'video', 'copied', 'exams', 'handName', 'handScore', 'text', 'card', 'form', 'kakao'];
+const MSG_FIELDS = ['edit', 'note', 'absent', 'video', 'copied', 'exams', 'handName', 'handScore', 'text', 'card', 'form', 'kakao', 'ntc', 'ntcSent'];
 const MSG_SYNC = { base: null, prev: null, timer: null, since: 0 };
 const classDay = key => key.split('||').slice(0, 2).join('||');
 function msgDocId(day) {
@@ -398,6 +398,7 @@ function applyMsg(d) {
   const msg = STATE.db.msg, prev = MSG_SYNC.prev;
   let changed = false;
   Object.entries(d.m || {}).forEach(([f, list]) => Object.entries(list).forEach(([k, v]) => {
+    msg[f] = msg[f] || {};
     if (prev && !same(msg[f][k], prev[f][k])) {         // 아직 안 보낸 내 입력은 둔다
       if (v !== null && !same(v, prev[f][k]) && !same(v, msg[f][k])) clash(f, v, msg[f][k]);
       return;
@@ -584,6 +585,7 @@ function cloudLogin(msg = loginNote) {
   document.getElementById('tlogin').onsubmit = async ev => {
     ev.preventDefault();
     localStorage.setItem(USED, Date.now());
+    localStorage.removeItem(AWAY);
     const name = document.getElementById('lname').value.replace(/\s/g, ''), code = document.getElementById('lcode').value.trim().toLowerCase();
     try { await FB.auth.signInWithEmailAndPassword(await teacherLoginId(name, code), code); }
     catch (e) { cloudLogin(e.code === 'auth/too-many-requests' ? '여러 번 틀렸습니다. 잠시 뒤 다시 해 주세요.' : '이름이나 코드가 맞지 않습니다.'); }
@@ -595,7 +597,7 @@ const isTeacherUser = u => !!u && (u.providerData || []).some(p => p.providerId 
 async function cloudStart() {
   try {
     const user = FB.auth.currentUser;
-    if (lastUsed() && Date.now() - lastUsed() > IDLE_OUT) {
+    if (!(away() && user && !isTeacherUser(user)) && lastUsed() && Date.now() - lastUsed() > IDLE_OUT) {
       localStorage.removeItem(USED);
       await cacheClear();
       loginNote = '20분 넘게 사용이 없어 로그아웃했습니다. 다시 로그인해 주세요.';
@@ -709,8 +711,9 @@ function accountRow() {
   again.onclick = async () => { if (!await flush()) return; sessionStorage.setItem('seochoScore.full', '1'); location.reload(); };
   const out = document.createElement('button');
   out.textContent = window.ME ? window.ME + ' 선생님 로그아웃' : '로그아웃';
-  out.onclick = async () => { if (!await flush()) return; localStorage.removeItem(USED); await FB.auth.signOut(); location.reload(); };
+  out.onclick = async () => { if (!await flush()) return; localStorage.removeItem(USED); localStorage.removeItem(AWAY); await FB.auth.signOut(); location.reload(); };
   row.append(' · ', again, ' ', out);
+  if (!window.ME) row.append(' ', awayButton());
   if (!window.ME && FB.col === 'score') {
     const label = document.createElement('label');
     label.innerHTML = ' · 선생님 로그인 준비(선생님코드.csv) <input type="file" accept=".csv">';
@@ -813,6 +816,28 @@ document.addEventListener('click', ev => {
 /* 20분 동안 아무 동작이 없으면: 안 보낸 것을 저장하고 로그아웃 (같이 쓰는 PC) */
 const IDLE_OUT = 20 * 60e3, IDLE_WARN = 3 * 60e3, USED = 'seochoScore.used';
 const lastUsed = () => +localStorage.getItem(USED) || 0;
+/* 외출 모드(실장 로그인만): 실장이 켜면 이 기기에서 오늘 밤 11시까지 자동 로그아웃을 쉰다. 11시에 저절로 원래대로 */
+const AWAY = 'seochoScore.away';
+const away = () => Date.now() < (+localStorage.getItem(AWAY) || 0);
+function awayButton() {
+  const b = document.createElement('button');
+  const label = () => { b.textContent = away() ? '🚶 외출 모드 켜짐 (밤 11시까지) · 끄기' : '🚶 외출 모드'; };
+  b.onclick = () => {
+    if (away()) localStorage.removeItem(AWAY);
+    else {
+      const end = new Date();
+      end.setHours(23, 0, 0, 0);
+      if (Date.now() >= end) return alert('밤 11시가 지나 오늘은 켤 수 없습니다.');
+      if (!confirm('외출 모드를 켤까요?\n\n오늘 밤 11시까지 이 컴퓨터에서 자동 로그아웃이 꺼집니다.\n그동안 이 컴퓨터를 쓰는 사람은 학생 자료를 볼 수 있습니다.')) return;
+      localStorage.setItem(AWAY, +end);
+    }
+    used();
+    label();
+  };
+  label();
+  setInterval(label, 30e3);
+  return b;
+}
 function used() { if (Date.now() - lastUsed() > 5000) localStorage.setItem(USED, Date.now()); }
 async function idleLogout() {
   flushNow();
@@ -854,6 +879,7 @@ function watchIdle() {
   let leaving = false;
   const check = () => {
     if (leaving) return;
+    if (!window.ME && away()) return idleWarn(null);
     const quiet = Date.now() - lastUsed();
     if (quiet > IDLE_OUT) { leaving = true; idleWarn(null); idleLogout(); }
     else idleWarn(quiet > IDLE_OUT - IDLE_WARN ? IDLE_OUT - quiet : null);
