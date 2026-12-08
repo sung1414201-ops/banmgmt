@@ -115,15 +115,16 @@ function classSheet(e, key) {
 }
 
 function viewCard() {
-  const cls = classList();
+  const cls = narrow(classList(), true);
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   if (!view.cls && cls.length && (limited() || teacher)) view.cls = cls[0].key;
   const group = {};
   cls.forEach(c => { group[c.key] = trackOf(db, c).group; });
-  const left = GROUPS.map(g => {
+  const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)} · ${countIn(c.key)}명</small></button>`;
+  const left = listTools(true) + (byMode() !== 'group' ? byPick(cls, btn) : GROUPS.map(g => {
     const mine = cls.filter(c => group[c.key] === g);
-    return mine.length ? `<h3>${g}</h3>` + mine.map(c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)} · ${countIn(c.key)}명</small></button>`).join('') : '';
-  }).join('');
+    return mine.length ? `<h3>${g}</h3>` + mine.map(btn).join('') : '';
+  }).join(''));
   return `<div class="cols"><aside>${left}</aside><section>${view.cls ? cardClass(db.classes[view.cls]) : '<h2>반별 성적표</h2><p class="empty">왼쪽에서 반을 고르세요.</p>' + cardSettings()}</section></div>`;
 }
 

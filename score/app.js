@@ -135,11 +135,20 @@ const byTeacher = (list, btn) => [...new Set(list.map(c => c.teacher))].sort((a,
   const mine = list.filter(c => c.teacher === t);
   return `<h4>${t ? esc(t) + ' 선생님' : '담당 미정'} <small>${mine.length}개 반</small></h4>` + mine.map(btn).join('');
 }).join('');
-/* 선생님별 / 요일별 중 고른 것은 이 기기에 기억한다. 요일이 여러 개인 반은 요일마다 나온다 */
-const byMode = () => localStorage.getItem('seochoScore.by') === 'day' ? 'day' : 'teacher';
-const byTabs = () => `<p class="tabs bytabs">${[['teacher', '선생님별'], ['day', '요일별']].map(([k, label]) =>
-  `<button data-by="${k}" class="${byMode() === k ? 'on' : ''}">${label}</button>`).join('')}</p>`;
-const byDay = (list, btn) => [...'월화수목금토일', ''].map(d => {
+/* 반 목록 정렬(과정별·선생님별·요일별)과 요일·과정 골라 보기. 정렬은 이 기기에 기억한다.
+   요일이 여러 개인 반은 요일마다 나온다 */
+const byMode = () => ['teacher', 'day'].includes(localStorage.getItem('seochoScore.by')) ? localStorage.getItem('seochoScore.by') : 'group';
+const WDAYS = [...'월화수목금토일'];
+const chips = (attr, now, items) => `<p class="tabs bytabs">${items.map(([k, label]) => `<button data-${attr}="${k}" class="${now === k ? 'on' : ''}">${label}</button>`).join('')}</p>`;
+/* needProg: 첫 화면에서 GS·FIT 을 고르지 않고 들어온 목록에만 과정 고르기를 둔다. solos: 개별·PL 만 있는 목록 */
+function listTools(needProg, solos) {
+  const sorts = [['group', '과정별'], ['teacher', '선생님별'], ['day', '요일별']];
+  return (needProg ? chips('fp', view.fp || '', [['', '전체'], ['gs', 'GS'], ['fit', 'FIT'], ['etc', 'PL·개별']]) : '')
+    + chips('by', solos && byMode() === 'group' ? 'teacher' : byMode(), solos ? sorts.slice(1) : sorts)
+    + chips('wd', view.wd || '', [['', '전체'], ...WDAYS.map(d => [d, d])]);
+}
+const narrow = (list, needProg) => list.filter(c => (!view.wd || daysOf(c.key).includes(view.wd)) && (!needProg || !view.fp || progOf(c) === view.fp));
+const byDay = (list, btn) => [...(view.wd ? [view.wd] : [...WDAYS, ''])].map(d => {
   const mine = list.filter(c => d ? daysOf(c.key).includes(d) : !/[월화수목금토일]/.test(daysOf(c.key)))
     .sort((a, b) => a.teacher.localeCompare(b.teacher, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
   const now = d === '일월화수목금토'[new Date().getDay()] ? ' · 오늘' : '';
@@ -147,9 +156,11 @@ const byDay = (list, btn) => [...'월화수목금토일', ''].map(d => {
 }).join('');
 const byPick = (list, btn) => (byMode() === 'day' ? byDay : byTeacher)(list, btn);
 document.addEventListener('click', ev => {
-  const b = ev.target.closest && ev.target.closest('[data-by]');
+  const b = ev.target.closest && ev.target.closest('[data-by],[data-wd],[data-fp]');
   if (!b) return;
-  localStorage.setItem('seochoScore.by', b.dataset.by);
+  if (b.dataset.by !== undefined) localStorage.setItem('seochoScore.by', b.dataset.by);
+  else if (b.dataset.wd !== undefined) view.wd = b.dataset.wd;
+  else view.fp = b.dataset.fp;
   render();
 });
 const progOf = c => folded(c) ? 'fold' : trackOf(db, c).program;
@@ -186,16 +197,18 @@ function pickedBar() {
 }
 
 function viewClass() {
-  const cls = classList().filter(c => !view.prog || (view.prog === 'premium' ? premium(c) : progOf(c) === view.prog));
+  const cls = narrow(classList().filter(c => !view.prog || (view.prog === 'premium' ? premium(c) : progOf(c) === view.prog)), !view.prog);
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   if (!view.cls && limited() && cls.length) view.cls = cls[0].key;
   const group = {};
   cls.forEach(c => { group[c.key] = trackOf(db, c).group; });
   const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${otherBasic(c)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`;
-  const left = (cls.some(solo) ? byTabs() : '') + (view.prog === 'etc' ? byPick(cls, btn) : GROUPS.map(g => {
-    const mine = cls.filter(c => group[c.key] === g && !folded(c));
-    return mine.length ? `<h3>${g === '단과·개별·PL' ? '개별·PL' : g}</h3>` + mine.filter(c => !solo(c)).map(btn).join('') + byPick(mine.filter(solo), btn) : '';
-  }).join('')) + (view.prog === 'fold' ? cls.map(btn).join('') : foldList(cls.filter(folded), btn));
+  const flat = view.prog === 'etc' || byMode() !== 'group';
+  const left = (view.prog === 'fold' ? cls.map(btn).join('')
+    : listTools(!view.prog, view.prog === 'etc') + (flat ? byPick(cls.filter(c => !folded(c)), btn) : GROUPS.map(g => {
+      const mine = cls.filter(c => group[c.key] === g && !folded(c));
+      return mine.length ? `<h3>${g === '단과·개별·PL' ? '개별·PL' : g}</h3>` + mine.filter(c => !solo(c)).map(btn).join('') + byTeacher(mine.filter(solo), btn) : '';
+    }).join('')) + foldList(cls.filter(folded), btn)) || '<p class="empty">없음</p>';
   return `${pickedBar()}<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : canCheck() ? checkPage(cls.filter(c => c.active)) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
 }
 

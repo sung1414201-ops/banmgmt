@@ -284,7 +284,7 @@ function viewMsg() {
 }
 
 function viewMake() {
-  const cls = msgClasses();
+  const cls = narrow(msgClasses(), true);
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   const shown = cls.filter(c => !folded(c) && !msgKind(c));
   /* 수업마다 학생별로 보내는 반은 맨 위에: 오늘 몇 명 복사했는지 같이 */
@@ -295,7 +295,13 @@ function viewMake() {
   const mm = every('mm', (list, f) => list.map(f).join('')), pl = every('pl', byPick);
   const withL = shown.filter(c => datesOf(c.key).length), without = shown.filter(c => !datesOf(c.key).length);
   const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${datesOf(c.key).length ? ' · 최근 ' + datesOf(c.key)[0].slice(5) : ''}</small></button>`;
-  const left = `${mm ? '<h3>매쓰마일</h3>' + mm : ''}${pl ? '<h3>PL·개별</h3>' + byTabs() + pl : ''}<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}${foldList(cls.filter(folded), btn)}`;
+  /* 선생님별·요일별을 고르면 매쓰마일·PL·정규반을 한데 모아 그 순서로 */
+  const flat = () => byPick(cls.filter(c => !folded(c)), c => {
+    if (!msgKind(c)) return btn(c);
+    const [n, all] = sentCount(c, today());
+    return `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${n ? ` · 오늘 ${n}/${all}명` : ''}</small></button>`;
+  }) + foldList(cls.filter(folded), btn);
+  const left = listTools(true) + (byMode() !== 'group' ? flat() : `${mm ? '<h3>매쓰마일</h3>' + mm : ''}${pl ? '<h3>PL·개별</h3>' + pl : ''}<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}${foldList(cls.filter(folded), btn)}`);
   return `<div class="cols"><aside>${left}</aside><section>${view.cls ? msgBody() : '<p class="empty">왼쪽에서 반을 고르면 그날의 진도·과제·성적이 채워진 문자를 만듭니다.</p>'}</section></div>`;
 }
 
