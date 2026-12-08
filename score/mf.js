@@ -89,6 +89,9 @@ function mfImport(db, rows) {
       const cls = Object.keys(count).sort((a, b) => { const x = rank(a), y = rank(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; })[0];
       if (!cls) return;
       e = db.exams.find(x => x.kind === 'nm' && x.cls === cls && x.date === w.date);
+      /* 반을 옮긴 학생의 지난 시험: 같은 날 같은 점수가 이미 다른 반 시험에 있으면 또 만들지 않는다 */
+      const scored = found.filter(f => f.score != null);
+      if (!e && scored.length && scored.every(f => db.exams.some(x => x.kind === 'nm' && x.date === w.date && (x.scores[f.s.id] || []).includes(f.score)))) return;
       if (!e) {
         e = newExam(db, 'nm', { cls, date: w.date });
         e.subjects = [];
@@ -147,7 +150,7 @@ function viewMf() {
     <p><a class="bookmark" href="${esc(mfBookmark())}" onclick="return false">성적 가져오기</a></p>
     <h3>가져올 때</h3>
     <p>① 매쏠로지에 로그인 → ② 즐겨찾기 '성적 가져오기' 누르기 → ③ 다 모이면 '성적 사이트로 보내기' → ④ 여기서 '반영하기'</p>
-    <p class="empty">최근 석 달치를 다시 확인합니다. 빈 칸은 채우고, 매쏠로지에서 고친 점수는 바꿉니다. 사이트에서 직접 고친 칸은 덮지 않습니다.</p>
+    <p class="empty">최근 4주치를 다시 확인합니다. 빈 칸은 채우고, 매쏠로지에서 고친 점수는 바꿉니다. 사이트에서 직접 고친 칸은 덮지 않습니다.</p>
     <h3>보내기가 안 될 때</h3>
     <p>매쏠로지 화면에서 '복사'를 누르고 아래 칸에 붙여넣으세요.</p>
     <p><textarea data-mfpaste rows="3" placeholder="여기에 붙여넣기(Ctrl+V)"></textarea></p>`;

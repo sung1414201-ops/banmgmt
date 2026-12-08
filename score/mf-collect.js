@@ -1,5 +1,5 @@
 /* 매쏠로지 화면에서 즐겨찾기 '성적 가져오기'로 실행. 화면이 불러오는 학습지 목록을 읽기만 한다(채점칸은 누르지 않는다).
-   최근 석 달의 일일 TEST 만 모아 성적 사이트로 넘긴다. 공개 파일: 학생 정보 없음. */
+   최근 4주의 일일 TEST 만 모아 성적 사이트로 넘긴다. 공개 파일: 학생 정보 없음. */
 (async () => {
   const SITE = 'https://sung1414201-ops.github.io/banmgmt/score/';
   if (location.hostname !== 'teacher.mathflat.com') { alert('매쏠로지(teacher.mathflat.com)에 로그인한 화면에서 눌러 주세요.'); return; }
@@ -11,8 +11,8 @@
   const say = html => { box.innerHTML = '<b style="color:#1968b3">성적 가져오기</b><div style="margin-top:8px">' + html + '</div>'; };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const now = new Date();
-  const since = new Date(now.getFullYear(), now.getMonth() - 3, 1);
-  const cutoff = since.getFullYear() + '-' + String(since.getMonth() + 1).padStart(2, '0') + '-01';
+  const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 28);
+  const cutoff = since.getFullYear() + '-' + String(since.getMonth() + 1).padStart(2, '0') + '-' + String(since.getDate()).padStart(2, '0');
 
   const got = [];
   const open = XMLHttpRequest.prototype.open;
@@ -67,7 +67,7 @@
 
   const list = [...rows.values()];
   const btn = 'style="margin:10px 8px 0 0;padding:8px 14px;border-radius:8px;border:1px solid #1968b3;cursor:pointer;';
-  say(`일일 TEST ${list.length}건을 모았습니다 (${cutoff.slice(5, 7)}월부터).${failed.length ? '<br><span style="color:#c00">못 읽은 학년: ' + failed.join(', ') + '</span>' : ''}
+  say(`일일 TEST ${list.length}건을 모았습니다 (${+cutoff.slice(5, 7)}/${+cutoff.slice(8)} 부터).${failed.length ? '<br><span style="color:#c00">못 읽은 학년: ' + failed.join(', ') + '</span>' : ''}
     <br><button id="mfsend" ${btn}background:#1968b3;color:#fff">성적 사이트로 보내기</button><button id="mfcopy" ${btn}background:#fff">복사</button><button id="mfclose" ${btn}background:#fff">닫기</button>
     <div id="mfmsg" style="margin-top:8px;color:#555"></div>`);
   const msg = t => { box.querySelector('#mfmsg').textContent = t; };
