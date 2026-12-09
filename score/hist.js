@@ -184,3 +184,93 @@ function histClassOf(db, r) {
   if (!found) return null;
   return { cls: found.hk, bad: found.n * 3 < names.size && !(found.t && found.n >= 3) };
 }
+/* 개강명단에 없는 반(김도욱·그만두신 선생님 반 등)의 지난 성적표: 파일에 적힌 반·담임으로 '그때 반'을 만들어 붙인다.
+   기록 묶음(gid)은 그 학생들이 지금 있는 반을 따라간다(담임이 바뀐 선생님이 그 기록을 볼 수 있게). */
+function histFromFile(db, r) {
+  if (!r.rows.length || ['김재헌', '김효상'].includes(r.teacher)) return null;   // 고등 3명 중 둘은 정리 대상이 아니다(김도욱은 정리)
+  const tally = {};
+  r.rows.forEach(p => { const b = String(p.ban || '').replace(/\(.*$/, '').trim(); if (b) tally[b] = (tally[b] || 0) + 1; });
+  const ban0 = (Object.entries(tally).sort((a, b) => b[1] - a[1])[0] || [''])[0] || String(r.file || '').replace(/^\d+_/, '').split(/[ (_]/)[0];
+  if (!ban0) return null;
+  const ban = ban0.replace(/\s+/g, '').replace(/^(FIT|GS)중/, '$1');   // 'FIT 중 2-1' → 'FIT2-1'
+  const term = termInfo(r.date, 2).key, key = `hf|${term}|${ban}|${r.teacher || ''}`;
+  if (!db.classes[key]) {
+    const names = new Set(r.rows.map(p => plainName(p.name))), gids = {};
+    Object.values(db.students).forEach(s => {
+      if (!names.has(plainName(s.name))) return;
+      s.classes.forEach(k => { const c = db.classes[k]; if (c && c.active) gids[c.gid] = (gids[c.gid] || 0) + 1; });
+    });
+    const top = Object.entries(gids).sort((a, b) => b[1] - a[1])[0];
+    db.classes[key] = { key, block: /공수|미적|대수|확통|기하/.test(ban) ? '고등' : '중등', name: ban, no: 1, teacher: r.teacher || '', active: false,
+      gid: top && top[1] >= 2 ? top[0] : 'g' + (db.seq++), term, hist: true, fromFile: true };
+  }
+  return { cls: key, bad: false };
+}
+
+/* ───────── 반 화면: 분기 탭을 누르면 그때 반 이름, 아래에는 '지금 이 반 학생'의 지난 분기 기록 ─────────
+   기준은 담임이 아니라 반·학생이다. 지금 이 반을 맡은 선생님이 그 학생들의 과거를 이어받아 본다. */
+function histTermNote(c, months) {
+  if (!months || typeof view === 'undefined' || !view.term) return '';
+  const set = new Set();
+  db.exams.forEach(e => {
+    if (!examInClass(db, e, c.key) || termInfo(e.date, months).key !== view.term) return;
+    const k = db.classes[e.cls];
+    if (k && k.hist) set.add(`${k.name}${k.teacher ? ' (' + k.teacher + ')' : ''}`);
+  });
+  if (!set.size) return '';
+  return `<p class="hint hist-note">이 분기(${esc(termInfo(view.term + '-01', months).label)})에는 <b>${[...set].map(esc).join(', ')}</b> 반이었습니다.</p>`;
+}
+
+function histPastHtml(db, c) {
+  const mine = Object.values(db.students).filter(s => s.classes.includes(c.key));
+  if (!mine.length) return '';
+  const ids = new Set(mine.map(s => s.id)), rows = {};
+  db.exams.forEach(e => {
+    if (examInClass(db, e, c.key)) return;                 // 위 분기 탭에서 이미 보이는 것
+    const k = db.classes[e.cls];
+    if (!k || !k.hist) return;
+    const vals = Object.entries(e.scores).filter(([id, v]) => ids.has(id) && nums(v || []).length).map(([, v]) => mean(nums(v)));
+    if (!vals.length) return;
+    const t = termInfo(e.date, e.months || 2), key = t.key + '|' + k.key;
+    (rows[key] = rows[key] || { t, k, list: [] }).list.push({ e, n: vals.length, avg: mean(vals) });
+  });
+  const keys = Object.keys(rows).sort().reverse();
+  if (!keys.length) return '';
+  const body = keys.map(key => {
+    const r = rows[key];
+    r.list.sort((a, b) => (a.e.date < b.e.date ? -1 : 1));
+    return `<tr><td>${esc(r.t.label)}</td><td>${esc(r.k.name)}${r.k.teacher ? ' <small>' + esc(r.k.teacher) + '</small>' : ''}</td><td>${r.list.map(x => `${md(x.e.date)} ${esc(KINDS[x.e.kind].label)} <b>${f1(x.avg)}</b>점(${x.n}명)`).join(' · ')}</td></tr>`;
+  }).join('');
+  return `<details class="fold"><summary>지난 분기 기록 <small>지금 이 반 학생 ${mine.length}명 기준 · 그때 반·담임이 달라도 이어서 봅니다</small></summary><table class="list hist"><tr><th>분기</th><th>그때 반</th><th>시험 평균(이 반 학생)</th></tr>${body}</table></details>`;
+}
+
+/* ───────── 선생님별 '이어받은 반' 보기(홈 화면) ─────────
+   내 반의 학생들이 지난 분기에 어느 반(어느 담임)이었는지를 분기마다 보여 준다. A반이던 학생이 B반이 되면 B반 담임이 A반 때 기록을 이어서 본다. */
+function histTeacherHtml(db, teacher) {
+  const H = histData();
+  if (!H) return '';
+  const T = H.terms, last = T.length - 1, byS = {};
+  Object.values(db.students).forEach(s => { s.classes.forEach(k => { (byS[k] = byS[k] || []).push(s); }); });
+  const mineOf = t => Object.values(db.classes).filter(c => c.active && (byS[c.key] || []).length && teaches(db, c, t))
+    .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  const block = t => {
+    const lines = mineOf(t).map(c => {
+      const per = {};
+      (byS[c.key] || []).forEach(s => {
+        const rec = H.by[s.key] || {};
+        Object.entries(rec).forEach(([term, idxs]) => {
+          const ti = T.findIndex(x => x.key === term);
+          if (ti < 0 || ti >= last) return;
+          idxs.forEach(i => { const k = T[ti].classes[i]; if (!k || special(k.name) || /^\d부|맞춤|중고등|개별|누적모의|^\d{1,2}-\d/.test(k.name)) return; const g = (per[term] = per[term] || {}); const nm = k.name + (k.teacher ? '(' + k.teacher + ')' : ''); g[nm] = (g[nm] || 0) + 1; });
+        });
+      });
+      const rows = Object.keys(per).sort().reverse().map(term => `<li><b>${esc(histTermLabel(term))}</b> ${Object.entries(per[term]).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${esc(n)} ${v}명`).join(' · ')}</li>`).join('');
+      return `<details class="fold"><summary>${esc(classLabel(c))} <small>${esc(c.teacher)} · ${(byS[c.key] || []).length}명</small></summary>${rows ? `<ul class="histlist">${rows}</ul>` : '<p class="empty">개강명단에서 찾은 지난 분기 반이 없습니다.</p>'}</details>`;
+    }).join('');
+    return lines ? `<h4>${esc(t)} 선생님 반</h4>${lines}` : '';
+  };
+  const ts = teacher ? [teacher] : [...new Set(Object.values(db.classes).filter(c => c.active).map(c => c.teacher).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const body = ts.map(block).join('');
+  if (!body) return '';
+  return `<details class="fold"${teacher ? ' open' : ''}><summary>🔁 이어받은 반 · 지난 분기 기록 <small>내 반 학생들이 지난 분기에 있던 반(담임이 달라도)</small></summary>${body}</details>`;
+}

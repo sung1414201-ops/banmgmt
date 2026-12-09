@@ -64,7 +64,7 @@ function inheritGroups(db, before, rosterClasses, idsOf) {
 /* 개강명단 반영: 새 학생은 추가, 빠진 학생은 지우지 않고 '명단에 없음' 표시. 반 이동은 db.moves 에 남긴다. */
 /* 넣지 않기로 한 담임의 반을 지운다. 그 반에만 있고 점수가 없는 학생도 함께 지운다. */
 function dropTeachers(db, names) {
-  const gone = new Set(Object.values(db.classes).filter(c => (names || []).includes(c.teacher)).map(c => c.key));
+  const gone = new Set(Object.values(db.classes).filter(c => !c.hist && (names || []).includes(c.teacher)).map(c => c.key));   // 지난 분기 반(hist)은 지우지 않는다
   if (!gone.size) return;
   const hasScore = id => db.exams.some(e => e.scores[id]);
   Object.values(db.students).forEach(s => {
@@ -231,6 +231,8 @@ function oldClassOf(db, r) {
     const mine = all.filter(s => s.status === '재원' && s.classes.includes(c.key));
     return { c, n: mine.filter(s => names.has(plainName(s.name))).length, t: c.teacher === r.teacher ? 1 : 0 };
   }).filter(x => x.n).sort((a, b) => b.n - a.n || b.t - a.t)[0];
+  const ok = found && !(found.n * 3 < names.size && !(found.t && found.n >= 3));
+  if (!ok) { const hf = typeof histFromFile === 'function' ? histFromFile(db, r) : null; if (hf) return hf; }
   if (!found) return { cls: null, bad: true };
   return { cls: found.c.key, bad: found.n * 3 < names.size && !(found.t && found.n >= 3) };
 }

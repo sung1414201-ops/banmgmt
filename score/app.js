@@ -192,7 +192,7 @@ function viewHome() {
   return `<div class="home"><h2>${teacher ? esc(teacher) + ' 선생님, ' : ''}어느 분기를 볼까요?</h2>
     ${row('gs', 2, 'GS <small>두 달 단위</small>')}${row('fit', 3, 'FIT <small>석 달 단위</small>')}
     <p class="others">${prem ? `<button data-quarter="premium:">⭐ 프리미엄관 ${prem}개 반</button>` : ''}${etc ? `<button data-quarter="etc:">PL·개별 ${etc}개 반</button>` : ''}<button data-page="msg">💬 문자 보내기</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button></p>
-    ${rare ? `<details class="fold rare"><summary>중대기·단과 <small>${rare}개 반</small></summary><p class="others"><button data-quarter="fold:">열기</button></p></details>` : ''}</div>`;
+    ${rare ? `<details class="fold rare"><summary>중대기·단과 <small>${rare}개 반</small></summary><p class="others"><button data-quarter="fold:">열기</button></p></details>` : ''}${typeof histTeacherHtml === 'function' ? histTeacherHtml(db, teacher) : ''}</div>`;
 }
 
 /* 첫 화면에서 고른 분기를 반 화면 위에 적어 둔다 */
@@ -275,7 +275,7 @@ function classPage(c) {
   const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
       list.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'
     }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새 시험'} 점수 넣기</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small> <button class="tomsg" data-tomsg="${esc(c.key)}">💬 이 반 문자 보내기</button></h2>${timetableLine(c, t)}${typeof histChain === 'function' ? histChain(c) : ''}${rangeBox(c)}${planFold(c)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
+  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small> <button class="tomsg" data-tomsg="${esc(c.key)}">💬 이 반 문자 보내기</button></h2>${timetableLine(c, t)}${typeof histChain === 'function' ? histChain(c) : ''}${rangeBox(c)}${planFold(c)}${course}${tabs}${typeof histTermNote === 'function' ? histTermNote(c, months) : ''}${slots}${termTable(c, list)}${typeof histPastHtml === 'function' ? histPastHtml(db, c) : ''}${peerTables(c, kinds)}${lessonList(c)}`;
 }
 
 /* 시간표 기준 담당. 담임이 아닌 선생님이 기본을 맡는 반은 목록에도 적는다 */
