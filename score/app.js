@@ -101,7 +101,7 @@ function render() {
 
 function classList() {
   return Object.values(db.classes)
-    .filter(c => (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || teaches(db, c, teacher)))
+    .filter(c => !c.hist && (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || teaches(db, c, teacher)))   // 개강명단으로 되살린 '그때 반'(hist)은 목록에 따로 두지 않는다: 지금 반의 분기 탭·지난 기록으로 본다
     .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
 

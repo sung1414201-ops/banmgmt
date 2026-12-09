@@ -60,6 +60,8 @@ function histChain(c) {
    반 이름은 분기마다 바뀌지만(3-2 ← 3-1 ← 2-2) 학생이 겹치는 반끼리 같은 묶음 번호(gid)를 물려받는다.
    실장 화면에서만 부른다(선생님은 읽기만). 여러 번 불려도 같은 결과(키가 분기·이름·담임·순서로 정해짐). */
 const histLastTerm = H => H.terms[H.terms.length - 1].key;
+const kindOf = name => /중대기|경시/.test(name) ? 'side' : /^\d부|맞춤|개별|중고등|^\d{1,2}-\d/.test(name) ? 'bu' : 'reg';   // 부수 수업·맞춤반은 정규 반 묶음과 섞지 않는다
+const side = name => /중대기|경시/.test(name);   // 정규반 옆에서 따로 듣는 수업(독립 운영, 기록은 학생을 따라 정규반에서도 보임)
 const histKey = (term, c, n) => `h${term}|${c.name}|${c.teacher}|${n}`;
 
 function applyHist(db, H) {
@@ -84,9 +86,11 @@ function applyHist(db, H) {
       /* 다음 분기에서 이 반을 이은 반(이전 분기 표시가 같은 반 중 겹치는 학생이 가장 많은 반) */
       let best = null;
       T[ti + 1].classes.forEach((d, di) => {
-        if (!d.prev || d.prev.name !== c.name || d.prev.teacher !== c.teacher || special(d.name) !== special(c.name)) return;
+        if (!d.prev || d.prev.name !== c.name || d.prev.teacher !== c.teacher || special(d.name) !== special(c.name) || kindOf(d.name) !== kindOf(c.name)) return;   // 중대기·경시는 독립 반
         const over = d.members.filter(m => c.members.includes(m)).length;
-        if (over && (!best || over > best.over)) best = { di, over };
+        /* 학생 수가 같으면 담임이 같은 반, 다음으로 반 계열(GSTOP·FIT·GS…)이 같은 반을 잇는다 */
+        const tb = (d.teacher === c.teacher ? 2 : 0) + (String(d.name).replace(/[\d-].*$/, '') === String(c.name).replace(/[\d-].*$/, '') ? 1 : 0);
+        if (over && (!best || over > best.over || (over === best.over && tb > best.tb))) best = { di, over, tb };
       });
       items.push({ c, ci, n, best });
     });
@@ -228,7 +232,7 @@ function histPastHtml(db, c) {
   db.exams.forEach(e => {
     if (examInClass(db, e, c.key)) return;                 // 위 분기 탭에서 이미 보이는 것
     const k = db.classes[e.cls];
-    if (!k || !k.hist) return;
+    if (!k || !(k.hist || side(k.name))) return;   // 지난 반, 또는 함께 듣는 중대기·경시
     const vals = Object.entries(e.scores).filter(([id, v]) => ids.has(id) && nums(v || []).length).map(([, v]) => mean(nums(v)));
     if (!vals.length) return;
     const t = termInfo(e.date, e.months || 2), key = t.key + '|' + k.key;
@@ -239,9 +243,9 @@ function histPastHtml(db, c) {
   const body = keys.map(key => {
     const r = rows[key];
     r.list.sort((a, b) => (a.e.date < b.e.date ? -1 : 1));
-    return `<tr><td>${esc(r.t.label)}</td><td>${esc(r.k.name)}${r.k.teacher ? ' <small>' + esc(r.k.teacher) + '</small>' : ''}</td><td>${r.list.map(x => `${md(x.e.date)} ${esc(KINDS[x.e.kind].label)} <b>${f1(x.avg)}</b>점(${x.n}명)`).join(' · ')}</td></tr>`;
+    return `<tr><td>${esc(r.t.label)}</td><td>${esc(r.k.name)}${r.k.teacher ? ' <small>' + esc(r.k.teacher) + '</small>' : ''}${side(r.k.name) ? ' <small class="moved">독립 반</small>' : ''}</td><td>${r.list.map(x => `${md(x.e.date)} ${esc(KINDS[x.e.kind].label)} <b>${f1(x.avg)}</b>점(${x.n}명)`).join(' · ')}</td></tr>`;
   }).join('');
-  return `<details class="fold"><summary>지난 분기 기록 <small>지금 이 반 학생 ${mine.length}명 기준 · 그때 반·담임이 달라도 이어서 봅니다</small></summary><table class="list hist"><tr><th>분기</th><th>그때 반</th><th>시험 평균(이 반 학생)</th></tr>${body}</table></details>`;
+  return `<details class="fold"><summary>지난 분기·함께 듣는 수업 기록 <small>지금 이 반 학생 ${mine.length}명 기준 · 그때 반·담임이 달라도, 중대기·경시도 이어서 봅니다</small></summary><table class="list hist"><tr><th>분기</th><th>그때 반</th><th>시험 평균(이 반 학생)</th></tr>${body}</table></details>`;
 }
 
 /* ───────── 선생님별 '이어받은 반' 보기(홈 화면) ─────────
