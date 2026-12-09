@@ -129,7 +129,7 @@ function mergeRoster(db, roster) {
       /* 해가 바뀌어 학년 숫자만 +1 된 학생은 같은 학생으로 잇는다(후보가 하나일 때만). */
       const old = Object.values(db.students).filter(x => x.name === p.name && x.grade === p.grade - 1 && !present.has(x.key));
       if (p.grade && old.length === 1) { s = old[0]; s.key = key; s.grade = p.grade; }
-      else { s = addStudent(db, key); newIds.push(s.id); }
+      else { s = addStudent(db, key); newIds.push(s.id); if (!first) s.joined = roster.readAt.slice(0, 10); }
     }
     now[key] = s;
   });
@@ -218,29 +218,85 @@ function applyAuto(db, list) {
 }
 
 /* 지난기록.js (예전 엑셀 성적) 반영. 이름으로 맞추며, 손으로 넣은 점수는 덮지 않는다. */
+const plainName = n => String(n).replace(/[A-Za-z]$/, '').trim();
+
+/* 지난 성적표 파일이 속한 지금 반(이름이 가장 많이 겹치는 반, 담임이 같으면 우선). 못 찾으면 null */
+function oldClassOf(db, r) {
+  const all = Object.values(db.students);
+  const names = new Set(r.rows.map(p => plainName(p.name)));
+  const found = Object.values(db.classes).filter(c => c.active && !special(c.name) && !/^\d부/.test(c.name)).map(c => {
+    const mine = all.filter(s => s.status === '재원' && s.classes.includes(c.key));
+    return { c, n: mine.filter(s => names.has(plainName(s.name))).length, t: c.teacher === r.teacher ? 1 : 0 };
+  }).filter(x => x.n).sort((a, b) => b.n - a.n || b.t - a.t)[0];
+  if (!found) return { cls: null, bad: true };
+  return { cls: found.c.key, bad: found.n * 3 < names.size && !(found.t && found.n >= 3) };
+}
+
+/* 성적표 파일 한 장에는 서초·대치 여러 반이 섞여 있을 수 있다(반 표시 ban 이 다르다).
+   이 반 학생이 들어 있는 반 표시의 줄만 이 반 점수로 쓴다. 대치 학생은 총학 평균 쪽(시험지 평균)에만 쓰인다. */
+function oldRowsFor(db, r, cls) {
+  if (r.kind === 'cho' || !cls) return r.rows;
+  const gid = db.classes[cls].gid;
+  const all = Object.values(db.students);
+  const mine = p => all.some(s => plainName(s.name) === plainName(p.name) && s.status === '재원'
+    && s.classes.some(k => db.classes[k] && db.classes[k].gid === gid));
+  const bans = new Set(r.rows.filter(mine).map(p => p.ban || ''));
+  return bans.size ? r.rows.filter(p => bans.has(p.ban || '')) : r.rows;
+}
+
+/* 파일 한 장에 든 모든 줄(서초+대치)의 과목별 인원·합: 시험지 총학 평균 계산에 쓴다. 이 반 줄만 있을 때는 필요 없다. */
+function poolOf(r, keepN) {
+  if (r.rows.length <= keepN) return null;
+  const n = r.subjects.map((_, i) => r.rows.filter(p => p.scores[i] != null).length);
+  const sum = r.subjects.map((_, i) => r.rows.reduce((a, p) => a + (p.scores[i] != null ? p.scores[i] : 0), 0));
+  return { n, sum };
+}
+
+/* 예전 버전이 다른 반(대치 등) 학생을 이 반 점수로 넣어 둔 것을 걷어낸다. 여러 번 불려도 안전하다. */
+function cleanOldMix(db, list) {
+  let removed = 0;
+  (list || []).forEach(r => {
+    if (r.kind === 'cho' || !db.applied.includes(r.id)) return;
+    const { cls, bad } = oldClassOf(db, r);
+    if (!cls || bad) return;
+    const e = db.exams.find(x => x.kind === r.kind && x.cls === cls && x.date === r.date);
+    if (!e) return;
+    const keep = new Set(oldRowsFor(db, r, cls));
+    const gid = db.classes[cls].gid;
+    if (!e.pool) { const pool = poolOf(r, keep.size); if (pool) e.pool = pool; }
+    r.rows.filter(p => !keep.has(p)).forEach(p => {
+      Object.values(db.students).filter(s => plainName(s.name) === plainName(p.name)
+        && !s.classes.some(k => db.classes[k] && db.classes[k].gid === gid)).forEach(s => {
+        if (e.scores[s.id] !== undefined) { delete e.scores[s.id]; removed++; }
+        e.extra = (e.extra || []).filter(id => id !== s.id);
+        /* 이 시험 때문에만 생긴 '명단에 없음' 학생은 지운다 */
+        if (s.status === '명단에 없음' && !s.classes.length && !s.past.length && !db.exams.some(x => x.scores[s.id])) delete db.students[s.id];
+      });
+    });
+  });
+  return removed;
+}
+
 function applyOld(db, list) {
   const out = { applied: 0, skipped: [] };
   /* 처음 판에서 학년을 모르는 학생에게 번호가 학년으로 들어간 것 바로잡기 */
   Object.values(db.students).forEach(s => { if (/-예전\d+$/.test(s.key)) s.grade = 0; });
-  const plain = n => n.replace(/[A-Za-z]$/, '').trim();
+  const plain = plainName;
   (list || []).forEach(r => {
     if (db.applied.includes(r.id)) return;
     const all = Object.values(db.students);
-    const names = new Set(r.rows.map(p => plain(p.name)));
     let cls = null;
     if (r.kind !== 'cho') {
-      /* 지금 반 가운데 이름이 가장 많이 겹치는 반(담임이 같으면 우선) */
-      const found = Object.values(db.classes).filter(c => c.active && !special(c.name) && !/^\d부/.test(c.name)).map(c => {
-        const mine = all.filter(s => s.status === '재원' && s.classes.includes(c.key));
-        return { c, n: mine.filter(s => names.has(plain(s.name))).length, t: c.teacher === r.teacher ? 1 : 0 };
-      }).filter(x => x.n).sort((a, b) => b.n - a.n || b.t - a.t)[0];
-      if (!found || (found.n * 3 < names.size && !(found.t && found.n >= 3))) { out.skipped.push(r.file + ': 지금 반을 찾지 못함'); return; }
-      cls = found.c.key;
+      const f = oldClassOf(db, r);
+      if (!f.cls || f.bad) { out.skipped.push(r.file + ': 지금 반을 찾지 못함'); return; }
+      cls = f.cls;
     }
     const e = newExam(db, r.kind, { cls, date: r.date, grade: r.grade });
     e.subjects = r.subjects;
     const used = new Set();
-    r.rows.forEach(p => {
+    const rowsHere = oldRowsFor(db, r, cls), pool = poolOf(r, rowsHere.length);
+    if (pool) e.pool = pool;
+    rowsHere.forEach(p => {
       const same = all.filter(s => !used.has(s.id) && plain(s.name) === plain(p.name));
       let s = (cls && same.find(x => x.classes.includes(cls)))
         || same.find(x => x.name === p.name && x.grade === r.grade)
@@ -293,6 +349,12 @@ function newExam(db, kind, init) {
     id: examId(db, kind, init, date), kind, date, months, cls: init.cls || null, gid, grade: init.grade || 0,
     subjects, notice: null, scores: {}, extra: []
   };
+  /* 같은 분기에 이미 퇴원 표시한 학생은 새 시험에도 이어 간다 */
+  if (init.cls) {
+    const key = termInfo(date, months).key, outs = {};
+    db.exams.filter(x => x.gid === gid && x.out && termInfo(x.date, x.months || months).key === key).forEach(x => Object.assign(outs, x.out));
+    if (Object.keys(outs).length) e.out = outs;
+  }
   db.exams.push(e);
   return e;
 }
@@ -408,12 +470,33 @@ const rankIn = (v, all) => v == null ? null : 1 + all.filter(x => x > v + 1e-9).
 const examInClass = (db, e, key) => !!e.cls && (e.gid === db.classes[key].gid
   || (e.cls === key && !Object.values(db.classes).some(c => c.active && c.gid === e.gid)));
 
-/* 이 시험에 보여 줄 학생: 현재 반(학년) 학생 + 점수가 있는 학생 + 직접 추가한 학생 */
-function roomOf(db, e) {
+/* ── 퇴원·신입 ──
+   퇴원은 시험 문서(e.out = { 학생번호: 날짜 })에 적는다. 선생님도 시험은 저장할 수 있기 때문이다.
+   퇴원 표시된 학생은 그 시험의 평균·석차·인원에서 빠지고, 점수 기록은 그대로 남는다. 되돌릴 수 있다. */
+const isOutIn = (e, id) => !!(e.out && e.out[id]);
+const isNewIn = (s, e) => !!s.joined && s.joined >= termInfo(e.date, e.months || 2).key + '-01';
+
+function setOut(db, s, on) {
+  const at = today();
+  const gids = new Set([...s.classes, ...s.past].map(k => db.classes[k] && db.classes[k].gid).filter(Boolean));
+  let n = 0;
+  db.exams.forEach(e => {
+    if (!e.cls || !gids.has(e.gid)) return;
+    /* 이번 분기와 그 뒤 시험만. 이미 끝난 지난 분기의 평균은 건드리지 않는다 */
+    if (on && termInfo(e.date, e.months || 2).key < termInfo(at, e.months || 2).key) return;
+    if (on) { (e.out = e.out || {})[s.id] = at; n++; }
+    else if (e.out && e.out[s.id]) { delete e.out[s.id]; if (!Object.keys(e.out).length) delete e.out; n++; }
+  });
+  return n;
+}
+
+/* 이 시험에 보여 줄 학생: 현재 반(학년) 학생 + 점수가 있는 학생 + 직접 추가한 학생. 퇴원 표시는 withOut 일 때만 */
+function roomOf(db, e, withOut) {
   const ids = new Set([...e.extra, ...Object.keys(e.scores).filter(id => nums(e.scores[id]).length)]);
+  if (!withOut) ids.forEach(id => { if (isOutIn(e, id)) ids.delete(id); });
   const years = e.cls ? 0 : yearsSince(db, e.date);
   Object.values(db.students).forEach(s => {
-    if (s.status !== '재원') return;
+    if (s.status !== '재원' || (!withOut && isOutIn(e, s.id))) return;
     if (e.cls ? s.classes.some(k => db.classes[k] && db.classes[k].gid === e.gid) : s.grade - years === e.grade) ids.add(s.id);
   });
   return [...ids].map(id => db.students[id]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -422,12 +505,14 @@ function roomOf(db, e) {
 /* 과목 만점이 서로 다르면(교과 100·경시 50) 평균 대신 총점으로 석차를 낸다. */
 function stats(e) {
   const useSum = new Set(e.subjects.map(s => s.max)).size > 1;
+  /* 퇴원 표시된 학생은 평균·석차·인원에서 뺀다(기록은 남음) */
+  const live = Object.entries(e.scores).filter(([id]) => !isOutIn(e, id));
   const subs = e.subjects.map((_, i) => {
-    const all = nums(Object.values(e.scores).map(v => v[i]));
+    const all = nums(live.map(([, v]) => v[i]));
     return { all, avg: mean(all), max: all.length ? Math.max(...all) : null, n: all.length };
   });
   const overall = {};
-  Object.entries(e.scores).forEach(([id, v]) => {
+  live.forEach(([id, v]) => {
     const mine = nums(e.subjects.map((_, i) => v[i]));
     if (!mine.length) return;
     /* 총점 석차는 모든 과목을 본 학생끼리만 */

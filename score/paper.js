@@ -63,3 +63,21 @@ document.addEventListener('change', ev => {
   db.papers[key] = { unit: ev.target.value.trim() };
   save();
 });
+
+/* 반 성적표 아래 '총학 평균': 같은 시험지(과정·과목·학평/분기)를 올해 치른 서초+대치 전체 평균.
+   버전·달은 구분하지 않고 합친다. 평균 자료에 없으면(고등 등) 성적표 파일에 같이 들어 있던 줄로 계산한다. */
+const PFAM = { GSTOP: 'GSTOP', GS: 'GS', G: 'GS', FIT: 'FIT', MM: 'BM', BM: 'BM' };
+function paperTotals(c, e) {
+  if (e.kind !== 'hl' && e.kind !== 'bg') return null;
+  const m = c.name.match(/^(GSTOP|GS|G|FIT|MM|BM)/), fam = m && PFAM[m[1]];
+  const kind = e.kind === 'hl' ? '학평' : '분기', year = yearOf(e), flat = s => String(s).replace(/\s/g, '');
+  const out = e.subjects.map((s, i) => {
+    const level = flat([s.range || '', s.name].join(' '));
+    const rows = (window.PAPERS || []).filter(p => (!fam || p.fam === fam) && p.kind === kind && p.year === year && flat(p.level) === level);
+    const n = rows.reduce((a, r) => a + r.n, 0);
+    if (n) return { avg: rows.reduce((a, r) => a + r.sum, 0) / n, n };
+    if (e.pool && e.pool.n[i]) return { avg: e.pool.sum[i] / e.pool.n[i], n: e.pool.n[i] };
+    return null;
+  });
+  return out.some(Boolean) ? out : null;
+}

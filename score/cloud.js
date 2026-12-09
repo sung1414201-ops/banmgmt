@@ -6,7 +6,7 @@
      score_tlog_* 복사한 문자 / score_tmsg_* 반·날짜별 문자 입력 / score_log_* 예전 문자 기록
    읽기 줄이기: 한 번 받은 것은 기기에 담아 두고, 다음부터는 서버 시각(st)이 그 뒤인 문서만 받는다. */
 const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const APP_SCRIPTS = ['logo.js', 'calc.js', 'report.js', 'card.js', 'plan.js', 'paperq.js', 'schedule.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'mmpl.js', 'msg.js', 'check.js', 'export.js'];
+const APP_SCRIPTS = ['fonts.js', 'logo.js', 'calc.js', 'report.js', 'card.js', 'plan.js', 'paperq.js', 'schedule.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'mmpl.js', 'msg.js', 'check.js', 'export.js'];
 const CHUNK = 200000;
 const SYNC = { rev: 0, pending: false, busy: false, timer: null };
 let FB = null;
@@ -716,13 +716,18 @@ function accountRow() {
   if (!window.ME) row.append(' ', awayButton());
   if (!window.ME && FB.col === 'score') {
     const label = document.createElement('label');
-    label.innerHTML = ' · 선생님 로그인 준비(선생님코드.csv) <input type="file" accept=".csv">';
+    label.innerHTML = '선생님 로그인 준비(선생님코드.csv) <input type="file" accept=".csv">';
     label.querySelector('input').onchange = ev => {
       const f = ev.target.files[0];
       ev.target.value = '';
       if (f) f.text().then(makeAccounts).catch(e => { gate(''); alert('준비하지 못했습니다. ' + (e.code || e.message)); });
     };
-    row.append(label);
+    /* 어쩌다 한 번 쓰는 것이라 접어 둔다 */
+    const fold = document.createElement('details');
+    fold.style.cssText = 'display:inline-block;margin-left:8px;vertical-align:top';
+    fold.innerHTML = '<summary style="cursor:pointer">⚙ 계정</summary>';
+    fold.append(label);
+    row.append(fold);
   }
 }
 

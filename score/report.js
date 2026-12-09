@@ -1,4 +1,5 @@
-/* 개별 성적표(A4). 기존 엑셀 성적표의 구성과 색을 그대로 옮긴 것. */
+/* 개별 성적표(A4). 기존 엑셀 성적표의 구성과 색을 옮기되, 한 장에 꽉 차고 줄이 맞도록 다시 짠 것(2026-12-09).
+   글꼴: 제목 아는체(Know), 본문 하는체(Do) — fonts.js */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f1 = v => v == null ? '-' : (Math.round(v * 10) / 10).toFixed(1);
 const f0 = v => v == null ? '-' : String(Math.round(v * 10) / 10);
@@ -9,73 +10,125 @@ function studentClass(db, s, e) {
   return classLabel(mainClass(db, s));
 }
 
-const defaultNotice = e => commonNotice(e);   // card.js: 원본 성적표 구성 + 실장이 적은 일정
+const defaultNotice = e => e.kind === 'nm' ? '' : commonNotice(e);   // card.js: 원본 성적표 구성 + 실장이 적은 일정. 누적모의고사에는 멘트를 넣지 않는다
 
 /* 선생님 한마디(선생님이 직접 쓴 글이 있을 때만) */
 const sayBox = (db, e, s) => { const t = cardComment(db, e, s).trim(); return t ? `<div class="saybox"><b>선생님 한마디</b><p>${esc(t)}</p></div>` : ''; };
 
+/* ── 이름 정리: 시험지 제목 그대로가 아니라 성적표끼리 통일된 이름으로 ── */
+/* 범위 글: 공백·번호·물결표를 가지런히 */
+function cleanRange(t) {
+  return String(t || '').replace(/\s+/g, ' ').replace(/\s*~\s*/g, ' ~ ').replace(/(^|[\s,])\d\s*[.．]\s*(?=[가-힣A-Za-z])/g, '$1')
+    .replace(/\(\s*\)/g, '').replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim();
+}
+/* 과목 이름: 기본·심화는 같은 종류가 여럿이면 번호를 붙여(기본 1·기본 2) 통일한다 */
+function subLabels(e) {
+  const base = n => /심화/.test(n) ? '심화' : /기본/.test(n) ? '기본' : String(n).trim();
+  const count = {};
+  e.subjects.forEach(s => { count[base(s.name)] = (count[base(s.name)] || 0) + 1; });
+  const seen = {};
+  return e.subjects.map(s => {
+    const b = base(s.name);
+    seen[b] = (seen[b] || 0) + 1;
+    return count[b] > 1 ? `${b} ${seen[b]}` : b;
+  });
+}
+/* 종류별 색: 기본=파랑, 심화=주황 계열(같은 종류는 진하기만 다르게) */
+const SUB_COLORS = { '기본': ['#3f78d1', '#dbe7fa'], '심화': ['#e8705a', '#fbe1db'], '기타': ['#3e9b72', '#dcefe5'] };
+function subColors(e) {
+  const kind = n => /심화/.test(n) ? '심화' : /기본/.test(n) ? '기본' : '기타', seen = {};
+  return e.subjects.map(s => {
+    const k = kind(s.name), i = seen[k] = (seen[k] || 0) + 1, c = SUB_COLORS[k];
+    return { bar: i > 1 ? shade(c[0], 0.28) : c[0], tint: c[1] };
+  });
+}
+function shade(hex, t) {   // 흰색 쪽으로 t 만큼 섞기
+  const n = parseInt(hex.slice(1), 16), mix = v => Math.round(v + (255 - v) * t);
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => mix(v).toString(16).padStart(2, '0')).join('');
+}
+
 /* 막대그래프. groups: [{label, bars:[{v,color}]}] */
 function barChart(groups, max, w, h, legend) {
-  const L = 34, B = 20, T = legend ? 20 : 8, pw = w - L - 6, ph = h - B - T;
+  const L = 36, B = 22, T = legend ? 24 : 10, pw = w - L - 8, ph = h - B - T;
   let g = '';
   for (let i = 0; i <= 5; i++) {
     const y = T + ph - ph * i / 5;
-    g += `<line x1="${L}" x2="${w - 6}" y1="${y}" y2="${y}" stroke="#e3e3e3"/><text x="${L - 5}" y="${y + 3}" text-anchor="end">${Math.round(max * i / 5)}</text>`;
+    g += `<line x1="${L}" x2="${w - 8}" y1="${y}" y2="${y}" stroke="${i ? '#e6e9ee' : '#b9c1cc'}"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${Math.round(max * i / 5)}</text>`;
   }
   const gw = pw / Math.max(groups.length, 1);
   groups.forEach((gr, i) => {
-    const bw = Math.min(30, gw * 0.7 / gr.bars.length);
+    const bw = Math.min(34, gw * 0.7 / gr.bars.length);
     const x0 = L + gw * i + (gw - bw * gr.bars.length) / 2;
     gr.bars.forEach((b, j) => {
       if (b.v == null) return;
       const bh = ph * Math.min(b.v, max) / max;
-      g += `<rect x="${x0 + bw * j}" y="${T + ph - bh}" width="${bw - 1}" height="${bh}" fill="${b.color}"/>`;
+      g += `<rect x="${x0 + bw * j}" y="${T + ph - bh}" width="${bw - 2}" height="${bh}" rx="2" fill="${b.color}"/><text x="${x0 + bw * j + (bw - 2) / 2}" y="${T + ph - bh - 4}" text-anchor="middle" font-weight="bold">${f0(b.v)}</text>`;
     });
-    g += `<text x="${L + gw * i + gw / 2}" y="${h - 5}" text-anchor="middle">${esc(gr.label)}</text>`;
+    g += `<text x="${L + gw * i + gw / 2}" y="${h - 6}" text-anchor="middle">${esc(gr.label)}</text>`;
   });
   if (legend) {
-    let x = w - 6;
+    let x = w - 8;
     [...legend].reverse().forEach(([name, color]) => {
-      x -= name.length * 10 + 22;
-      g += `<rect x="${x}" y="4" width="8" height="8" fill="${color}"/><text x="${x + 12}" y="12">${esc(name)}</text>`;
+      x -= name.length * 11 + 24;
+      g += `<rect x="${x}" y="5" width="9" height="9" rx="2" fill="${color}"/><text x="${x + 13}" y="13">${esc(name)}</text>`;
     });
   }
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%">${g}</svg>`;
 }
 
 const logo = () => `<img class="logo" src="${window.LOGO || ''}" alt="CREVERSE">`;
-const row = (head, cells) => `<tr><th>${head}</th>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+const row = (head, cells, cls) => `<tr${cls ? ` class="${cls}"` : ''}><th>${head}</th>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+
+/* 한 장에 꽉 차게: 기본 크기로 만들어 남는 높이를 재고, 그만큼 그래프를 키워(또는 줄여) 다시 만든다. make(grow) → html */
+function fitHtml(make) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;visibility:hidden';
+  document.body.appendChild(box);
+  let grow = 0, html = make(0);
+  try {
+    for (let i = 0; i < 4; i++) {
+      box.innerHTML = html;
+      const body = box.querySelector('.pbody'), fill = box.querySelector('.pfill');
+      if (!body || !fill) break;
+      const free = fill.offsetHeight - Math.max(0, body.scrollHeight - body.clientHeight) - 6;
+      if (Math.abs(free) < 5) break;
+      grow = Math.max(-110, grow + free);
+      html = make(grow);
+    }
+  } finally { box.remove(); }
+  return html;
+}
 
 /* 학력평가·분기고사·초중등 모의 성적표(A4): 핵심 숫자 → 과목별 표 → 비교 그래프 → 추이 → 공지 */
-function compareChart(names, me, max) {
-  const w = 680, h = 205, L = 34, T = 28, B = 26, pw = w - L - 6, ph = h - T - B;
+function compareChart(names, me, max, h) {
+  const w = 680, L = 36, T = 30, B = 30, pw = w - L - 8, ph = h - T - B;
   const kinds = [['내 점수', 'var(--main)', x => x.score], ['전체 평균', '#b8c2cf', x => x.avg], ['최고 점수', '#dfe5ec', x => x.max]];
   let g = '';
   for (let i = 0; i <= 4; i++) {
     const y = T + ph - ph * i / 4;
-    g += `<line x1="${L}" x2="${w - 6}" y1="${y}" y2="${y}" stroke="#eceff3"/><text x="${L - 6}" y="${y + 3}" text-anchor="end">${Math.round(max * i / 4)}</text>`;
+    g += `<line x1="${L}" x2="${w - 8}" y1="${y}" y2="${y}" stroke="${i ? '#e6e9ee' : '#b9c1cc'}"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${Math.round(max * i / 4)}</text>`;
   }
-  const gw = pw / Math.max(names.length, 1), bw = Math.min(42, gw * 0.7 / 3);
+  const gw = pw / Math.max(names.length, 1), bw = Math.min(46, gw * 0.7 / 3);
   names.forEach((name, i) => {
     const x0 = L + gw * i + (gw - bw * 3) / 2;
     kinds.forEach(([, color, pick], j) => {
       const v = pick(me.sub[i]);
       if (v == null) return;
       const bh = ph * Math.min(v, max) / max, x = x0 + bw * j;
-      g += `<rect x="${x + 1}" y="${T + ph - bh}" width="${bw - 3}" height="${bh}" rx="3" style="fill:${color}"/><text x="${x + bw / 2}" y="${T + ph - bh - 4}" text-anchor="middle"${j ? '' : ' font-weight="bold"'}>${f0(v)}</text>`;
+      g += `<rect x="${x + 1}" y="${T + ph - bh}" width="${bw - 3}" height="${bh}" rx="3" style="fill:${color}"/><text x="${x + bw / 2}" y="${T + ph - bh - 5}" text-anchor="middle"${j ? '' : ' font-weight="bold"'}>${f0(v)}</text>`;
     });
-    g += `<text x="${L + gw * i + gw / 2}" y="${h - 8}" text-anchor="middle" font-weight="bold">${esc(name)}</text>`;
+    g += `<text x="${L + gw * i + gw / 2}" y="${h - 9}" text-anchor="middle" font-weight="bold">${esc(name)}</text>`;
   });
-  let x = w - 6;
+  let x = w - 8;
   [...kinds].reverse().forEach(([name, color]) => {
-    x -= name.length * 10 + 24;
-    g += `<rect x="${x}" y="4" width="9" height="9" rx="2" style="fill:${color}"/><text x="${x + 13}" y="12">${name}</text>`;
+    x -= name.length * 11 + 26;
+    g += `<rect x="${x}" y="6" width="10" height="10" rx="2" style="fill:${color}"/><text x="${x + 14}" y="15">${name}</text>`;
   });
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" width="100%">${g}</svg>`;
 }
 
 /* 같은 종류 시험의 지난 흐름(100점 환산). 이번 시험까지 최근 6번 */
-function trendChart(db, e, s) {
+function trendChart(db, e, s, h = 150) {
   const to100 = x => {
     const st = stats(x), me = st.of(s.id);
     if (!me.has) return null;
@@ -100,31 +153,34 @@ function trendChart(db, e, s) {
   }
   const list = found.filter(p => p.mine != null && p.avg != null).sort((a, b) => a.at < b.at ? -1 : 1).slice(-6);
   if (list.length < 2) return '';
-  const w = 680, h = 150, L = 34, T = 20, B = 24, pw = w - L - 6, ph = h - T - B;
+  const w = 680, L = 36, T = 22, B = 26, pw = w - L - 8, ph = h - T - B;
   const X = i => L + pw * (i + 0.5) / list.length, Y = v => T + ph - ph * v / 100;
   let g = '';
-  [0, 50, 100].forEach(v => { g += `<line x1="${L}" x2="${w - 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eceff3"/><text x="${L - 6}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`; });
+  [0, 50, 100].forEach(v => { g += `<line x1="${L}" x2="${w - 8}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v ? '#e6e9ee' : '#b9c1cc'}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`; });
   const line = (key, color, dash) => `<polyline points="${list.map((p, i) => `${X(i)},${Y(p[key])}`).join(' ')}" style="fill:none;stroke:${color};stroke-width:2.5"${dash ? ' stroke-dasharray="5 4"' : ''}/>`;
   g += line('avg', '#b8c2cf', true) + line('mine', 'var(--main)');
   list.forEach((p, i) => {
-    g += `<circle cx="${X(i)}" cy="${Y(p.mine)}" r="4" style="fill:var(--main)"/><text x="${X(i)}" y="${Y(p.mine) - 8}" text-anchor="middle" font-weight="bold">${Math.round(p.mine)}</text><text x="${X(i)}" y="${h - 7}" text-anchor="middle">${p.label}</text>`;
+    g += `<circle cx="${X(i)}" cy="${Y(p.mine)}" r="4" style="fill:var(--main)"/><text x="${X(i)}" y="${Y(p.mine) - 9}" text-anchor="middle" font-weight="bold">${Math.round(p.mine)}</text><text x="${X(i)}" y="${h - 7}" text-anchor="middle">${p.label}</text>`;
   });
   return `<h2>성적 흐름 <small>100점 환산 · 실선 내 점수, 점선 전체 평균</small></h2><svg class="chart" viewBox="0 0 ${w} ${h}" width="100%">${g}</svg>`;
 }
 
-function reportCard(db, e, s) {
+function buildCard(db, e, s, grow) {
   const st = stats(e), me = st.of(s.id);
   const byGrade = KINDS[e.kind].by === 'grade';
   const label = byGrade ? KINDS[e.kind].label.replace('모의고사', ' 모의고사') : KINDS[e.kind].label;
   const max = Math.max(...e.subjects.map(x => x.max));
-  const names = e.subjects.map(x => !x.range ? x.name : byGrade ? `${x.name} ${x.range}` : `${x.range} ${x.name}`);
+  const names = e.subjects.map(x => !x.range ? x.name : byGrade ? `${x.name} ${x.range}` : `${cleanRange(x.range)} ${x.name}`);
   const notice = e.notice == null ? defaultNotice(e) : e.notice;
-  const overall = Object.keys(e.scores).map(id => st.of(id).value).filter(v => v != null);
+  const overall = Object.keys(e.scores).filter(id => !isOutIn(e, id)).map(id => st.of(id).value).filter(v => v != null);
   const gap = me.value == null || !overall.length ? null : me.value - mean(overall);
   const signed = v => v == null ? '-' : (v > 0.05 ? '+' : '') + f1(v);
   const tone = v => v == null ? '' : v > 0.05 ? 'up' : v < -0.05 ? 'down' : '';
   const kpi = (title, value, unit, cls) => `<div class="kpi"><span>${title}</span><b class="${cls || ''}">${value}</b><em>${unit}</em></div>`;
-  return `<section class="page rep-card ${byGrade ? 'navy' : 'teal'}">
+  const total = !byGrade && e.cls && (e.kind === 'hl' || e.kind === 'bg') && typeof paperTotals === 'function' ? paperTotals(db.classes[e.cls], e) : null;
+  const trend = trendChart(db, e, s, Math.max(90, Math.round(150 + grow * 0.35)));
+  const ch = Math.max(130, Math.round(215 + grow * (trend ? 0.65 : 1)));
+  return `<section class="page rep-card ${byGrade ? 'navy' : 'teal'}"><div class="pbody">
     <header>
       <div><p>CMS 서초센터</p><h1>${yearOf(e)}년 ${monthOf(e)}월 ${label}</h1><p>개별 성적표</p></div>
       <div class="who"><b>${esc(s.name)}</b><span>${esc(studentClass(db, s, e))}${byGrade ? ' · ' + gradeLabel(e.grade) : ''}</span></div>
@@ -139,64 +195,64 @@ function reportCard(db, e, s) {
       <tr><th>과목</th>${names.map(x => `<th>${esc(x)}</th>`).join('')}</tr>
       <tr class="mine"><th>내 점수</th>${me.sub.map(x => `<td>${f0(x.score)}</td>`).join('')}</tr>
       ${row('전체 평균', me.sub.map(x => f1(x.avg)))}
+      ${total ? row('총학 평균 <small>서초+대치</small>', total.map(x => x ? f1(x.avg) : '-')) : ''}
       <tr><th>평균 대비</th>${me.sub.map(x => { const d = x.score == null || x.avg == null ? null : x.score - x.avg; return `<td class="${tone(d)}">${signed(d)}</td>`; }).join('')}</tr>
       ${row('최고 점수', me.sub.map(x => f0(x.max)))}
       ${row('과목 석차', me.sub.map(x => x.rank ? `${x.rank} / ${x.n}명` : '-'))}
       ${row('석차 백분율', me.sub.map(x => f1(x.pct)))}
     </table>
-    ${compareChart(names, me, max)}
-    ${trendChart(db, e, s)}
+    ${compareChart(names, me, max, ch)}
+    ${trend}
     ${sayBox(db, e, s)}
+    <div class="pfill"></div>
     ${notice ? `<h2>공지사항</h2><div class="notice">${esc(notice)}</div>` : ''}
     ${logo()}
-  </section>`;
+  </div></section>`;
 }
+const reportCard = (db, e, s) => fitHtml(g => buildCard(db, e, s, g));
 
-const NM_COLORS = [['#5b8fd9', '#c5d9f6'], ['#f4846e', '#fbd9d1'], ['#74b58a', '#d5ecdc']];
-
-function reportCumul(db, e, s) {
+function buildCumul(db, e, s, grow) {
   const st = stats(e), me = st.of(s.id), cu = cumulative(db, e), mc = cu.of(s.id);
   const sts = cu.rounds.map(r => ({ r, st: stats(r) }));
   const max = Math.max(...e.subjects.map(x => x.max));
-  const mini = (t, a, r, n) => `<table class="mini"><tr><th colspan="3">${t}</th></tr><tr class="h"><td>평균</td><td>석차</td><td>정원</td></tr><tr><td>${f1(a)}</td><td>${r ? r + '등' : '-'}</td><td>${n}명</td></tr></table>`;
-  const blocks = e.subjects.map((sub, i) => {
-    const x = me.sub[i], c = NM_COLORS[i % 3];
-    return `<div class="sub-block">
-      <table class="grid" style="--tint:${c[1]}">
-        ${row('과 목', [esc(sub.name)])}${row('범 위', [esc(sub.range) || '-'])}${row('점 수', [`<b>${f0(x.score)}</b>`])}
-        ${row('평 균', [f1(x.avg)])}${row('과목 석차', [x.rank || '-'])}${row('최고 점수', [f0(x.max)])}${row('응시 인원', [x.n + '명'])}
-      </table>
-      ${barChart([{ label: sub.name, bars: [{ v: x.score, color: c[0] }, { v: x.avg, color: '#bfbfbf' }] }], max, 300, 125, [['내 점수', c[0]], ['평균', '#bfbfbf']])}
-    </div>`;
-  }).join('');
-  /* 과목 이름이 회차마다 바뀔 수 있어, 칸 순서(1번째·2번째 과목)로 누적한다. */
-  /* 과목이 셋 이상이면 한 표에 모은다(A4 한 장에 들어가게) */
-  const many = e.subjects.length > 2;
-  const cum = many ? `<table class="grid cum" style="--tint:#e9eef8"><tr><th>과목</th>${cu.rounds.map((_, k) => `<th>${k + 1}회</th>`).join('')}</tr>${
-    e.subjects.map((sub, i) => row(esc(sub.name), sts.map(({ r }) => `<b>${f0((r.scores[s.id] || [])[i])}</b>`))
-      + row('<small>평균</small>', sts.map(({ st }) => f1(st.subs[i] ? st.subs[i].avg : null)))).join('')}</table>` : e.subjects.map((sub, i) => {
-    const c = NM_COLORS[i % 3];
-    const cells = sts.map(({ r, st }) => ({ v: (r.scores[s.id] || [])[i], a: st.subs[i] }));
-    return `<table class="grid cum" style="--tint:${c[1]}">
-      <tr><th>${esc(sub.name)}</th>${cu.rounds.map((_, k) => `<th>${k + 1}회</th>`).join('')}</tr>
-      ${row('점 수', cells.map(x => f0(x.v)))}${row('평 균', cells.map(x => f1(x.a ? x.a.avg : null)))}
-      ${row('최고 점수', cells.map(x => f0(x.a ? x.a.max : null)))}
+  const names = subLabels(e), col = subColors(e), n = e.subjects.length;
+  const mini = (t, a, r, cnt) => `<table class="mini"><tr><th colspan="3">${t}</th></tr><tr class="h"><td>평균</td><td>석차</td><td>정원</td></tr><tr><td>${f1(a)}</td><td>${r ? r + '등' : '-'}</td><td>${cnt}명</td></tr></table>`;
+  /* 과목마다 한 칸(열)로 한 표에 모아, 줄 높이가 늘 같다 */
+  const head = e.subjects.map((_, i) => `<th style="background:${col[i].tint}">${esc(names[i])}</th>`).join('');
+  const cell = (f, cls) => e.subjects.map((sub, i) => `<td${cls ? ` class="${cls}"` : ''}>${f(sub, i, me.sub[i])}</td>`).join('');
+  const subTable = `<table class="grid subjtab" style="--n:${n}">
+      <tr><th class="lab">과목</th>${head}</tr>
+      <tr><th class="lab">범위</th>${cell(sub => esc(cleanRange(sub.range)) || '-', 'rng')}</tr>
+      <tr class="score"><th class="lab">점수</th>${cell((sub, i, x) => `<b>${f0(x.score)}</b>`)}</tr>
+      <tr><th class="lab">평균</th>${cell((sub, i, x) => f1(x.avg))}</tr>
+      <tr><th class="lab">과목 석차</th>${cell((sub, i, x) => x.rank || '-')}</tr>
+      <tr><th class="lab">최고 점수</th>${cell((sub, i, x) => f0(x.max))}</tr>
+      <tr><th class="lab">응시 인원</th>${cell((sub, i, x) => x.n + '명')}</tr>
     </table>`;
-  }).join('');
-  const groups = cu.rounds.map((r, k) => ({ label: (k + 1) + '회', bars: e.subjects.map((_, i) => ({ v: (r.scores[s.id] || [])[i], color: NM_COLORS[i % 3][0] })) }));
-  return `<section class="page rep-blue">
+  const h1 = Math.max(90, Math.round(125 + grow * 0.35)), h2 = Math.max(90, Math.round(135 + grow * 0.65));
+  const cw = Math.round(540 / n);   // 칸 폭에 맞춰 그려야 글씨가 작아지지 않는다
+  const charts = `<div class="subcharts" style="--n:${n}"><div class="sp"><span><i style="background:#3f78d1"></i>내 점수</span><span><i style="background:#c3c9d2"></i>평균</span></div>${e.subjects.map((sub, i) =>
+    `<div>${barChart([{ label: names[i], bars: [{ v: me.sub[i].score, color: col[i].bar }, { v: me.sub[i].avg, color: '#c3c9d2' }] }], max, cw, h1)}</div>`).join('')}</div>`;
+  /* 회차별 누적: 과목마다 점수·평균 두 줄, 회차가 열 */
+  const cum = `<table class="grid cum"><tr><th class="lab">과목</th>${cu.rounds.map((_, k) => `<th>${k + 1}회</th>`).join('')}</tr>${
+    e.subjects.map((sub, i) => `<tr class="cs"><th class="lab" style="background:${col[i].tint}">${esc(names[i])}</th>${sts.map(({ r }) => `<td><b>${f0((r.scores[s.id] || [])[i])}</b></td>`).join('')}</tr>
+      <tr class="ca"><th class="lab">평균</th>${sts.map(({ st }) => `<td>${f1(st.subs[i] ? st.subs[i].avg : null)}</td>`).join('')}</tr>`).join('')}</table>`;
+  const groups = cu.rounds.map((r, k) => ({ label: (k + 1) + '회', bars: e.subjects.map((_, i) => ({ v: (r.scores[s.id] || [])[i], color: col[i].bar })) }));
+  return `<section class="page rep-blue"><div class="pbody">
     <h1>누적모의고사 성적표 <small>${termLabel(e)} · ${cu.rounds.length}회차 (${monthOf(e)}/${+e.date.slice(8)})</small></h1>
     <div class="minis">${mini('이번 회 성적', me.value, me.rank, me.n)}${mini('누적 성적', mc.avg, mc.rank, mc.n)}
       <table class="mini"><tr class="h"><td>반명</td><td>이름</td></tr><tr><td>${esc(studentClass(db, s, e))}</td><td>${esc(s.name)}</td></tr></table></div>
-    <div class="subs">${blocks}</div>
+    ${subTable}
+    ${charts}
     <h2>회차별 누적 성적</h2>
     ${cum}
-    ${barChart(groups, max, 680, 115, e.subjects.map((x, i) => [x.name, NM_COLORS[i % 3][0]]))}
+    ${barChart(groups, max, 680, h2, e.subjects.map((x, i) => [names[i], col[i].bar]))}
     ${sayBox(db, e, s)}
-    ${(e.notice == null ? defaultNotice(e) : e.notice) ? `<div class="notice">${esc(e.notice == null ? defaultNotice(e) : e.notice)}</div>` : ''}
+    <div class="pfill"></div>
     ${logo()}
-  </section>`;
+  </div></section>`;
 }
+const reportCumul = (db, e, s) => fitHtml(g => buildCumul(db, e, s, g));
 
 function reportFor(db, e, s) {
   if (e.kind === 'nm') return reportCumul(db, e, s);

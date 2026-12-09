@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap');
 /* 화면 + A4 성적표 */
 * { box-sizing: border-box; }
-body { margin: 0; font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; font-size: 14.5px; line-height: 1.55; letter-spacing: -0.01em; color: #1d2430; background: #f4f6f9; -webkit-font-smoothing: antialiased; }
+body { margin: 0; font-family: 'Do', 'Malgun Gothic', sans-serif; font-size: 14.5px; line-height: 1.55; letter-spacing: -0.01em; color: #1d2430; background: #f4f6f9; -webkit-font-smoothing: antialiased; }
 h1, h2, h3, #top b { font-family: 'Know', 'Know Bold', 'Malgun Gothic', sans-serif; }
 h2 { margin: 4px 0 12px; font-size: 20px; }
 h3 { margin: 16px 0 8px; font-size: 15px; }
@@ -441,3 +441,90 @@ aside h4 { margin: 10px 0 4px; font-size: 12.5px; color: #1968b3; }
 /* 공지문자 */
 .ntc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0; }
 #ntcfold textarea { width: 100%; box-sizing: border-box; }
+
+/* 퇴원·신입 표시 (1209) */
+tr.outrow td { opacity: .55; }
+tr.outrow td:last-child, tr.outrow td:first-child { opacity: 1; }
+tr.outrow td:first-child label { text-decoration: line-through; color: #8a93a0; }
+em.out { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #fde8e4; color: #b4442f; }
+em.new { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #e0f3e6; color: #17703b; }
+button.outbtn { color: #b4442f; }
+button.undo { background: #fff; border: 1px solid #b4442f; color: #b4442f; }
+
+/* 분기표 2구역·최근 진도 (1209) */
+.list.term.ex th, .list.term.nm th { white-space: nowrap; }
+.list.term tr.total td { background: #f0f4fa; font-weight: bold; color: #24468a; }
+.list.term tr.total small { font-weight: normal; color: #6b7787; }
+table.lessons { width: 100%; }
+table.lessons th { width: 92px; text-align: center; vertical-align: top; background: #f3f5f8; border-top: 3px solid #c9d3e0; }
+table.lessons tr.first td { border-top: 3px solid #c9d3e0; }
+table.lessons td.pt { width: 44px; font-weight: bold; text-align: center; white-space: nowrap; }
+table.lessons td.pt.basic { color: #24468a; }
+table.lessons td.pt.adv { color: #b4442f; }
+
+/* 시험 범위표: 반별 색 카드 (1209) */
+.rcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; align-items: start; }
+.rcard { border: 2px solid var(--c); border-radius: 10px; overflow: hidden; background: #fff; }
+.rcard h4 { margin: 0; padding: 6px 12px; background: var(--c); color: #fff; font-size: 14px; }
+.rcard h4 small { font-weight: normal; opacity: .85; margin-left: 6px; }
+.rcard .rg { display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 6px 12px; border-top: 1px solid #d4dbe4; }
+.rcard .rg:nth-of-type(odd) { background: #f6f8fb; }
+.rcard .rg b.sj { color: var(--c); }
+.rcard .rg p { margin: 0 0 2px; line-height: 1.4; }
+.rcard .rg small { color: #7a8797; }
+.rcard button.plain { text-align: left; padding: 0; background: none; border: 0; font: inherit; color: #1d2430; cursor: pointer; }
+.rcard .empty { margin: 8px 12px; }
+.page.rep-range { padding: 10mm 10mm 8mm; }
+.page.rep-range h1 { margin-bottom: 6px; font-size: 21px; }
+.page.rep-range .rcards { grid-template-columns: repeat(3, 1fr); gap: 7px; font-size: 10px; }
+.page.rep-range .rcard h4 { font-size: 11px; padding: 3px 8px; }
+.page.rep-range .rcard .rg { grid-template-columns: 30px 1fr; padding: 3px 8px; gap: 4px; }
+
+/* ===== 성적표 A4 한 장 꽉 채우기 · 줄 맞춤 (1209) ===== */
+.page > .pbody { display: flex; flex-direction: column; height: 100%; }
+.pbody > .pfill { flex: 1 1 0; min-height: 0; }
+.page { font-family: 'Do', 'Malgun Gothic', sans-serif; }
+.page h1, .page h2, .page h3, .page .who b, .page .kpi b { font-family: 'Know', 'Do', 'Malgun Gothic', sans-serif; }
+.page .chart { font-size: 11.5px; fill: #4b5563; }
+.page .logo { position: absolute; right: 12mm; bottom: 6mm; }
+.page.rep-card { padding: 11mm 12mm 14mm; }
+.page.rep-card .pbody { gap: 0; }
+.page.rep-card .notice { font-size: 12.5px; line-height: 1.7; margin-top: 4px; margin-bottom: 4px; }
+.page.rep-card th small { font-weight: normal; color: #6b7787; font-size: 10.5px; margin-left: 3px; }
+.page.rep-card .grid th:first-child { width: 20%; }
+.page.rep-card td, .page.rep-card th { padding: 5px 8px; }
+
+/* 누적모의고사 성적표 */
+.page.rep-blue { padding: 10mm 11mm 14mm; }
+.page.rep-blue h1 { font-size: 24px; margin-bottom: 8px; }
+.page.rep-blue .minis { gap: 8px; margin-bottom: 10px; }
+.page.rep-blue .mini th, .page.rep-blue .mini td { padding: 5px 6px; font-size: 13px; }
+.rep-blue table.subjtab { table-layout: fixed; }
+.rep-blue table.subjtab .lab { width: 15%; background: #eef2f8; }
+.rep-blue table.subjtab th, .rep-blue table.subjtab td { padding: 5px 6px; border: 1px solid #b7c0cc; font-size: 12.5px; }
+.rep-blue table.subjtab td.rng { height: 2.9em; font-size: 11.5px; line-height: 1.35; word-break: keep-all; vertical-align: middle; }
+.rep-blue table.subjtab tr.score td { font-size: 20px; }
+.rep-blue .subcharts { display: grid; grid-template-columns: 15% repeat(var(--n), 1fr); margin-top: 4px; }
+.rep-blue .subcharts > div { min-width: 0; padding: 0 2px; }
+.rep-blue .subcharts .chart { margin-top: 0; }
+.rep-blue h2 { margin: 10px 0 4px; font-size: 16px; color: #2f5597; }
+.rep-blue table.cum { table-layout: fixed; }
+.rep-blue table.cum .lab { width: 15%; background: #eef2f8; }
+.rep-blue table.cum th, .rep-blue table.cum td { padding: 3px 6px; border: 1px solid #b7c0cc; font-size: 12.5px; }
+.rep-blue table.cum tr.cs td { font-size: 15px; }
+.rep-blue table.cum tr.ca td, .rep-blue table.cum tr.ca th { font-size: 11px; color: #5b6573; background: #fafbfc; }
+.rep-blue .chart { margin-top: 6px; }
+
+/* 반 성적표 */
+.page.rep-sum { padding: 10mm 11mm 14mm; }
+.page.rep-sum h1 { font-size: 23px; }
+.page.rep-sum table.grid th, .page.rep-sum table.grid td { font-size: 12px; }
+.rep-blue .subcharts .sp { display: flex; flex-direction: column; justify-content: flex-start; gap: 3px; padding: 10px 4px 0 2px; font-size: 11px; color: #4b5563; }
+.rep-blue .subcharts .sp i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+.page.rep-card { padding-bottom: 17mm; }
+.page.rep-blue { padding-bottom: 17mm; }
+.page.rep-sum { padding-bottom: 17mm; }
+.page.rep-sum table.grid td, .page.rep-sum table.grid th { padding-top: calc(3px + var(--pad, 0px)); padding-bottom: calc(3px + var(--pad, 0px)); }
+.rcard .rg { grid-template-columns: 3.6em 1fr; }
+.rcard .rg .sj { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; padding-right: 4px; }
+.page.rep-range .rcard .rg { grid-template-columns: 3.8em 1fr; }

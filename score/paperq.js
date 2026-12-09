@@ -134,28 +134,59 @@ function pqPaint() {
 }
 
 /* ── 범위표 ── */
+const PQ_FAM_COLOR = { GS: '#1968b3', FIT: '#2e8b57', BM: '#d9822b', GSTOP: '#7c3aed' };
+
+/* 반마다 카드 하나(위에 반 색 띠). 시험지 버전(V1~V3)은 구분하지 않고, 같은 범위는 한 줄로 합쳐 본 달을 모아 적는다 */
+function rangeCards(list, kind) {
+  return list.map(c => {
+    const papers = pqPapers(c).filter(p => p.kind === kind);
+    const subjects = [...new Set(papers.map(p => p.subj))].sort((a, b) => a.localeCompare(b, 'ko'));
+    const body = subjects.length ? subjects.map(s => {
+      /* 버전(V1~V3)은 범위가 같으므로 가장 새 버전의 글 하나만 보이고, 본 달은 모든 버전을 모은다 */
+      const mine = papers.filter(x => x.subj === s).sort((a, b) => (a.ver || 1) - (b.ver || 1));
+      const p = mine[mine.length - 1], months = new Set(mine.flatMap(x => x.months));
+      const text = String(p.range || '').replace(/^\s*\d+\s*[.．]\s*/, '').replace(/\s+/g, ' ').trim();
+      return `<div class="rg"><b class="sj">${esc(s)}</b><div><p><button class="plain" data-pqopen="${esc([c.key, s, kind, p.ver].join('/'))}" title="문항 보기">${esc(text)}</button>${months.size ? ` <small>${[...months].sort((a, b) => a - b).join('·')}월</small>` : ''}</p></div></div>`;
+    }).join('') : `<p class="empty">${PQ.year}년 ${PQ_KIND[kind]} 시험지가 없습니다</p>`;
+    return `<div class="rcard" style="--c:${PQ_FAM_COLOR[c.fam] || '#556'}"><h4>${esc(pqLabel(c))} <small>${esc(pqDays(c))}</small></h4>${body}</div>`;
+  }).join('');
+}
+
 function viewRange() {
   if (!PQ) return pqEmpty();
   const kind = view.pk === '분기' ? '분기' : '학평';
   let list = pqCourses();
   if (window.ME && !view.pall) list = list.filter(c => c.mine).length ? list.filter(c => c.mine) : list;
-  const vers = [1, 2, 3];
-  const rows = list.map(c => {
-    const papers = pqPapers(c).filter(p => p.kind === kind);
-    const subjects = [...new Set(papers.map(p => p.subj))].sort((a, b) => a.localeCompare(b, 'ko'));
-    const head = `<th rowspan="${subjects.length || 1}">${esc(pqLabel(c))}<br><small>${esc(pqDays(c))}</small></th>`;
-    if (!subjects.length) return `<tr>${head}<td colspan="4" class="empty">${PQ.year}년 ${PQ_KIND[kind]} 시험지가 없습니다</td></tr>`;
-    return subjects.map((s, i) => `<tr>${i ? '' : head}<td class="sj">${esc(s)}</td>${vers.map(v => {
-      const p = papers.find(x => x.subj === s && (x.ver || 1) === v);
-      return p ? `<td><button class="plain" data-pqopen="${esc([c.key, s, kind, p.ver].join('/'))}" title="문항 보기">${esc(p.range)}</button><small>${pqMonths(p)}</small></td>` : '<td></td>';
-    }).join('')}</tr>`).join('');
-  }).join('');
   return `<p class="tabs">${Object.entries(PQ_KIND).map(([k, v]) => `<button data-pk="${k}" class="${k === kind ? 'on' : ''}">${v}</button>`).join('')}
-    ${window.ME ? `<button data-pall="${view.pall ? '' : '1'}">${view.pall ? '내 반만' : '전체 반'}</button>` : ''}</p>
-    <p class="empty">${PQ.year}년 시험지에 적힌 범위입니다. 아래 작은 글씨는 그 버전을 본 달, 범위를 누르면 문항이 열립니다.</p>
-    <div class="planwrap"><table class="list ranges"><tr><th>반</th><th>과목</th>${vers.map(v => `<th>V${v}</th>`).join('')}</tr>${rows}</table></div>${pqOwnerRow()}`;
+    ${window.ME ? `<button data-pall="${view.pall ? '' : '1'}">${view.pall ? '내 반만' : '전체 반'}</button>` : ''}
+    <button data-rangeprint="${kind}">한 장으로 인쇄·이미지</button></p>
+    <p class="empty">${PQ.year}년 시험지에 적힌 범위입니다. 반 색: <b style="color:#1968b3">GS</b> · <b style="color:#2e8b57">FIT</b> · <b style="color:#d9822b">MM</b> · <b style="color:#7c3aed">GSTOP</b>. 범위를 누르면 문항이 열리고, 작은 글씨는 시험 본 달입니다.</p>
+    <div class="rcards">${rangeCards(list, kind)}</div>${pqOwnerRow()}`;
 }
 
+/* 범위표를 A4 한 장에 맞춰 미리보기(인쇄 / 이미지) */
+function showRangePage(kind) {
+  let list = pqCourses();
+  if (window.ME && !view.pall) list = list.filter(c => c.mine).length ? list.filter(c => c.mine) : list;
+  $('#print').innerHTML = `<div class="printbar"><b>시험 범위표</b> <button class="primary" data-doprint>인쇄 / PDF 저장</button> <button data-closeprint>닫기</button>
+    <span>인쇄 창에서 '대상: PDF로 저장', '배경 그래픽' 켜기</span></div>
+    <section class="page rep-range"><h1>${PQ.year}년 ${PQ_KIND[kind]} 시험 범위 <small>CMS 서초센터</small></h1><div class="rfit"><div class="rcards">${rangeCards(list, kind)}</div></div></section>`;
+  document.body.classList.add('previewing');
+  const page = document.querySelector('.rep-range'), fit = page.querySelector('.rfit');
+  const room = page.clientHeight - fit.offsetTop - 40;
+  let lo = 0.4, hi = 1.8;   // 한 장에 딱 맞는 배율을 이분법으로
+  for (let i = 0; i < 9; i++) {
+    const mid = (lo + hi) / 2;
+    fit.style.zoom = mid;
+    if (fit.getBoundingClientRect().height <= room) lo = mid; else hi = mid;
+  }
+  fit.style.zoom = lo;
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-rangeprint]');
+  if (b) showRangePage(b.dataset.rangeprint);
+});
 /* ── 문항 분석 ── */
 function pqPicked() {
   const courses = pqCourses().filter(c => pqPapers(c).length);

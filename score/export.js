@@ -144,9 +144,12 @@ async function pagePng(html) {
     to[i].setAttribute('style', KEEP.map(p => p + ':' + cs.getPropertyValue(p)).join(';'));
   });
   box.remove();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(clone)}</foreignObject></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><style xmlns="http://www.w3.org/1999/xhtml">${window.FONT_CSS || ''}</style>${new XMLSerializer().serializeToString(clone)}</foreignObject></svg>`;
   const img = new Image();
   await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('그림 변환 실패')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+  /* 글꼴이 그림 안에서 다 읽힐 때까지 한 번 그려 보고 기다린 뒤 다시 그린다 */
+  if (img.decode) await img.decode().catch(() => {});
+  await new Promise(ok => setTimeout(ok, 120));
   const canvas = document.createElement('canvas');
   canvas.width = w * 2; canvas.height = h * 2;
   const g = canvas.getContext('2d');

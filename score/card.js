@@ -65,10 +65,10 @@ function cardExams(key) {
 const examName = e => `${md(e.date)} ${KINDS[e.kind].label}`;
 const fullMark = e => stats(e).useSum ? e.subjects.reduce((a, x) => a + x.max, 0) : e.subjects[0].max;
 
-function scoreBars(e, list) {
+function scoreBars(e, list, h = 230) {
   const st = stats(e), got = list.filter(s => st.of(s.id).value != null);
   if (!got.length) return '';
-  const w = 680, h = 230, max = fullMark(e);
+  const w = 680, max = fullMark(e);
   const here = mean(got.map(s => st.of(s.id).value));
   const all = mean(Object.keys(e.scores).map(id => st.of(id).value).filter(v => v != null));
   const L = 34, T = 28, B = 28, pw = w - L - 6, ph = h - T - B, Y = v => T + ph - ph * Math.min(v, max) / max;
@@ -87,13 +87,13 @@ function scoreBars(e, list) {
 }
 
 /* 같은 종류 시험에서 반 평균의 흐름 */
-function classTrend(e, key) {
+function classTrend(e, key, h = 150) {
   const list = cardExams(key).filter(x => x.kind === e.kind && x.date <= e.date).slice(0, 8).reverse().map(x => {
     const st = stats(x), vals = cardMembers(x, key).map(s => st.of(s.id).value).filter(v => v != null);
     return vals.length ? { label: md(x.date), v: mean(vals) / fullMark(x) * 100 } : null;
   }).filter(Boolean);
   if (list.length < 2) return '';
-  const w = 680, h = 150, L = 34, T = 20, B = 24, pw = w - L - 6, ph = h - T - B;
+  const w = 680, L = 34, T = 20, B = 24, pw = w - L - 6, ph = h - T - B;
   const X = i => L + pw * (i + 0.5) / list.length, Y = v => T + ph - ph * v / 100;
   let g = '';
   [0, 50, 100].forEach(v => { g += `<line x1="${L}" x2="${w - 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eceff3"/><text x="${L - 6}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`; });
@@ -102,16 +102,23 @@ function classTrend(e, key) {
   return `<h2>반 평균 흐름 <small>${KINDS[e.kind].label} · 100점 환산</small></h2><svg class="chart" viewBox="0 0 ${w} ${h}" width="100%">${g}</svg>`;
 }
 
-function classSheet(e, key) {
+/* 반 성적표도 A4 한 장에 꽉 차게(report.js fitHtml) */
+const classSheet = (e, key) => fitHtml(g => buildClassSheet(e, key, g));
+function buildClassSheet(e, key, grow) {
   const c = db.classes[key], st = stats(e), list = cardMembers(e, key).filter(s => st.of(s.id).has);
-  return `<section class="page rep-sum">
+  const trend = list.length > 22 ? '' : classTrend(e, key, Math.max(90, Math.round(150 + Math.min(grow, 120) * 0.35)));
+  /* 남는 높이는 그래프(최대 330)에 먼저, 그래도 남으면 표 줄 높이에 나눠 준다 */
+  const chartGrow = Math.min(grow, 160), rest = Math.max(0, grow - 160);
+  const pad = Math.min(22, Math.round(rest / ((list.length + 1) * 2)));
+  return `<section class="page rep-sum"><div class="pbody">
     <h1>${esc(classLabel(c))} 반 성적표 <small>${e.date} ${KINDS[e.kind].label} · 담임 ${esc(c.teacher)} · 응시 ${list.length}명</small></h1>
-    ${scoreBars(e, list)}
-    <table class="grid${list.length > 14 ? ' tight' : ''}"><tr><th>이름</th>${e.subjects.map(x => `<th>${esc([x.range, x.name].filter(Boolean).join(' '))}</th>`).join('')}<th>${st.useSum ? '총점' : '평균'}</th><th>석차</th></tr>
+    ${scoreBars(e, list, Math.max(150, Math.round(230 + chartGrow * (trend ? 0.65 : 1))))}
+    <table class="grid${list.length > 14 ? ' tight' : ''}" style="--pad:${pad}px"><tr><th>이름</th>${e.subjects.map(x => `<th>${esc([x.range, x.name].filter(Boolean).join(' '))}</th>`).join('')}<th>${st.useSum ? '총점' : '평균'}</th><th>석차</th></tr>
     ${list.map(s => { const m = st.of(s.id); return `<tr><td>${esc(s.name)}</td>${m.sub.map(x => `<td>${f0(x.score)}</td>`).join('')}<td><b>${f1(m.value)}</b></td><td>${m.rank ? m.rank + ' / ' + m.n : '-'}</td></tr>`; }).join('')}</table>
-    ${list.length > 22 ? '' : classTrend(e, key)}
+    ${trend}
+    <div class="pfill"></div>
     ${logo()}
-  </section>`;
+  </div></section>`;
 }
 
 function viewCard() {
@@ -152,6 +159,8 @@ function cardClass(c) {
     <table class="list cardlist"><tr><th><input type="checkbox" id="cpickall" checked></th><th>이름</th><th>점수</th><th>선생님 한마디</th><th></th></tr>${rows}</table>
     <div class="pickbar"><b>개인 성적표</b> <span id="cpicked">${have.filter(s => (view.cpick || {})[s.id] !== false).length}명</span>
       <button class="primary" data-cx="view">미리보기</button> <button data-cx="zip">이미지로 한 번에 받기</button> <button data-cx="print">PDF 저장·인쇄</button></div>
+    <div class="pickbar xl"><b>엑셀로 꺼내기</b> <span>사이트에 넣은 이 시험 점수·석차를 예전 엑셀 성적입력 양식 그대로 내려받습니다</span>
+      <button class="primary" data-xlsx data-eid="${e.id}">엑셀 성적표 꺼내기 (.xlsx)</button></div>
     ${cardSettings(e)}`;
 }
 

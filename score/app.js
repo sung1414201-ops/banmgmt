@@ -17,6 +17,8 @@ let teacher = localStorage.getItem('seochoScore.teacher') || '';
   const o = applyOld(db, window.OLD);
   if (o.applied) notes.push(`지난 분기 시험 ${o.applied}건을 넣었습니다(실험용, 날짜는 그 달 15일).`);
   if (o.skipped.length) notes.push('넣지 못한 것: ' + o.skipped.join(' / '));
+  const cl = cleanOldMix(db, window.OLD);
+  if (cl) notes.push(`다른 반(대치 등) 학생 점수 ${cl}건을 이 반 성적에서 뺐습니다.`);
   const a = applyAuto(db, window.AUTO);
   mfBaseline(db, window.AUTO);
   db.courses = db.courses || {};
@@ -313,9 +315,17 @@ function twoSlots(e, vals) {
   });
 }
 
+/* 분기 누적표를 둘로 나눈다: 누적모의고사 / 학력평가·분기고사(총학 평균 포함) */
 function termTable(c, list, title) {
   const done = list.filter(e => scored(e));
   if (!done.length) return '';
+  if (title) return termBlock(c, done, title, done.some(e => e.kind !== 'nm'));
+  const nm = done.filter(e => e.kind === 'nm'), ex = done.filter(e => e.kind !== 'nm');
+  return (nm.length ? termBlock(c, nm, '누적모의고사 <small>기본 / 심화</small>', false) : '')
+    + (ex.length ? termBlock(c, ex, '학력평가·분기고사 <small>기본 / 심화</small>', true) : '');
+}
+
+function termBlock(c, done, title, withTotal) {
   const ids = new Set(done.flatMap(e => Object.keys(e.scores).filter(id => nums(e.scores[id]).length)));
   Object.values(db.students).forEach(s => { if (s.status === '재원' && s.classes.includes(c.key)) ids.add(s.id); });
   const rows = [...ids].map(id => db.students[id]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -330,17 +340,27 @@ function termTable(c, list, title) {
   const width = Math.max(2, ...done.map(e => twoSlots(e, []).length));
   const avg = values => [...Array(width).keys()].map(i => mean(nums(values.map(v => v[i]))));
   const of = (e, id) => twoSlots(e, e.scores[id] || []);
-  return `<h3>${title || '분기 누적 <small>기본 / 심화</small>'}</h3><div class="wide"><table class="list term"><tr><th>이름</th>${head}<th>분기 평균</th></tr>
-    ${rows.map(s => `<tr><td>${esc(s.name)}</td>${done.map(e => `<td>${cell(of(e, s.id))}</td>`).join('')}<td><b>${cell(avg(done.map(e => of(e, s.id))))}</b></td></tr>`).join('')}
-    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cell(twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td></td></tr></table></div>`;
+  const total = withTotal ? `<tr class="foot total"><td>총학 평균<br><small>서초+대치</small></td>${done.map(e => {
+    const t = paperTotals(c, e);
+    return `<td>${t ? cell(twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
+  }).join('')}<td></td></tr>` : '';
+  return `<h3>${title}</h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}</th></tr>
+    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td>${esc(s.name)}${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cell(of(e, s.id))}</td>`).join('')}<td><b>${cell(avg(done.map(e => of(e, s.id))))}</b></td></tr>`; }).join('')}
+    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cell(twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td></td></tr>${total}</table></div>`;
 }
 
+/* 최근 진도: 날짜마다 기본 / 심화 한 줄씩. 같은 날짜는 한 번만 적는다 */
 function lessonList(c) {
-  const mine = (window.LESSONS || []).filter(l => db.classes[l.cls] && db.classes[l.cls].gid === c.gid && (l.progress || '').trim())
-    .sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 5);
-  return mine.length ? `<h3>최근 진도 <small>업무보고</small></h3><table class="list">${mine.map(l => `<tr><td>${esc(l.date)}</td><td>${esc(l.course)}</td><td>${esc(l.progress)}</td></tr>`).join('')}</table>` : '';
+  const mine = (window.LESSONS || []).filter(l => db.classes[l.cls] && db.classes[l.cls].gid === c.gid && (l.progress || '').trim());
+  const days = [...new Set(mine.map(l => l.date))].sort().reverse().slice(0, 5);
+  if (!days.length) return '';
+  const line = (date, part) => [...new Set(mine.filter(l => l.date === date && (l.part === 'adv') === (part === 'adv')).map(l => l.progress.trim()))].join(' · ');
+  const body = days.map(d => {
+    const parts = [['basic', '기본'], ['adv', '심화']].map(([k, label]) => [label, k, line(d, k)]).filter(x => x[2]);
+    return parts.map(([label, k, text], i) => `<tr class="${i ? '' : 'first'}">${i ? '' : `<th rowspan="${parts.length}">${dayLabel(d)}</th>`}<td class="pt ${k}">${label}</td><td>${esc(text)}</td></tr>`).join('');
+  }).join('');
+  return `<h3>최근 진도 <small>업무보고</small></h3><table class="list lessons">${body}</table>`;
 }
-
 function viewGrade() {
   const k = view.page, gs = KINDS[k].grades;
   if (!gs.includes(view.grade)) view.grade = gs[gs.length - 1];
@@ -377,7 +397,7 @@ function roundBox(k, gs) {
 
 function viewEntry() {
   const e = db.exams.find(x => x.id === view.exam);
-  let room = roomOf(db, e);
+  let room = roomOf(db, e, true);
   /* 학년별 시험: 반별로 묶어 반 이름 → 학생 이름 순. 반 탭으로 한 반씩 볼 수 있다 */
   let classTabs = '';
   const classOf = s => mainClass(db, s);
@@ -420,10 +440,10 @@ function viewEntry() {
     ${classTabs}<p class="blankbar"><button class="todo" data-blank></button></p>
     <p class="hint">${window.firebase ? '노란 칸에 점수를 쓰고 아래 <b>[저장하기]</b>를 누르세요. 다른 화면으로 가도 저장됩니다.' : '노란 칸에 점수를 쓰면 바로 저장됩니다.'} Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
     <table class="list entry"><tr><th><label><input type="checkbox" id="pickall"> 이름</label></th>${e.cls ? '<th>학년</th>' : ''}${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${stats(e).useSum ? '총점' : '평균'}</th><th>석차</th><th></th></tr>
-    ${room.map((s, r) => `${head(s)}<tr data-sid="${s.id}" data-g="${esc((classOf(s) || {}).key || '-')}"><td><label><input type="checkbox" class="pick" ${(view.pick || {})[s.id] ? 'checked' : ''}> ${esc(s.name)}</label>${s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : ''}</td>
+    ${room.map((s, r) => `${head(s)}<tr data-sid="${s.id}" data-g="${esc((classOf(s) || {}).key || '-')}"${isOutIn(e, s.id) ? ' class="outrow"' : ''}><td><label><input type="checkbox" class="pick" ${(view.pick || {})[s.id] ? 'checked' : ''}> ${esc(s.name)}</label>${isOutIn(e, s.id) ? ' <em class="out">퇴원</em>' : s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : isNewIn(s, e) ? ' <em class="new">신입</em>' : ''}</td>
       ${e.cls ? `<td>${gradeLabel(s.grade)}</td>` : ''}
       ${e.subjects.map((_, i) => `<td><input class="score num" inputmode="decimal" data-r="${r}" data-i="${i}" value="${(e.scores[s.id] || [])[i] ?? ''}" placeholder="입력"></td>`).join('')}
-      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-show="${s.id}">미리보기</button> <button data-png="${s.id}">받기</button></td></tr>`).join('')}
+      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-show="${s.id}">미리보기</button> <button data-png="${s.id}">받기</button> ${e.cls ? `<button data-out="${s.id}" class="${isOutIn(e, s.id) ? 'undo' : 'outbtn'}">${isOutIn(e, s.id) ? '퇴원 취소' : '퇴원'}</button>` : ''}</td></tr>`).join('')}
     <tr class="foot"><td colspan="${e.cls ? 2 : 1}">${e.cls ? '반' : '학년'} 평균</td>${e.subjects.map((_, i) => `<td class="avg" data-i="${i}"></td>`).join('')}<td colspan="3" class="n"></td></tr></table>
     <div class="pickbar"><b>성적표</b> <span id="picked"></span>
       <button class="primary" data-rep="view">미리보기</button> <button data-rep="png">이미지로 한 번에 받기</button> <button data-rep="print">PDF 저장·인쇄</button></div>
@@ -582,8 +602,17 @@ function viewBackup() {
     <p class="banner">${window.firebase ? '점수와 문자 기록은 온라인 저장소에 저장됩니다. 일주일에 한 번쯤 백업 파일을 내려받아 D드라이브에 보관하세요. 학생 이름·점수가 들어 있으니 다른 곳에 올리지 마세요.' : '지금은 점수와 문자 기록이 <b>이 PC의 이 브라우저에만</b> 저장됩니다. 입력한 날에는 백업 파일을 내려받아 두세요.'}</p>
     <p>마지막 백업: ${db.backupAt || '없음'} · 시험 ${db.exams.length}건</p>
     <p><button class="primary" data-backup>백업 파일 내려받기</button></p>
-    <p>백업에서 되돌리기 <input type="file" id="restore" accept=".json"></p>`;
+    <p>백업에서 되돌리기 <input type="file" id="restore" accept=".json"></p>
+    <h3>📤 엑셀로 꺼내기</h3>
+    <p class="hint">사이트에 입력한 시험 점수를 예전 엑셀 성적입력 양식으로 내려받습니다. 시험을 고르고 버튼을 누르세요. (반별 성적표 화면에도 같은 버튼이 있습니다.)</p>
+    <p><select id="xlexam">${db.exams.filter(x => scored(x)).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 150).map(x => `<option value="${x.id}">${esc(examTitle(x))}</option>`).join('')}</select>
+      <button class="primary" id="xlgo">엑셀로 꺼내기</button></p>`;
 }
+document.addEventListener('click', ev => {
+  if (!ev.target.closest || !ev.target.closest('#xlgo')) return;
+  const e = db.exams.find(x => x.id === $('#xlexam').value);
+  if (e) examXlsx(e);
+});
 
 /* 선생님 목록은 바깥을 누르면 닫는다 */
 document.addEventListener('click', ev => { const p = $('#teachers details[open]'); if (p && !p.contains(ev.target)) p.open = false; }, true);
@@ -682,8 +711,16 @@ document.addEventListener('click', ev => {
     const key = $('#newstu').value.trim();
     if (!/^[가-힣A-Za-z]+\d{1,2}$/.test(key)) { alert('이름 뒤에 학년 숫자를 붙여 주세요. 예: 홍길동8 (중2)'); return; }
     const s = addStudent(db, key, true);
+    if (!s.joined) s.joined = today();
     if (s.manual && e.cls && !s.classes.includes(e.cls)) s.classes.push(e.cls);
     if (!e.extra.includes(s.id)) e.extra.push(s.id);
+    save();
+  }
+  else if (d.out) {
+    const s = db.students[d.out], on = !isOutIn(e, d.out);
+    if (!s) return;
+    if (on && !confirm(`${s.name} 학생을 퇴원 처리할까요?\n이번 분기 평균·인원에서 빠지고, 점수 기록은 남습니다. 언제든 '퇴원 취소'로 되돌릴 수 있습니다.`)) return;
+    setOut(db, s, on);
     save();
   }
   else if (d.show) return showReports([d.show]);
