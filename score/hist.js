@@ -135,13 +135,15 @@ function histRelabel(db, H) {
   let n = 0;
   db.exams.forEach(e => {
     if (!e.cls || !db.classes[e.cls] || db.classes[e.cls].hist) return;
-    const term = termInfo(e.date, 2).key, ti = T.findIndex(t => t.key === term);
-    if (ti < 0 || ti >= last) return;
+    const term = termInfo(e.date, 2).key; let ti = T.findIndex(t => t.key === term);
+    const fitNov = ti === last && +e.date.slice(5, 7) === 11 && /^(FIT|MM|BM)/.test(db.classes[e.cls].name);
+    if (fitNov) ti -= 1;
+    if (ti < 0 || (ti >= last && !fitNov)) return;
     const tally = {};
     Object.entries(e.scores).forEach(([id, v]) => {
       const s = byId[id];
       if (!s || !nums(v || []).length) return;
-      ((H.by[s.key] || {})[term] || []).forEach(i => { const hk = kmap[ti][i]; if (hk) tally[hk] = (tally[hk] || 0) + 1; });
+      ((H.by[s.key] || {})[T[ti].key] || []).forEach(i => { const hk = kmap[ti][i]; if (hk && (!fitNov || /^(FIT|MM|BM)/.test(db.classes[hk].name))) tally[hk] = (tally[hk] || 0) + 1; });
     });
     const top = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
     if (!top || top[1] * 2 < Object.keys(e.scores).length) return;
@@ -151,17 +153,34 @@ function histRelabel(db, H) {
   return n;
 }
 
-/* 지난 성적표(엑셀) 한 장이 속한 그때 반: 그 분기 개강명단의 반 중 이름이 가장 많이 겹치는 반(담임이 같으면 우선).
-   명단에 이름이 없는 학생(그만둔 학생 등)도 세려고 db 학생이 아니라 개강명단의 이름으로 맞춘다. */
+/* 지난 성적표(엑셀) 한 장이 속한 그때 반.
+   - 후보: 그 시험이 든 분기(2개월) 개강명단의 반. FIT 는 석 달인 반이 많아 5월·11월 시험(석 달째)은 앞 분기 명단도 본다.
+     (FIT 중에도 3-2 처럼 두 달인 반이 있으므로 개월 수로 정하지 않고, 파일에 적힌 반 이름과 학생 겹침으로 고른다.)
+   - 점수: 학생 겹침 수 + 파일의 반 표시(ban)와 이름이 같으면 크게 가산 + 담임 같으면 약간 + 시험이 든 분기 명단이면 약간. */
 function histClassOf(db, r) {
   const H = histData();
   if (!H || !window.__histKmap) return null;
-  const term = termInfo(r.date, 2).key, ti = H.terms.findIndex(t => t.key === term);
-  if (ti < 0 || ti >= H.terms.length - 1) return null;
+  const term = termInfo(r.date, 2).key; let ti = H.terms.findIndex(t => t.key === term);
+  const novFit = ti === H.terms.length - 1 && +r.date.slice(5, 7) === 11 && r.rows.some(p => /^(FIT|MM|BM)/.test(String(p.ban || '')));
+  if (novFit) ti -= 1;   // FIT 는 9월 개강 분기가 11월까지(12월 개강 전)
+  if (ti < 0 || (ti >= H.terms.length - 1 && !novFit)) return null;
   const names = new Set(r.rows.map(p => plainName(p.name)));
-  const found = H.terms[ti].classes.map((c, ci) => ({ c, hk: window.__histKmap[ti][ci] })).filter(x => x.hk && !special(x.c.name)).map(x => ({
-    hk: x.hk, n: x.c.members.filter(m => names.has(plainName(m.replace(/\d+$/, '')))).length, t: x.c.teacher === r.teacher ? 1 : 0 }))
-    .filter(x => x.n).sort((a, b) => b.n - a.n || b.t - a.t)[0];
+  const tally = {};
+  r.rows.forEach(p => { const b = String(p.ban || '').replace(/\(.*$/, '').trim(); if (b) tally[b] = (tally[b] || 0) + 1; });
+  const ban = (Object.entries(tally).sort((a, b) => b[1] - a[1])[0] || [''])[0];
+  const month = +r.date.slice(5, 7), tis = [ti];
+  if (month === 5 && ti > 0) tis.push(ti - 1);
+  const cands = [];
+  tis.forEach(k => H.terms[k].classes.forEach((c, ci) => {
+    const hk = window.__histKmap[k][ci];
+    if (!hk || special(c.name)) return;
+    const n = c.members.filter(m => names.has(plainName(m.replace(/\d+$/, '')))).length;
+    if (!n) return;
+    const same = ban && c.name.replace(/\(.*$/, '').trim() === ban;
+    if (k !== ti && !/^(FIT|MM|BM)/.test(c.name)) return;
+    cands.push({ hk, n, score: n + (same ? 1000 : 0) + (c.teacher === r.teacher ? 2 : 0) + (k === ti ? 1 : 0), t: c.teacher === r.teacher ? 1 : 0 });
+  }));
+  const found = cands.sort((a, b) => b.score - a.score)[0];
   if (!found) return null;
   return { cls: found.hk, bad: found.n * 3 < names.size && !(found.t && found.n >= 3) };
 }
