@@ -299,6 +299,7 @@ function listenChanges() {
     let first = true;
     col().where('st', '>', from).onSnapshot({ includeMetadataChanges: true }, snap => {
       if (snap.metadata && snap.metadata.fromCache) return;
+      USE.add('r', snap.docChanges().length);
       const fresh = [];
       snap.docs.forEach(x => { if (!x.metadata.hasPendingWrites && keepDoc(x.id, x.data())) fresh.push(x.id); });
       if (fresh.length) cacheSave();
@@ -557,12 +558,59 @@ function gate(html) {
 }
 const syncState = t => { const e = document.getElementById('sync'); if (e) e.textContent = t; if (typeof saveBadge === 'function') saveBadge(t); };
 
+/* ── 사용량 세기: 이 기기가 오늘 Firebase 를 몇 번 읽고 썼는지(화면 표시용, 저장소에는 쓰지 않는다) ──
+   무료 한도는 하루 읽기 5만·쓰기 2만(전체 기기 합). 전체 합계는 Firebase 콘솔 → Firestore → 사용량에서 본다. */
+const USE_KEY = 'seochoScore.use';
+const USE = {
+  load() { try { return JSON.parse(localStorage.getItem(USE_KEY)) || {}; } catch (e) { return {}; } },
+  day() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); },
+  add(kind, n) {
+    if (!n) return;
+    const all = USE.load(), d = USE.day(), row = all[d] || { r: 0, w: 0 };
+    row[kind] += n; all[d] = row;
+    Object.keys(all).sort().slice(0, -14).forEach(k => delete all[k]);   // 14일만 남긴다
+    clearTimeout(USE.t);
+    USE.t = setTimeout(() => { try { localStorage.setItem(USE_KEY, JSON.stringify(all)); } catch (e) {} }, 1500);
+    USE.mem = all;
+  },
+  wrap(proto, name, kind, count) {
+    if (!proto || !proto[name] || proto[name].__use) return;
+    const orig = proto[name];
+    proto[name] = function () {
+      const out = orig.apply(this, arguments);
+      if (count && out && out.then) out.then(r => USE.add(kind, count(r)), () => {});
+      else if (!count) USE.add(kind, 1);
+      return out;
+    };
+    proto[name].__use = true;
+  },
+  start() {
+    try {
+      const f = firebase.firestore;
+      USE.wrap(f.DocumentReference.prototype, 'get', 'r', () => 1);
+      USE.wrap(f.Query.prototype, 'get', 'r', r => Math.max(1, (r && r.size) || 0));
+      ['set', 'update', 'delete'].forEach(n => USE.wrap(f.DocumentReference.prototype, n, 'w'));
+      USE.wrap(f.Transaction.prototype, 'get', 'r', () => 1);
+      ['set', 'update', 'delete'].forEach(n => { USE.wrap(f.Transaction.prototype, n, 'w'); USE.wrap(f.WriteBatch.prototype, n, 'w'); });
+    } catch (e) { /* 세기 실패는 앱 동작과 무관 */ }
+  },
+  html() {
+    const all = USE.mem || USE.load(), days = Object.keys(all).sort().reverse();
+    if (!days.length) return '';
+    const row = d => `<tr><td>${d}</td><td>${all[d].r.toLocaleString()}</td><td>${all[d].w.toLocaleString()}</td></tr>`;
+    return `<details class="fold"><summary>📊 Firebase 사용량 <small>이 기기 기준 · 오늘 읽기 ${(all[USE.day()] || { r: 0 }).r.toLocaleString()} · 쓰기 ${(all[USE.day()] || { w: 0 }).w.toLocaleString()}</small></summary>
+      <table class="list"><tr><th>날짜</th><th>읽기</th><th>쓰기</th></tr>${days.map(row).join('')}</table>
+      <p class="hint">무료 한도는 하루 읽기 5만·쓰기 2만(모든 기기 합계)입니다. 전체 합계는 Firebase 콘솔 → Firestore → 사용량에서 확인하세요. 이 표는 이 컴퓨터에서 쓴 양만 셉니다.</p></details>`;
+  }
+};
+window.usageHtml = () => USE.html();
 async function cloudInit() {
   gate('<p class="hint">불러오는 중…</p>');
   try {
     if (!window.firebase) for (const f of ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js']) await loadScript(FB_CDN + f);
     firebase.initializeApp(FIREBASE_CONFIG);
     const store = firebase.firestore();
+    USE.start();
     FB = { auth: firebase.auth(), store, col: 'banmgmt', get meta() { return col().doc('score_meta'); }, chunk: i => col().doc('score_chunk_' + i),
       logDoc: (month, i) => col().doc(`score_log_${month}_${i}`) };
     FB.auth.onAuthStateChanged(u => { if (u) cloudStart(); else cloudLogin(); });
