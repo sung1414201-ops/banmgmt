@@ -195,7 +195,7 @@ function buildCard(db, e, s, grow) {
       <tr><th>과목</th>${names.map(x => `<th>${esc(x)}</th>`).join('')}</tr>
       <tr class="mine"><th>내 점수</th>${me.sub.map(x => `<td>${f0(x.score)}</td>`).join('')}</tr>
       ${row('전체 평균', me.sub.map(x => f1(x.avg)))}
-      ${total ? row('총학 평균 <small>서초+대치</small>', total.map(x => x ? f1(x.avg) : '-')) : ''}
+      ${total ? row('시험지 전체 평균 <small>서초+대치</small>', total.map(x => x ? f1(x.avg) : '-')) : ''}
       <tr><th>평균 대비</th>${me.sub.map(x => { const d = x.score == null || x.avg == null ? null : x.score - x.avg; return `<td class="${tone(d)}">${signed(d)}</td>`; }).join('')}</tr>
       ${row('최고 점수', me.sub.map(x => f0(x.max)))}
       ${row('과목 석차', me.sub.map(x => x.rank ? `${x.rank} / ${x.n}명` : '-'))}

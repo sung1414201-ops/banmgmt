@@ -92,7 +92,8 @@ function viewCheck() {
       <td>${old.map(x => `<div class="ck"><b>${md2(x.d)}</b> <small>${esc(x.list.join(', '))}</small></div>`).join('') || '-'}</td></tr>`;
   }).join('');
 
-  return `<h2>관리 <small>확인만 · 실장·간부에게만 보임 · 시험 중</small></h2>
+  return `<h2>관리 <small>확인만 · 실장에게만 보임 · 시험 중</small></h2>
+    ${(window.REPORTED || {}).at ? '' : '<p class="hint"><b>업무보고를 아직 모으지 않았습니다.</b> 밤 루틴(평일 22:15) 뒤에 채워집니다.</p>'}
     <p class="hint">업무보고 모은 때: <b>${esc((window.REPORTED || {}).at || '없음')}</b> · 매쏠로지 가져온 때: <b>${esc(db.mfAt || '없음')}</b><br>
       문자는 이 사이트에서 [복사]·[카카오 발송]을 누른 기록 기준입니다. 성적과 문자는 담임 앞으로 셉니다.</p>
     <table class="list check"><tr><th>선생님</th><th>어제 ${md2(yday)}</th><th>오늘 ${md2(now)}</th><th>그 전 누락 <small>${md2(CHECK_FROM)}부터</small></th></tr>

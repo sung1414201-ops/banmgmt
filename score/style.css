@@ -528,3 +528,16 @@ table.lessons td.pt.adv { color: #b4442f; }
 .rcard .rg { grid-template-columns: 3.6em 1fr; }
 .rcard .rg .sj { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.25; padding-right: 4px; }
 .page.rep-range .rcard .rg { grid-template-columns: 3.8em 1fr; }
+
+/* 범위표: 과정별(GS / FIT / MM) 묶음, 1-1 1-2 / 2-1 2-2 … */
+.rfams { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; align-items: start; }
+.rfam { border: 2px solid var(--c); border-radius: 12px; overflow: hidden; background: #fff; }
+.rfam > h3 { margin: 0; padding: 7px 14px; background: var(--c); color: #fff; font-size: 16px; letter-spacing: .5px; }
+.rfam .rcards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; gap: 8px; }
+.rfam .rcard { border-width: 1px; }
+.rfam .rcard h4 { background: #eef2f7; color: var(--c); font-size: 15px; border-bottom: 1px solid #d4dbe4; }
+@media (max-width: 600px) { .rfams { grid-template-columns: 1fr; } .rfam .rcards { grid-template-columns: 1fr; } }
+.page.rep-range .rfams { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.page.rep-range .rfam > h3 { font-size: 12px; padding: 3px 8px; }
+.page.rep-range .rfam .rcards { grid-template-columns: 1fr; padding: 5px; gap: 5px; font-size: 10px; }
+.page.rep-range .rfam .rcard h4 { font-size: 11px; padding: 2px 8px; }

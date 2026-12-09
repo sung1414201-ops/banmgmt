@@ -56,7 +56,7 @@ function saveBadge(text) {
 
 const FULL_VIEW = ['성우진', '한승희', '정예운', '김나연', '박수현'];
 /* 입력 확인(누가 넣었고 빈 칸이 있는지)은 실장·원장·부원장·팀장만. 지금은 실장 로그인뿐이라 ME 가 비어 있다 */
-const CHECK_VIEW = FULL_VIEW;
+const CHECK_VIEW = ['성우진'];   // 관리 탭은 실장만(간부까지 넓히려면 FULL_VIEW)
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
@@ -272,7 +272,7 @@ function classPage(c) {
   const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
       list.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'
     }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새 시험'} 점수 넣기</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small></h2>${timetableLine(c, t)}${rangeBox(c)}${planFold(c)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
+  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small> <button class="tomsg" data-tomsg="${esc(c.key)}">💬 이 반 문자 보내기</button></h2>${timetableLine(c, t)}${rangeBox(c)}${planFold(c)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
 }
 
 /* 시간표 기준 담당. 담임이 아닌 선생님이 기본을 맡는 반은 목록에도 적는다 */
@@ -340,7 +340,7 @@ function termBlock(c, done, title, withTotal) {
   const width = Math.max(2, ...done.map(e => twoSlots(e, []).length));
   const avg = values => [...Array(width).keys()].map(i => mean(nums(values.map(v => v[i]))));
   const of = (e, id) => twoSlots(e, e.scores[id] || []);
-  const total = withTotal ? `<tr class="foot total"><td>총학 평균<br><small>서초+대치</small></td>${done.map(e => {
+  const total = withTotal ? `<tr class="foot total"><td>시험지 전체 평균<br><small>서초+대치 · 같은 시험지</small></td>${done.map(e => {
     const t = paperTotals(c, e);
     return `<td>${t ? cell(twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
   }).join('')}<td></td></tr>` : '';
@@ -638,6 +638,7 @@ document.addEventListener('click', ev => {
   const e = db.exams.find(x => x.id === view.exam);
   if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
   else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: null, exam: null, cg: '' }; notes = []; }
+  else if (d.tomsg) { view = { ...view, page: 'msg', mtab: 'make', cls: d.tomsg, exam: null, back: 'cls' }; notes = []; }
   else if (d.danga) { const first = classList().find(c => /단과/.test(c.name)); view = { ...view, page: 'msg', mtab: 'make', cls: first.key, exam: null }; notes = []; }
   else if (d.cls) { view.cls = d.cls; view.term = view.sel; }
   else if (d.term) view.term = d.term;

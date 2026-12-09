@@ -35,6 +35,11 @@ function pqCourses() {
     out[key].classes.push(c);
     if (window.ME && [c.teacher, ...basicTeachers(c), ...deepTeachers(db, c)].includes(window.ME)) out[key].mine = true;
   });
+  /* 시험지 범위는 반 유무와 상관없이 고정이다: 시험지가 있는 과정은 반이 없어도 보여 준다 */
+  (PQ ? PQ.list : []).forEach(p => {
+    const key = p.fam + '|' + p.course;
+    if (!out[key]) out[key] = { key, fam: p.fam, course: p.course, classes: [], mine: false };
+  });
   const order = x => (/공수/.test(x.course) ? '9' + x.course.slice(2).replace('상', '0').replace('하', '1') : x.course) + x.fam;
   return Object.values(out).sort((a, b) => order(a) < order(b) ? -1 : 1);
 }
@@ -47,7 +52,7 @@ function pqPapers(c) {
   return own.concat(c.fam === 'GS' ? [] : of('GS').filter(p => !have.has(p.subj + p.kind)));
 }
 const pqMonths = p => p.months.length ? p.months.map(m => m + '월').join('·') : '';
-const pqLabel = c => `${c.fam === 'BM' ? 'MM' : c.fam} ${c.course}`;
+const pqLabel = c => `${c.fam === 'BM' ? 'MM' : c.fam === 'GSTOP' ? 'GS' : c.fam} ${c.course}`;
 const pqDays = c => c.classes.map(x => daysOf(x.key)).filter(Boolean).join('·');
 
 /* ── 자료 읽기 ── */
@@ -109,14 +114,14 @@ function pqBoxBody(c, kinds, month) {
         hit = list.filter(p => last(p) === top);
       }
       const seen = hit.length ? hit : list;
-      return seen.map(p => `<tr><th>${PQ_KIND[kind]}</th><td>${esc(s)}</td><td><b>${esc(p.range)}</b></td><td><small>${p.ver ? 'V' + p.ver : ''} ${pqMonths(p)}</small></td></tr>`).join('');
+      return seen.map(p => `<tr><th>${PQ_KIND[kind]}</th><td>${esc(s)}</td><td><b>${esc(p.range)}</b></td></tr>`).join('');
     }).join('');
   }).join('');
   if (!lines) return '';
   const all = kinds.map(kind => papers.filter(p => p.kind === kind).sort((a, b) => a.subj.localeCompare(b.subj, 'ko') || a.ver - b.ver)
-    .map(p => `<tr><th>${PQ_KIND[kind]}</th><td>${esc(p.subj)}</td><td>${esc(p.range)}</td><td><small>${p.ver ? 'V' + p.ver : ''} ${pqMonths(p)}</small></td></tr>`).join('')).join('');
+    .map(p => `<tr><th>${PQ_KIND[kind]}</th><td>${esc(p.subj)}</td><td>${esc(p.range)}</td></tr>`).join('')).join('');
   return `<p class="rtitle">📘 시험 범위</p><table class="rlist">${lines}</table>
-    <details><summary>다른 버전(V1~V3) 모두 보기</summary><table class="rlist">${all}</table></details>`;
+    <details><summary>다른 시험지 범위 모두 보기</summary><table class="rlist">${all}</table></details>`;
 }
 function rangeBox(c, kind, date) {
   if (!c || !pqCourse(c.name)) return '';
@@ -136,20 +141,33 @@ function pqPaint() {
 /* ── 범위표 ── */
 const PQ_FAM_COLOR = { GS: '#1968b3', FIT: '#2e8b57', BM: '#d9822b', GSTOP: '#7c3aed' };
 
-/* 반마다 카드 하나(위에 반 색 띠). 시험지 버전(V1~V3)은 구분하지 않고, 같은 범위는 한 줄로 합쳐 본 달을 모아 적는다 */
+/* 범위표: 과정(GS / FIT / MM)별로 묶고, 1-1 1-2 / 2-1 2-2 … 순서. GSTOP 은 GS 와 같은 시험지라 합친다.
+   범위는 시험지마다 고정이라 요일·달·버전은 적지 않는다(버전은 속으로: 가장 새 버전). */
+const PQ_FAM_NAME = { GS: 'GS', FIT: 'FIT', BM: 'MM' };
+const pqCourseRank = x => /공수/.test(x) ? '9' + x.slice(2).replace('상', '0').replace('하', '1') : x;
 function rangeCards(list, kind) {
-  return list.map(c => {
+  const fams = {};
+  list.forEach(c => {
+    const f = c.fam === 'GSTOP' ? 'GS' : c.fam;
+    const m = (fams[f] = fams[f] || {});
+    /* 같은 과정은 한 장: GS 반이 있으면 그 반의 시험지, 없으면 GSTOP 의 것 */
+    if (!m[c.course] || (m[c.course].fam === 'GSTOP' && c.fam !== 'GSTOP')) m[c.course] = c;
+  });
+  const card = (c) => {
     const papers = pqPapers(c).filter(p => p.kind === kind);
     const subjects = [...new Set(papers.map(p => p.subj))].sort((a, b) => a.localeCompare(b, 'ko'));
     const body = subjects.length ? subjects.map(s => {
-      /* 버전(V1~V3)은 범위가 같으므로 가장 새 버전의 글 하나만 보이고, 본 달은 모든 버전을 모은다 */
       const mine = papers.filter(x => x.subj === s).sort((a, b) => (a.ver || 1) - (b.ver || 1));
-      const p = mine[mine.length - 1], months = new Set(mine.flatMap(x => x.months));
+      const p = mine[mine.length - 1];
       const text = String(p.range || '').replace(/^\s*\d+\s*[.．]\s*/, '').replace(/\s+/g, ' ').trim();
-      return `<div class="rg"><b class="sj">${esc(s)}</b><div><p><button class="plain" data-pqopen="${esc([c.key, s, kind, p.ver].join('/'))}" title="문항 보기">${esc(text)}</button>${months.size ? ` <small>${[...months].sort((a, b) => a - b).join('·')}월</small>` : ''}</p></div></div>`;
+      return `<div class="rg"><b class="sj">${esc(s)}</b><div><p><button class="plain" data-pqopen="${esc([c.key, s, kind, p.ver].join('/'))}" title="문항 보기">${esc(text)}</button></p></div></div>`;
     }).join('') : `<p class="empty">${PQ.year}년 ${PQ_KIND[kind]} 시험지가 없습니다</p>`;
-    return `<div class="rcard" style="--c:${PQ_FAM_COLOR[c.fam] || '#556'}"><h4>${esc(pqLabel(c))} <small>${esc(pqDays(c))}</small></h4>${body}</div>`;
-  }).join('');
+    return `<div class="rcard"><h4>${esc(c.course)}</h4>${body}</div>`;
+  };
+  return `<div class="rfams">${['GS', 'FIT', 'BM'].filter(f => fams[f]).map(f => {
+    const cards = Object.values(fams[f]).sort((a, b) => pqCourseRank(a.course) < pqCourseRank(b.course) ? -1 : 1).map(card).join('');
+    return `<section class="rfam" style="--c:${PQ_FAM_COLOR[f]}"><h3>${PQ_FAM_NAME[f]}</h3><div class="rcards">${cards}</div></section>`;
+  }).join('')}</div>`;
 }
 
 function viewRange() {
@@ -160,8 +178,8 @@ function viewRange() {
   return `<p class="tabs">${Object.entries(PQ_KIND).map(([k, v]) => `<button data-pk="${k}" class="${k === kind ? 'on' : ''}">${v}</button>`).join('')}
     ${window.ME ? `<button data-pall="${view.pall ? '' : '1'}">${view.pall ? '내 반만' : '전체 반'}</button>` : ''}
     <button data-rangeprint="${kind}">한 장으로 인쇄·이미지</button></p>
-    <p class="empty">${PQ.year}년 시험지에 적힌 범위입니다. 반 색: <b style="color:#1968b3">GS</b> · <b style="color:#2e8b57">FIT</b> · <b style="color:#d9822b">MM</b> · <b style="color:#7c3aed">GSTOP</b>. 범위를 누르면 문항이 열리고, 작은 글씨는 시험 본 달입니다.</p>
-    <div class="rcards">${rangeCards(list, kind)}</div>${pqOwnerRow()}`;
+    <p class="empty">${PQ.year}년 시험지에 적힌 범위입니다. GSTOP 은 GS 와 같은 시험지입니다. 범위를 누르면 문항 분석이 열립니다.</p>
+    ${rangeCards(list, kind)}${pqOwnerRow()}`;
 }
 
 /* 범위표를 A4 한 장에 맞춰 미리보기(인쇄 / 이미지) */
@@ -170,7 +188,7 @@ function showRangePage(kind) {
   if (window.ME && !view.pall) list = list.filter(c => c.mine).length ? list.filter(c => c.mine) : list;
   $('#print').innerHTML = `<div class="printbar"><b>시험 범위표</b> <button class="primary" data-doprint>인쇄 / PDF 저장</button> <button data-closeprint>닫기</button>
     <span>인쇄 창에서 '대상: PDF로 저장', '배경 그래픽' 켜기</span></div>
-    <section class="page rep-range"><h1>${PQ.year}년 ${PQ_KIND[kind]} 시험 범위 <small>CMS 서초센터</small></h1><div class="rfit"><div class="rcards">${rangeCards(list, kind)}</div></div></section>`;
+    <section class="page rep-range"><h1>${PQ.year}년 ${PQ_KIND[kind]} 시험 범위 <small>CMS 서초센터</small></h1><div class="rfit">${rangeCards(list, kind)}</div></section>`;
   document.body.classList.add('previewing');
   const page = document.querySelector('.rep-range'), fit = page.querySelector('.rfit');
   const room = page.clientHeight - fit.offsetTop - 40;
@@ -189,14 +207,16 @@ document.addEventListener('click', ev => {
 });
 /* ── 문항 분석 ── */
 function pqPicked() {
-  const courses = pqCourses().filter(c => pqPapers(c).length);
+  const all = pqCourses().filter(c => pqPapers(c).length);
+  const courses = all.filter(c => c.fam !== 'GSTOP' || !all.some(x => x.fam === 'GS' && x.course === c.course));
   const c = courses.find(x => x.key === view.pqc) || courses.find(x => x.mine) || courses[0];
   if (!c) return {};
   const papers = pqPapers(c).slice().sort((a, b) => a.subj.localeCompare(b.subj, 'ko') || (a.kind > b.kind ? -1 : 1) || a.ver - b.ver);
   const subjects = [...new Set(papers.map(p => p.subj))];
   const subj = subjects.includes(view.pqs) ? view.pqs : subjects[0];
-  const mine = papers.filter(p => p.subj === subj);
-  const p = mine.find(x => x.kind + x.ver === view.pqv) || mine[mine.length - 1];
+  const every = papers.filter(p => p.subj === subj);
+  const mine = ['학평', '분기'].map(k => every.filter(x => x.kind === k).sort((a, b) => a.ver - b.ver).pop()).filter(Boolean);   // 종류마다 가장 새 버전 하나
+  const p = mine.find(x => x.kind === String(view.pqv || '').slice(0, 2)) || mine[mine.length - 1];
   return { courses, c, subjects, subj, mine, p };
 }
 const pqWrong = p => [...new Set((String(view.pqw || '').match(/\d+/g) || []).map(Number))].filter(n => n >= 1 && n <= p.q.length).sort((a, b) => a - b);
@@ -224,8 +244,8 @@ function viewQ() {
   p.q.forEach(q => q.t.forEach(t => { count[t] = (count[t] || 0) + 1; }));
   return `${tabs('pqc', courses.map(x => x.key), c.key, k => pqLabel(courses.find(x => x.key === k)))}
     ${tabs('pqs', subjects, subj, s => s)}
-    ${tabs('pqv', mine.map(x => x.kind + x.ver), p.kind + p.ver, k => { const x = mine.find(y => y.kind + y.ver === k); return `${PQ_KIND[x.kind]} ${x.ver ? 'V' + x.ver : ''} ${pqMonths(x)}`; })}
-    <h3>${esc(pqLabel(c))} · ${esc(subj)} · ${PQ_KIND[p.kind]} ${p.ver ? 'V' + p.ver : ''}</h3>
+    ${mine.length > 1 ? tabs('pqv', mine.map(x => x.kind + x.ver), p.kind + p.ver, k => PQ_KIND[mine.find(y => y.kind + y.ver === k).kind]) : ''}
+    <h3>${esc(pqLabel(c))} · ${esc(subj)} · ${PQ_KIND[p.kind]}</h3>
     <p>범위 <b>${esc(p.range)}</b> · ${p.q.length}문항</p>
     <p class="hint">${Object.entries(count).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(t)} ${n}`).join(' · ')}</p>
     <p><label>틀린 번호 <input id="pqwrong" class="range" inputmode="numeric" placeholder="예: 3, 7, 15" value="${esc(view.pqw || '')}"></label> <button data-pqclear>지우기</button></p>
