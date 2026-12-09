@@ -1,0 +1,167 @@
+/* 분기별 반 이력: 개강명단에서 읽어 둔 분기(2달 단위)별 반·담임·학생(window.HIST, 반이력.js)과 성적 기록을 학생 기준으로 묶는다.
+   기록은 학생 이름(id)에 붙어 있으므로 반이 바뀌어도 학생을 따라간다. 반 이름은 그 분기에 불린 이름으로 보여 준다. */
+const histData = () => window.HIST && window.HIST.terms ? window.HIST : null;
+const histTermLabel = key => `${key.slice(0, 4)}년 ${+key.slice(5)}~${+key.slice(5) + 1}월`;
+
+/* 학생 한 명의 분기별 반: [{key, label, classes:[{name, teacher}]}] 새것부터 */
+function histStudent(id) {
+  const H = histData();
+  if (!H || !H.by[id]) return [];
+  return H.terms.map(t => {
+    const list = (H.by[id][t.key] || []).map(i => t.classes[i]).filter(Boolean);
+    return list.length ? { key: t.key, label: histTermLabel(t.key), classes: list } : null;
+  }).filter(Boolean).reverse();
+}
+
+/* 그 분기에 이 학생이 본 시험 */
+function histExams(db, s, key) {
+  return db.exams.filter(e => nums(e.scores[s.id] || []).length && termInfo(e.date, 2).key === key)
+    .sort((a, b) => a.date < b.date ? -1 : 1);
+}
+
+/* 학생 화면: 분기별로 반 이름(그 분기 이름)과 그때 본 시험 */
+function histStudentHtml(db, s) {
+  const rows = histStudent(s.key);
+  if (!rows.length) return '';
+  const body = rows.map((r, i) => {
+    const prev = rows[i + 1];
+    const names = r.classes.map(c => `${esc(c.name)} <small>${esc(c.teacher)}</small>`).join(' · ');
+    const moved = prev && prev.classes.map(c => c.name).join() !== r.classes.map(c => c.name).join() ? ' <span class="moved">반 변경</span>' : '';
+    const ex = histExams(db, s, r.key).map(e => {
+      const me = stats(e).of(s.id);
+      return `${e.date.slice(5)} ${KINDS[e.kind].label} ${f1(me.value)}`;
+    });
+    return `<tr><td>${r.label}</td><td>${names}${moved}</td><td>${ex.length ? ex.map(esc).join('<br>') : '<small>기록 없음</small>'}</td></tr>`;
+  }).join('');
+  return `<h3>분기별 반·기록 <small>개강명단 기준(서초)</small></h3><table class="list hist"><tr><th>분기</th><th>그때 반(담임)</th><th>그 분기 시험</th></tr>${body}</table>`;
+}
+
+/* 반 화면: 이 반의 지난 분기 이름 이어보기 (예: GS3-2 ← GS3-1 ← GS2-2) */
+function histChain(c) {
+  const H = histData();
+  if (!H) return '';
+  let ti = -1, hit = null;
+  for (let i = H.terms.length - 1; i >= 0 && !hit; i--) {
+    hit = H.terms[i].classes.find(x => x.name === c.name && x.teacher === c.teacher);
+    if (hit) ti = i;
+  }
+  if (!hit) return '';
+  const chain = [];
+  let cur = hit;
+  for (let i = ti; i > 0 && cur && cur.prev; i--) {
+    const p = H.terms[i - 1].classes.find(x => x.name === cur.prev.name && x.teacher === cur.prev.teacher);
+    chain.push(`${histTermLabel(H.terms[i - 1].key)} ${cur.prev.name}(${cur.prev.teacher}) <small>${cur.prev.n}/${cur.prev.of}명 이어짐</small>`);
+    cur = p;
+  }
+  return chain.length ? `<p class="hint">지난 분기: ${chain.join(' ← ')}</p>` : '';
+}
+
+/* ───────── 지난 분기 반을 '지난 반'(active:false)으로 되살려 기록이 학생·반 묶음(gid)을 따라가게 한다 ─────────
+   반 이름은 분기마다 바뀌지만(3-2 ← 3-1 ← 2-2) 학생이 겹치는 반끼리 같은 묶음 번호(gid)를 물려받는다.
+   실장 화면에서만 부른다(선생님은 읽기만). 여러 번 불려도 같은 결과(키가 분기·이름·담임·순서로 정해짐). */
+const histLastTerm = H => H.terms[H.terms.length - 1].key;
+const histKey = (term, c, n) => `h${term}|${c.name}|${c.teacher}|${n}`;
+
+function applyHist(db, H) {
+  H = H || histData();
+  if (!H) return null;
+  const T = H.terms, last = T.length - 1;
+  const kmap = T.map(t => t.classes.map(() => null));
+  /* 이번 분기: 지금 반(active)과 이름·담임·순서로 맞춘다 */
+  const seen = {};
+  T[last].classes.forEach((c, ci) => {
+    const k = c.name + '|' + c.teacher, n = seen[k] = (seen[k] || 0);
+    seen[k]++;
+    const mine = Object.values(db.classes).filter(x => x.active && x.name === c.name && x.teacher === c.teacher).sort((a, b) => (a.key < b.key ? -1 : 1));
+    kmap[last][ci] = mine[n] ? mine[n].key : null;
+  });
+  let made = 0;
+  for (let ti = last - 1; ti >= 0; ti--) {
+    const counts = {}, items = [];
+    T[ti].classes.forEach((c, ci) => {
+      const k = c.name + '|' + c.teacher, n = counts[k] = (counts[k] || 0);
+      counts[k]++;
+      /* 다음 분기에서 이 반을 이은 반(이전 분기 표시가 같은 반 중 겹치는 학생이 가장 많은 반) */
+      let best = null;
+      T[ti + 1].classes.forEach((d, di) => {
+        if (!d.prev || d.prev.name !== c.name || d.prev.teacher !== c.teacher || special(d.name) !== special(c.name)) return;
+        const over = d.members.filter(m => c.members.includes(m)).length;
+        if (over && (!best || over > best.over)) best = { di, over };
+      });
+      items.push({ c, ci, n, best });
+    });
+    const taken = new Set();
+    items.slice().sort((a, b) => ((b.best || {}).over || 0) - ((a.best || {}).over || 0)).forEach(it => {
+      const { c, ci, n, best } = it, hk = histKey(T[ti].key, c, n);
+      const nextKey = best ? kmap[ti + 1][best.di] : null, next = nextKey ? db.classes[nextKey] : null;
+      let cls = db.classes[hk];
+      if (!cls) {
+        const free = next && !taken.has(next.gid);
+        cls = db.classes[hk] = { key: hk, block: (next && next.block) || '중등', name: c.name, no: 1, teacher: c.teacher, active: false,
+          gid: free ? next.gid : 'g' + (db.seq++), term: T[ti].key, hist: true };
+        made++;
+      }
+      if (next && cls.gid === next.gid) taken.add(next.gid);
+      kmap[ti][ci] = hk;
+    });
+  }
+  /* 학생마다 지난 분기 반을 '지난 반'에 넣는다(기록은 학생에게 붙어 있다) */
+  const byKey = {};
+  Object.values(db.students).forEach(s => { byKey[s.key] = s; });
+  let linked = 0;
+  Object.entries(H.by).forEach(([key, terms]) => {
+    const s = byKey[key];
+    if (!s) return;
+    Object.entries(terms).forEach(([term, idxs]) => {
+      const ti = T.findIndex(t => t.key === term);
+      if (ti < 0 || ti === last) return;
+      idxs.forEach(i => {
+        const hk = kmap[ti][i];
+        if (hk && !s.classes.includes(hk) && !s.past.includes(hk)) { s.past.push(hk); linked++; }
+      });
+    });
+  });
+  window.__histKmap = kmap;
+  return { made, linked };
+}
+
+/* 지난 분기에 본 시험이 그때의 반 이름으로 붙도록 반 키를 바꾼다(같은 묶음(gid)일 때만) */
+function histRelabel(db, H) {
+  H = H || histData();
+  if (!H || !window.__histKmap) return 0;
+  const T = H.terms, last = T.length - 1, kmap = window.__histKmap;
+  const byId = {};
+  Object.values(db.students).forEach(s => { byId[s.id] = s; });
+  let n = 0;
+  db.exams.forEach(e => {
+    if (!e.cls || !db.classes[e.cls] || db.classes[e.cls].hist) return;
+    const term = termInfo(e.date, 2).key, ti = T.findIndex(t => t.key === term);
+    if (ti < 0 || ti >= last) return;
+    const tally = {};
+    Object.entries(e.scores).forEach(([id, v]) => {
+      const s = byId[id];
+      if (!s || !nums(v || []).length) return;
+      ((H.by[s.key] || {})[term] || []).forEach(i => { const hk = kmap[ti][i]; if (hk) tally[hk] = (tally[hk] || 0) + 1; });
+    });
+    const top = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
+    if (!top || top[1] * 2 < Object.keys(e.scores).length) return;
+    const to = db.classes[top[0]];
+    if (to && to.gid === e.gid) { e.cls = top[0]; n++; }
+  });
+  return n;
+}
+
+/* 지난 성적표(엑셀) 한 장이 속한 그때 반: 그 분기 개강명단의 반 중 이름이 가장 많이 겹치는 반(담임이 같으면 우선).
+   명단에 이름이 없는 학생(그만둔 학생 등)도 세려고 db 학생이 아니라 개강명단의 이름으로 맞춘다. */
+function histClassOf(db, r) {
+  const H = histData();
+  if (!H || !window.__histKmap) return null;
+  const term = termInfo(r.date, 2).key, ti = H.terms.findIndex(t => t.key === term);
+  if (ti < 0 || ti >= H.terms.length - 1) return null;
+  const names = new Set(r.rows.map(p => plainName(p.name)));
+  const found = H.terms[ti].classes.map((c, ci) => ({ c, hk: window.__histKmap[ti][ci] })).filter(x => x.hk && !special(x.c.name)).map(x => ({
+    hk: x.hk, n: x.c.members.filter(m => names.has(plainName(m.replace(/\d+$/, '')))).length, t: x.c.teacher === r.teacher ? 1 : 0 }))
+    .filter(x => x.n).sort((a, b) => b.n - a.n || b.t - a.t)[0];
+  if (!found) return null;
+  return { cls: found.hk, bad: found.n * 3 < names.size && !(found.t && found.n >= 3) };
+}

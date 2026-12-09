@@ -222,6 +222,9 @@ const plainName = n => String(n).replace(/[A-Za-z]$/, '').trim();
 
 /* 지난 성적표 파일이 속한 지금 반(이름이 가장 많이 겹치는 반, 담임이 같으면 우선). 못 찾으면 null */
 function oldClassOf(db, r) {
+  /* 지난 분기 성적표는 그때 반(개강명단 이력)에 붙인다 */
+  const hc = r.kind !== 'cho' && typeof histClassOf === 'function' ? histClassOf(db, r) : null;
+  if (hc && !hc.bad) return hc;
   const all = Object.values(db.students);
   const names = new Set(r.rows.map(p => plainName(p.name)));
   const found = Object.values(db.classes).filter(c => c.active && !special(c.name) && !/^\d부/.test(c.name)).map(c => {
@@ -306,6 +309,7 @@ function applyOld(db, list) {
         if (s.classes.length === 0) { s.name = p.name; s.grade = r.grade || 0; s.status = '명단에 없음'; }
       }
       used.add(s.id);
+      if (cls && db.classes[cls].hist && !s.classes.includes(cls) && !s.past.includes(cls)) s.past.push(cls);   // 그때 반에 있던 학생으로 남긴다
       e.scores[s.id] = p.scores;
     });
     db.applied.push(r.id);

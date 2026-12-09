@@ -14,12 +14,15 @@ let teacher = localStorage.getItem('seochoScore.teacher') || '';
   const m = mergeRoster(db, window.ROSTER);
   if (m && m.promoted && saved) notes.push('새 학년 명단이라 전원 한 학년 올렸습니다. 지난 기록은 그대로 이어집니다.');
   if (m && saved) notes.push(`${m.tab} 반영: 반 이름 바뀜 ${m.renamed}개, 반 옮긴 학생 ${m.moved}명, 새 학생 ${m.added}명, 명단에서 빠진 학생 ${m.gone}명(기록은 보존). 자세한 것은 '학생' 메뉴.`);
+  const hh = typeof applyHist === 'function' ? applyHist(db, window.HIST) : null;
+  if (hh && hh.made && saved) notes.push(`지난 분기 반 ${hh.made}개를 개강명단 이력으로 되살렸습니다(학생 ${hh.linked}건 연결).`);
   const o = applyOld(db, window.OLD);
   if (o.applied) notes.push(`지난 분기 시험 ${o.applied}건을 넣었습니다(실험용, 날짜는 그 달 15일).`);
   if (o.skipped.length) notes.push('넣지 못한 것: ' + o.skipped.join(' / '));
   const cl = cleanOldMix(db, window.OLD);
   if (cl) notes.push(`다른 반(대치 등) 학생 점수 ${cl}건을 이 반 성적에서 뺐습니다.`);
   const a = applyAuto(db, window.AUTO);
+  const rl = typeof histRelabel === 'function' ? histRelabel(db, window.HIST) : 0;
   mfBaseline(db, window.AUTO);
   db.courses = db.courses || {};
   db.exams.forEach(e => { if (!e.months) e.months = (e.cls && db.classes[e.cls] && trackOf(db, db.classes[e.cls]).months) || 2; });
@@ -272,7 +275,7 @@ function classPage(c) {
   const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
       list.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'
     }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새 시험'} 점수 넣기</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small> <button class="tomsg" data-tomsg="${esc(c.key)}">💬 이 반 문자 보내기</button></h2>${timetableLine(c, t)}${rangeBox(c)}${planFold(c)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
+  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small> <button class="tomsg" data-tomsg="${esc(c.key)}">💬 이 반 문자 보내기</button></h2>${timetableLine(c, t)}${typeof histChain === 'function' ? histChain(c) : ''}${rangeBox(c)}${planFold(c)}${course}${tabs}${slots}${termTable(c, list)}${peerTables(c, kinds)}${lessonList(c)}`;
 }
 
 /* 시간표 기준 담당. 담임이 아닌 선생님이 기본을 맡는 반은 목록에도 적는다 */
@@ -558,6 +561,7 @@ function viewStudents() {
     detail = `<h2>${esc(s.name)} <small>${gradeLabel(s.grade)} · ${s.status}</small></h2>
       <p>현재 반: ${esc(names(s.classes))}<br>지난 반: ${esc(names(s.past))}</p>
       ${moveHistory(s.id)}
+      ${typeof histStudentHtml === 'function' ? histStudentHtml(db, s) : ''}
       ${hist.length ? `<table class="list"><tr><th>시험일</th><th>종류</th><th>점수</th><th>석차</th></tr>${hist.map(e => {
         const me = stats(e).of(s.id);
         return `<tr><td>${e.date}</td><td>${KINDS[e.kind].label}</td><td>${me.sub.map((x, i) => esc(e.subjects[i].name) + ' ' + f0(x.score)).join(' · ')}</td><td>${me.rank ? me.rank + '/' + me.n : '-'}</td></tr>`;
