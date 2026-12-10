@@ -320,6 +320,18 @@ function applyOld(db, list) {
   return out;
 }
 
+/* 9월 G·GS 반은 학력평가 달: 파일 이름이 '분기고사'라 분기고사로 들어간 지난 성적표(날짜 그 달 15일)를 학력평가로 바꾼다.
+   FIT·MM·BM 은 그대로. 실장 확인 2026-12-10. 몇 번 불려도 같은 결과 */
+function fixSepKind(db) {
+  let n = 0;
+  db.exams.forEach(e => {
+    const c = db.classes[e.cls];
+    if (e.kind !== 'bg' || e.date !== '2026-09-15' || !c || /^(FIT|MM|BM)/.test(c.name)) return;
+    e.kind = 'hl'; n++;
+  });
+  return n;
+}
+
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
 /* 학년별 모의는 '종류-달-학년'으로 번호를 정해, 두 사람이 동시에 만들어도 하나가 된다 */

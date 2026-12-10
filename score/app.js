@@ -19,6 +19,8 @@ let teacher = localStorage.getItem('seochoScore.teacher') || '';
   const o = applyOld(db, window.OLD);
   if (o.applied) notes.push(`지난 분기 시험 ${o.applied}건을 넣었습니다(실험용, 날짜는 그 달 15일).`);
   if (o.skipped.length) notes.push('넣지 못한 것: ' + o.skipped.join(' / '));
+  const fk = typeof fixSepKind === 'function' ? fixSepKind(db) : 0;
+  if (fk) notes.push(`9월 G·GS 반 '분기고사' 성적표 ${fk}건을 학력평가로 바꿨습니다(9월은 학력평가 달).`);
   const cl = cleanOldMix(db, window.OLD);
   if (cl) notes.push(`다른 반(대치 등) 학생 점수 ${cl}건을 이 반 성적에서 뺐습니다.`);
   const a = applyAuto(db, window.AUTO);
