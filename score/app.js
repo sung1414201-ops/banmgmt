@@ -179,7 +179,9 @@ function viewHome() {
     const mine = cls.filter(c => progOf(c) === prog);
     if (!mine.length) return '';
     const cards = recentTerms(months).map((t, i) => {
-      const done = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && scored(e) && termInfo(e.date, months).key === t.key && mine.some(c => examInClass(db, e, c.key))).length;
+      const done = i < 2 && typeof histUnits === 'function'
+        ? histUnits(db, prog, t.key, months).filter(u => histUnitFor(db, u, teacher)).reduce((n, u) => n + u.exams.filter(scored).length, 0)
+        : db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && scored(e) && termInfo(e.date, months).key === t.key && mine.some(c => examInClass(db, e, c.key))).length;
       const plan = i === 2 ? EXAM_PLAN.filter(x => KINDS[x.kind] && x.fam.includes(prog.toUpperCase()) && termInfo(x.from, months).key === t.key)
         .map(x => `<span>${KINDS[x.kind].label} ${md(x.from)}~${md(x.to)}</span>`).join('') : '';
       return `<button class="quarter${i === 2 ? ' now' : ''}" data-quarter="${prog}:${t.key}">
@@ -199,10 +201,56 @@ function viewHome() {
 function pickedBar() {
   if (!view.prog) return '';
   const name = view.prog === 'premium' ? '프리미엄관' : view.prog === 'etc' ? 'PL·개별' : view.prog === 'fold' ? '중대기·단과' : view.prog.toUpperCase() + ' ' + view.sel.slice(0, 4) + '년 ' + termShort(view.sel, view.prog === 'fit' ? 3 : 2) + ' 분기';
-  return `<p class="picked"><button data-page="home">‹ 분기 고르기</button> <b>${name}</b></p>`;
+  if (!['gs', 'fit'].includes(view.prog)) return `<p class="picked"><button data-page="home">‹ 분기 고르기</button> <b>${name}</b></p>`;
+  /* 이전·다음 분기: 기록이 있는 맨 처음 분기부터 이번 분기까지 */
+  const months = selMonths(), now = termInfo(today(), months).key;
+  const dates = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind)).map(e => e.date).sort();
+  const first = dates.length ? termInfo(dates[0], months).key : now;
+  const step = n => { const k = termInfo(histAddM(view.sel, n * months) + '-01', months).key; return k < first || k > now ? '' : k; };
+  const prev = step(-1), next = step(1);
+  const arrow = (k, label) => k ? `<button class="qarrow" data-quarter="${view.prog}:${k}">${label}</button>` : `<button class="qarrow" disabled>${label}</button>`;
+  return `<p class="picked"><button data-page="home">‹ 분기 고르기</button> ${arrow(prev, '◀ 이전 분기')} <b>${name}</b> ${arrow(next, '다음 분기 ▶')}</p>`;
+}
+
+/* 고른 분기가 지난 분기(GS·FIT)인지. 지난 분기는 그때 반 이름·그때 담임으로 보여 준다(hist.js histUnits) */
+const selMonths = () => view.prog === 'fit' ? 3 : 2;
+const pastSel = () => ['gs', 'fit'].includes(view.prog) && !!view.sel && view.sel < termInfo(today(), selMonths()).key && typeof histUnits === 'function';
+const pastUnits = () => histUnits(db, view.prog, view.sel, selMonths()).filter(u => histUnitFor(db, u, teacher))
+  .sort((a, b) => GROUPS.indexOf(trackOf(db, a.rep).group) - GROUPS.indexOf(trackOf(db, b.rep).group) || a.names[0].localeCompare(b.names[0], 'ko', { numeric: true }));
+const unitNow = u => u.now && !u.names.includes(classLabel(u.now)) ? ` · 지금 ${esc(classLabel(u.now))}` : u.now ? '' : ' · 지금 없는 반';
+
+function viewPast() {
+  const units = pastUnits();
+  if (view.cls && !units.some(u => u.rep.key === view.cls)) view.cls = null;
+  if (!view.cls && limited() && units.length) view.cls = units[0].rep.key;
+  const btn = u => `<button class="cls ${view.cls === u.rep.key ? 'on' : ''}" data-cls="${esc(u.rep.key)}">${esc(u.names.join(' · '))}<small>${esc(u.then.join(',') || '담임 미정')}${unitNow(u)}</small></button>`;
+  const groups = {};
+  units.forEach(u => { const g = trackOf(db, u.rep).group; (groups[g] = groups[g] || []).push(u); });
+  const left = Object.keys(groups).sort((a, b) => GROUPS.indexOf(a) - GROUPS.indexOf(b)).map(g => `<h3>${g}</h3>` + groups[g].map(btn).join('')).join('') || '<p class="empty">이 분기에 반이 없습니다.</p>';
+  return `${pickedBar()}<div class="cols"><aside><p class="hint">${termShort(view.sel, selMonths())} 분기 그때 반 이름입니다.</p>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : canCheck() ? checkPast(units) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
+}
+
+/* 지난 분기 입력 확인: 그때 반 이름·그때 담임 */
+function checkPast(units) {
+  const kinds = ['nm', 'hl', 'bg'];
+  const rows = units.map(u => {
+    const t = trackOf(db, u.rep);
+    const cells = kinds.map(k => {
+      if (!t.kinds.includes(k)) return '<td></td>';
+      const list = u.exams.filter(e => e.kind === k && scored(e));
+      if (!list.length) return '<td class="none">✏️ 입력하기 ›</td>';
+      const part = u.room && list.some(e => scored(e) < u.room);
+      return `<td class="${part ? 'part' : 'done'}">${list.length}회${part ? ' · ✏️ 빈칸 입력 ›' : ' ✓'}</td>`;
+    }).join('');
+    return `<tr data-cls="${esc(u.rep.key)}"><td>${esc(u.names.join(' · '))}${u.now ? `<br><small>지금 ${esc(classLabel(u.now))}</small>` : ''}</td><td>${t.group}</td><td>${esc(u.then.join(', '))}</td><td>${termShort(view.sel, selMonths())}</td>${cells}</tr>`;
+  });
+  return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} ${termShort(view.sel, selMonths())} 분기 입력 확인</h2>
+    <p class="hint">그 분기 반 이름·담임으로 보입니다. 줄을 누르면 그 반(지금 이어지는 반)의 그 분기 점수로 갑니다.</p>
+    ${rows.length ? `<table class="list check"><tr><th>반(그때)</th><th>구분</th><th>담임(그때)</th><th>분기</th>${kinds.map(k => `<th>${KINDS[k].label}</th>`).join('')}</tr>${rows.join('')}</table>` : '<p class="empty">이 분기에 반이 없습니다.</p>'}`;
 }
 
 function viewClass() {
+  if (pastSel()) return viewPast();
   const cls = narrow(classList().filter(c => !view.prog || (view.prog === 'premium' ? premium(c) : progOf(c) === view.prog)), !view.prog);
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   if (!view.cls && limited() && cls.length) view.cls = cls[0].key;
@@ -641,7 +689,7 @@ document.addEventListener('click', ev => {
   const d = t.dataset;
   const e = db.exams.find(x => x.id === view.exam);
   if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
-  else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: null, exam: null, cg: '' }; notes = []; }
+  else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: t.classList.contains('qarrow') ? view.cls : null, exam: null, cg: '' }; notes = []; }   // 화살표로 옮기면 보던 반을 그대로(그 분기에도 있으면)
   else if (d.tomsg) { view = { ...view, page: 'msg', mtab: 'make', cls: d.tomsg, exam: null, back: 'cls' }; notes = []; }
   else if (d.danga) { const first = classList().find(c => /단과/.test(c.name)); view = { ...view, page: 'msg', mtab: 'make', cls: first.key, exam: null }; notes = []; }
   else if (d.cls) { view.cls = d.cls; view.term = view.sel; }

@@ -248,6 +248,51 @@ function histPastHtml(db, c) {
   return `<details class="fold"><summary>지난 분기·함께 듣는 수업 기록 <small>지금 이 반 학생 ${mine.length}명 기준 · 그때 반·담임이 달라도, 중대기·경시도 이어서 봅니다</small></summary><table class="list hist"><tr><th>분기</th><th>그때 반</th><th>시험 평균(이 반 학생)</th></tr>${body}</table></details>`;
 }
 
+/* ───────── 지난 분기 보기: 그 분기에 있던 반(그때 이름·그때 담임)으로 보여 준다 ─────────
+   한 줄 = 반 묶음(gid). 그 분기의 '지난 반'(개강명단으로 되살린 반) + 그 분기에 시험이 있는 반.
+   rep = 누르면 갈 반(지금 이어지는 반, 없으면 그때 반). now = 지금 이어지는 반(없으면 null). */
+const histAddM = (k, n) => { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+function histUnits(db, prog, sel, months) {
+  /* 그 분기 명단: 분기 첫 달~마지막 달 전 달에 시작한 개강명단(GS 는 그 분기 명단 하나, FIT 3~5월은 3월 명단·6~8월은 7월 명단).
+     마지막 달에 시작한 명단은 다음 분기 반이다. 그 분기 시험이 붙은 반은 아래에서 따로 더한다 */
+  const end = histAddM(sel, months), lastStart = histAddM(sel, months - 1), units = {};
+  const unit = gid => units[gid] = units[gid] || { gid, hk: [], names: new Set(), then: new Set(), en: new Set(), et: new Set(), exams: [] };
+  Object.values(db.classes).forEach(c => {
+    if (!c.hist || !c.term || c.term < sel || c.term >= (months > 2 ? lastStart : end) || progOf(c) !== prog) return;
+    const u = unit(c.gid);
+    u.hk.push(c.key); u.names.add(classLabel(c)); if (c.teacher) u.then.add(c.teacher);
+  });
+  db.exams.forEach(e => {
+    if (!['nm', 'hl', 'bg'].includes(e.kind) || !e.gid || termInfo(e.date, months).key !== sel) return;
+    const c = db.classes[e.cls];
+    if (!c || progOf(c) !== prog) return;
+    const u = unit(e.gid);
+    u.exams.push(e); u.en.add(classLabel(c)); if (c.teacher) u.et.add(c.teacher);
+  });
+  const active = {};
+  Object.values(db.classes).forEach(c => { if (c.active && !active[c.gid]) active[c.gid] = c; });
+  return Object.values(units).map(u => {
+    if (!u.hk.length) { u.names = u.en; u.then = u.et; }   // 개강명단에 없던 반: 시험이 붙은 반 이름 그대로
+    const now = active[u.gid] || null;
+    const last = u.hk.map(k => db.classes[k]).sort((a, b) => (a.term < b.term ? 1 : -1))[0];
+    const rep = now || last || db.classes[u.exams[0].cls];
+    const hks = new Set(u.hk);
+    const room = hks.size ? Object.values(db.students).filter(s => (s.past || []).some(k => hks.has(k)) || s.classes.some(k => hks.has(k))).length : 0;
+    return { gid: u.gid, hk: u.hk, names: [...u.names], then: [...u.then], exams: u.exams, rep, now, room };
+  }).reduce((list, u) => {   // 같은 이름·담임·이어지는 반인데 기록이 둘로 갈라진 것(개강명단 반 + 파일로 만든 반)은 한 줄로
+    const key = u.names.join() + '|' + u.then.join() + '|' + (u.now ? u.now.key : '');
+    const same = list.find(x => x.key === key);
+    if (!same) list.push({ ...u, key });
+    else {
+      if (!u.now && u.exams.length > same.exams.length) same.rep = u.rep;   // 지금 이어지는 반이 없으면 시험이 더 많은 쪽으로 간다
+      same.hk.push(...u.hk); same.exams.push(...u.exams); same.room = Math.max(same.room, u.room);
+    }
+    return list;
+  }, []).sort((a, b) => a.names[0].localeCompare(b.names[0], 'ko', { numeric: true }));
+}
+/* 이 선생님이 볼 줄: 그때 담임이었거나, 지금 이어받은 반을 맡고 있으면 */
+const histUnitFor = (db, u, t) => !t || u.then.includes(t) || (u.now && teaches(db, u.now, t));
+
 /* ───────── 선생님별 '이어받은 반' 보기(홈 화면) ─────────
    내 반의 학생들이 지난 분기에 어느 반(어느 담임)이었는지를 분기마다 보여 준다. A반이던 학생이 B반이 되면 B반 담임이 A반 때 기록을 이어서 본다. */
 function histTeacherHtml(db, teacher) {
