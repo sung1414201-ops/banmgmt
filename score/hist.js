@@ -248,6 +248,55 @@ function histPastHtml(db, c) {
   return `<details class="fold"><summary>지난 분기·함께 듣는 수업 기록 <small>지금 이 반 학생 ${mine.length}명 기준 · 그때 반·담임이 달라도, 중대기·경시도 이어서 봅니다</small></summary><table class="list hist"><tr><th>분기</th><th>그때 반</th><th>시험 평균(이 반 학생)</th></tr>${body}</table></details>`;
 }
 
+/* ───────── 반 화면: 우리 반 학생 지난 기록(학생 한 명씩) ─────────
+   지금 이 반 학생마다 지난 분기별 그때 반·담임(개강명단)과 그 분기에 본 시험 전부(어느 반에 붙은 시험이든).
+   새로 온 학생의 이전을 지금 담임이 조사하는 용도. 반은 섞여 보일 수 있다(학생 기준). */
+function histKidsHtml(db, c) {
+  const kids = Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(c.key))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  if (!kids.length) return '';
+  const nowKey = termInfo(today(), 2).key;
+  const ids = new Set(kids.map(s => s.id)), took = {};
+  db.exams.forEach(e => {
+    if (!KINDS[e.kind] || !e.date || termInfo(e.date, 2).key >= nowKey) return;
+    Object.keys(e.scores).forEach(id => { if (ids.has(id) && nums(e.scores[id] || []).length) (took[id] = took[id] || []).push(e); });
+  });
+  const who = x => `${esc(x.name)}${x.teacher ? `(${esc(x.teacher)})` : ''}`;
+  let fresh = 0;
+  const rows = kids.map(s => {
+    const terms = {};
+    histStudent(s.key).forEach(t => { if (t.key < nowKey) terms[t.key] = { names: t.classes.map(who), exams: [] }; });
+    (took[s.id] || []).forEach(e => {
+      const k = termInfo(e.date, 2).key, x = db.classes[e.cls];
+      const t = terms[k] = terms[k] || { names: [], exams: [] };
+      t.exams.push(e);
+      if (x && !t.names.includes(who({ name: classLabel(x), teacher: x.teacher }))) t.extra = [...(t.extra || []), who({ name: classLabel(x), teacher: x.teacher })];
+    });
+    const keys = Object.keys(terms).sort().reverse();
+    /* 이름 옆 요약: 분기마다 그때 반, 같은 반이 이어지면 한 번만 */
+    const chain = [];
+    keys.forEach(k => { const n = (terms[k].names.length ? terms[k].names : terms[k].extra || []).join('·'); if (n && chain[chain.length - 1] !== n) chain.push(n); });
+    const past = (s.past || []).map(k => db.classes[k]).filter(Boolean);
+    const isNew = keys.length && !past.some(x => x.gid === c.gid);
+    if (isNew) fresh++;
+    const body = keys.map(k => {
+      const t = terms[k], label = histTermLabel(k).replace(/^\d{4}년 /, '');
+      const list = t.exams.sort((a, b) => (a.date < b.date ? -1 : 1)).map(e => {
+        const me = stats(e).of(s.id), x = db.classes[e.cls];
+        const sc = me.sub.map((v, i) => v.score == null ? '' : `${esc(e.subjects[i].name)} <b>${f0(v.score)}</b>${v.avg != null ? `<small>(평균 ${f0(v.avg)})</small>` : ''}`).filter(Boolean).join(' · ');
+        return `<li>${md(e.date)} ${esc(KINDS[e.kind].label)}${x ? ` <small>(${esc(classLabel(x))}${x.teacher ? ' ' + esc(x.teacher) : ''})</small>` : ''} — ${sc}</li>`;
+      }).join('');
+      const names = t.names.length ? t.names.join(' · ') : (t.extra || []).join(' · ') + ' <small>(시험 기준)</small>';
+      return `<tr><td>${label}<br><small>${k.slice(0, 4)}</small></td><td>${names || '-'}</td><td>${list ? `<ul class="kidex">${list}</ul>` : '<small>시험 기록 없음</small>'}</td></tr>`;
+    }).join('');
+    return `<details class="kid"><summary><b>${esc(s.name)}</b>${isNew ? ' <span class="moved">새로 옴</span>' : ''} <small>${chain.length ? chain.slice(0, 4).join(' ← ') + (chain.length > 4 ? ' …' : '') : '지난 기록 없음'}</small></summary>${body ? `<table class="list hist"><tr><th>분기</th><th>그때 반(담임)</th><th>그 분기 시험·점수</th></tr>${body}</table>` : '<p class="empty">지난 분기 기록이 없습니다.</p>'}</details>`;
+  }).join('');
+  return `<details class="fold kids"${view.kidsOpen ? ' open' : ''} data-kids="1"><summary>👥 우리 반 학생 지난 기록 <small>${kids.length}명${fresh ? ` · 새로 온 학생 ${fresh}명` : ''} · 이름을 누르면 분기별 그때 반·시험 점수</small></summary>${rows}</details>`;
+}
+
+/* 펼친 상태는 다시 그려도 그대로 */
+document.addEventListener('toggle', ev => { if (ev.target.dataset && ev.target.dataset.kids) view.kidsOpen = ev.target.open; }, true);
+
 /* ───────── 지난 분기 보기: 그 분기에 있던 반(그때 이름·그때 담임)으로 보여 준다 ─────────
    한 줄 = 반 묶음(gid). 그 분기의 '지난 반'(개강명단으로 되살린 반) + 그 분기에 시험이 있는 반.
    rep = 누르면 갈 반(지금 이어지는 반, 없으면 그때 반). now = 지금 이어지는 반(없으면 null). */

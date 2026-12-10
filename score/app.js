@@ -325,7 +325,7 @@ function classPage(c) {
   const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
       list.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'
     }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새 시험'} 점수 넣기</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small> <button class="tomsg" data-tomsg="${esc(c.key)}">💬 이 반 문자 보내기</button></h2>${timetableLine(c, t)}${typeof histChain === 'function' ? histChain(c) : ''}${rangeBox(c)}${planFold(c)}${course}${tabs}${typeof histTermNote === 'function' ? histTermNote(c, months) : ''}${slots}${termTable(c, list)}${typeof histPastHtml === 'function' ? histPastHtml(db, c) : ''}${peerTables(c, kinds)}${lessonList(c)}`;
+  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small> <button class="tomsg" data-tomsg="${esc(c.key)}">💬 이 반 문자 보내기</button></h2>${timetableLine(c, t)}${typeof histChain === 'function' ? histChain(c) : ''}${rangeBox(c)}${planFold(c)}${course}${tabs}${typeof histTermNote === 'function' ? histTermNote(c, months) : ''}${slots}${termTable(c, list)}${typeof histKidsHtml === 'function' ? histKidsHtml(db, c) : ''}${typeof histPastHtml === 'function' ? histPastHtml(db, c) : ''}${peerTables(c, kinds)}${lessonList(c)}`;
 }
 
 /* 시간표 기준 담당. 담임이 아닌 선생님이 기본을 맡는 반은 목록에도 적는다 */
