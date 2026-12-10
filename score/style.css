@@ -613,3 +613,6 @@ ul.kidex small { color: #889; }
 #app .daypick .hcls { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "n t" "s s" "c c"; column-gap: 6px; row-gap: 2px; text-align: left; padding: 7px 10px; border-radius: 6px; background: #f8fafc; border: 1px solid #edf1f5; box-shadow: none; }
 #app .daypick .hcls:hover { border-color: #1968b3; background: #fff; }
 #app .daypick .hcls u.ctime { grid-area: c; text-decoration: none; font-size: 12px; color: #1968b3; font-weight: 600; }
+#app .dayrow { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: start; margin: 0 0 10px; }
+#app .dayrow .daylbl { padding-top: 10px; font-size: 12px; font-weight: 700; color: #667; }
+#app .dayrow .days { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

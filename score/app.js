@@ -268,7 +268,8 @@ function homeDays(cls) {
   const groups = {};
   cls.forEach(c => { const d = daysOf(c.key).replace(/[^월화수목금토일]/g, '') || '요일 미정'; (groups[d] = groups[d] || []).push(c); });
   const todayW = '일월화수목금토'[new Date().getDay()];
-  const cols = Object.keys(groups).sort((a, b) => DAY_ORDER(a) - DAY_ORDER(b)).map(d => {
+  const keys = Object.keys(groups).sort((a, b) => DAY_ORDER(a) - DAY_ORDER(b));
+  const col = d => {
     const list = groups[d].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
     const head = `${d === '요일 미정' ? d : [...d].join('·')}${d.includes(todayW) ? ' <small>오늘</small>' : ''}<small>${list.length}개 반</small>`;
     if (!teacher) {   // 전체 선생님(실장): 요일 칸은 머리만, 고른 요일의 반은 아래 넓은 칸에. 처음엔 오늘 요일
@@ -277,13 +278,18 @@ function homeDays(cls) {
       return `<div class="daycol fold shut${d.includes(todayW) ? ' today' : ''}${open ? ' on' : ''}"><h4 data-dayfold="${esc(d)}">${open ? '▾' : '▸'} ${head}</h4></div>`;
     }
     return `<div class="daycol${d.includes(todayW) ? ' today' : ''}"><h4>${head}</h4>${list.map(homeClassBtn).join('')}</div>`;
-  }).join('');
-  if (!cols) return '<p class="empty">지금 맡은 반이 없습니다.</p>';
+  };
+  if (!keys.length) return '<p class="empty">지금 맡은 반이 없습니다.</p>';
+  // 위 칸 = 주 2회 반(월금·화목…), 아래 칸 = 주 1회 반(월·화…), 요일 미정은 아래 칸 끝
+  const two = keys.filter(d => d !== '요일 미정' && d.length >= 2), one = keys.filter(d => !two.includes(d));
+  const row = (ks, label) => ks.length ? `<div class="dayrow"><span class="daylbl">${label}</span><div class="days">${ks.map(col).join('')}</div></div>` : '';
+  if (teacher) return `<div class="days">${keys.map(col).join('')}</div>`;   // 선생님 화면: 요일 순서대로 한 줄
+  const rows = row(two, '주 2회') + row(one, '주 1회');
   if (!teacher) {
     const pick = groups[homeDayOpen.d];
-    return `<div class="days">${cols}</div>${pick ? `<div class="daypick">${pick.sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })).map(homeClassBtn).join('')}</div>` : ''}`;
+    return `${rows}${pick ? `<div class="daypick">${pick.sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })).map(homeClassBtn).join('')}</div>` : ''}`;
   }
-  return `<div class="days">${cols}</div>`;
+  return rows;
 }
 
 function viewHome() {
