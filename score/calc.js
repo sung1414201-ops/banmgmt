@@ -137,8 +137,21 @@ function mergeRoster(db, roster) {
   const from = inheritGroups(db, before, roster.classes, c => c.members.map(m => now[m].id));
   const classesOf = {};
   Object.values(db.classes).forEach(c => { c.active = false; });
+  /* 같은 이름·담임의 반을 다른 학생 묶음이 쓰게 되면(새 분기·새 해), 예전 반 기록은 덮지 않고 옛 이름으로 옮겨 둔다(2026-12-10) */
+  const keep = (from0, to) => {
+    db.classes[to] = { ...db.classes[from0], key: to, active: false };
+    oldInfo[to] = oldInfo[from0];
+    db.exams.forEach(e => { if (e.cls === from0) e.cls = to; });
+    Object.values(db.students).forEach(s => {
+      s.classes = s.classes.map(k => (k === from0 ? to : k));
+      s.past = s.past.map(k => (k === from0 ? to : k));
+    });
+    Object.values(oldClasses).forEach(a => a.forEach((k, i) => { if (k === from0) a[i] = to; }));
+  };
   roster.classes.forEach(c => {
     const gid = from[c.key] ? from[c.key].gid : 'g' + (db.seq++);
+    const was = db.classes[c.key];
+    if (was && !was.hist && was.gid !== gid) keep(c.key, `${c.key}|~${roster.readAt.slice(0, 10)}`);
     db.classes[c.key] = { key: c.key, block: c.block, name: c.name, no: c.no, teacher: c.teacher, active: true, gid };
     c.members.forEach(m => { (classesOf[now[m].id] = classesOf[now[m].id] || []).push(c.key); });
   });
