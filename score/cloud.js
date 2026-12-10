@@ -40,7 +40,7 @@ const blobText = () => JSON.stringify({ data: STATE.data, db: STATE.db && Object
 function track(promise) {
   writing++;
   syncState('저장 중…');
-  promise.then(() => { if (!--writing && !SYNC.pending) idleState(); },
+  promise.then(() => { if (!--writing) { if (!SYNC.pending) idleState(); pullSoon(); } },
     () => { writing--; syncState('⚠ 저장 실패 (새로고침 후 확인)'); });
 }
 
@@ -75,7 +75,7 @@ async function transact(fn) {
 /* 보내는 칸을 적어 둔다: 내 저장이 담기기 전의 내용이 들어와도 화면의 칸이 지워지지 않게 */
 function flying(examId, cells) {
   const n = ++sent;
-  cells.forEach(([id, base]) => { const k = examId + '|' + id; FLY[k] = { seq: n, base: FLY[k] ? FLY[k].base : base }; });
+  cells.forEach(([id, base]) => { const k = examId + '|' + id; FLY[k] = { seq: n, at: Date.now(), base: FLY[k] ? FLY[k].base : base }; });
   return n;
 }
 const landed = (examId, cells, n) => cells.forEach(([id]) => { const k = examId + '|' + id; if (FLY[k] && FLY[k].seq <= n) delete FLY[k]; });
@@ -292,23 +292,57 @@ async function firstDocs(full) {
   if (!window.ME) SYNC.rebundle = true;
 }
 
-/* 바뀐 것만 받는 연결 하나. 첫 응답을 기다렸다가, 그 뒤로는 화면에 바로 반영 */
-function listenChanges() {
-  const from = firebase.firestore.Timestamp.fromMillis(Math.max(0, CACHE.since - OVERLAP));
-  return new Promise((ok, no) => {
-    let first = true;
-    col().where('st', '>', from).onSnapshot({ includeMetadataChanges: true }, snap => {
-      if (snap.metadata && snap.metadata.fromCache) return;
-      USE.add('r', snap.docChanges().length);
-      const fresh = [];
-      snap.docs.forEach(x => { if (!x.metadata.hasPendingWrites && keepDoc(x.id, x.data())) fresh.push(x.id); });
-      if (fresh.length) cacheSave();
-      if (first) { first = false; ok(); return; }
-      if (SYNC.ready) applyDocs(fresh);
-    }, e => { if (first) no(e); else syncState('⚠ 실시간 연결 끊김 (새로고침)'); });
-  });
+/* 바뀐 것만 받기(실시간 연결 없이). 읽기를 아끼려고, 필요한 때에만 '마지막으로 받은 시각 이후에 바뀐 문서'를 한 번 가져온다.
+   받는 때: 화면을 다시 볼 때(focus) · 반/시험을 열 때(nav) · 내가 저장한 직후(echo, 내 저장이 담긴 것을 확인) · 사용 중 10분마다(tick) · [새로 받기](manual).
+   저장하는 쪽(writeScores 등)은 그대로다: 바뀐 칸만 저장소의 지금 값과 합쳐 쓰므로, 화면이 조금 늦어도 남의 점수를 덮지 않는다. */
+const PULL = { busy: false, again: false, last: 0, okAt: 0, fail: 0, timer: null };
+const PULL_GAP = { focus: 3 * 60e3, nav: 90e3, tick: 8 * 60e3, manual: 4e3, echo: 0 };
+async function pullChanges(why) {
+  if (!FB || (why !== 'start' && !SYNC.ready)) return false;
+  const now = Date.now();
+  if (why !== 'start' && now - PULL.last < (PULL_GAP[why] || 0)) return false;
+  if (PULL.busy) { PULL.again = true; return false; }
+  PULL.busy = true;
+  PULL.last = now;
+  let ok = false;
+  try {
+    const from = firebase.firestore.Timestamp.fromMillis(Math.max(0, CACHE.since - OVERLAP));
+    /* 서버 것만 받는다(끊겨 있을 때 빈 사본이 "바뀐 것 없음"으로 보이지 않게) */
+    const snap = await col().where('st', '>', from).get({ source: 'server' });
+    if (snap.metadata && snap.metadata.fromCache) throw new Error('from cache');
+    const fresh = [];
+    snap.docs.forEach(x => { if (keepDoc(x.id, x.data())) fresh.push(x.id); });
+    if (fresh.length) cacheSave();
+    PULL.okAt = Date.now();
+    PULL.fail = 0;
+    ok = true;
+    if (why !== 'start' && SYNC.ready) {
+      applyDocs(fresh);
+      /* 내 저장이 담겼는지 확인하는 표시가 오래 남아 있으면 정리한다(두 번째 안전장치) */
+      if (!writing) Object.keys(FLY).forEach(k => { if (Date.now() - (FLY[k].at || 0) > 120e3) delete FLY[k]; });
+    }
+  } catch (e) {
+    PULL.fail++;
+    if (why === 'start') throw e;
+  } finally {
+    PULL.busy = false;
+    /* 내 저장 확인용 받기가 실패하면(끊김 등) 잠시 뒤 다시: '보내는 중' 표시가 오래 남지 않게 */
+    if (!ok && why === 'echo' && PULL.fail > 0 && PULL.fail < 8) { clearTimeout(PULL.timer); PULL.timer = setTimeout(() => pullChanges('echo'), Math.min(2000 * PULL.fail, 10000)); }
+    if (PULL.again) { PULL.again = false; setTimeout(() => pullChanges('echo'), 300); }
+    pullLabel();
+  }
+  return ok;
 }
-
+function pullSoon() {   // 저장이 끝난 직후: 내 저장이 담긴 내용을 받아 '보내는 중' 표시를 정리한다
+  clearTimeout(PULL.timer);
+  PULL.timer = setTimeout(() => pullChanges('echo'), 1200);
+}
+function pullLabel() {
+  const e = document.getElementById('pulled');
+  if (!e) return;
+  const t = PULL.okAt ? new Date(PULL.okAt) : null;
+  e.textContent = PULL.fail >= 2 ? '⚠ 새 내용을 받지 못했습니다(인터넷 확인)' : t ? `마지막으로 받은 시각 ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` : '';
+}
 function applyDocs(ids) {
   let changed = false;
   ids.forEach(id => {
@@ -595,6 +629,8 @@ const USE = {
     } catch (e) { /* 세기 실패는 앱 동작과 무관 */ }
   },
   html() {
+    /* 화면에는 숨겨 둔다(세기만 한다). 볼 때: 주소창 F12 콘솔에 localStorage.setItem('seochoScore.showUse','1') 후 새로고침 */
+    if (localStorage.getItem('seochoScore.showUse') !== '1') return '';
     const all = USE.mem || USE.load(), days = Object.keys(all).sort().reverse();
     if (!days.length) return '';
     const row = d => `<tr><td>${d}</td><td>${all[d].r.toLocaleString()}</td><td>${all[d].w.toLocaleString()}</td></tr>`;
@@ -684,7 +720,7 @@ async function cloudStart() {
       if (!m.data().split && !window.ME) await splitOldExams();
       if (cached) { CACHE.docs = cached.docs; CACHE.since = cached.since; }
       else await firstDocs(full);
-      await listenChanges();
+      await pullChanges('start');
       sessionStorage.removeItem('seochoScore.full');
       if (STATE.db) {
         const exams = Object.values(CACHE.docs).filter(d => d.t === 'scoreExam' && !d.deleted).map(plainExam).sort((a, b) => a.date < b.date ? -1 : 1);
@@ -760,7 +796,14 @@ function accountRow() {
   const out = document.createElement('button');
   out.textContent = window.ME ? window.ME + ' 선생님 로그아웃' : '로그아웃';
   out.onclick = async () => { if (!await flush()) return; localStorage.removeItem(USED); localStorage.removeItem(AWAY); await FB.auth.signOut(); location.reload(); };
-  row.append(' · ', again, ' ', out);
+  const pull = document.createElement('button');
+  pull.textContent = '🔄 새로 받기';
+  pull.title = '다른 선생님이 저장한 내용을 지금 받습니다';
+  pull.onclick = async () => { pull.disabled = true; await pullChanges('manual'); pullLabel(); setTimeout(() => { pull.disabled = false; }, 2000); };
+  const pulled = document.createElement('small');
+  pulled.id = 'pulled';
+  row.append(' · ', pull, ' ', pulled, ' · ', again, ' ', out);
+  pullLabel();
   if (!window.ME) row.append(' ', awayButton());
   if (!window.ME && FB.col === 'score') {
     const label = document.createElement('label');
@@ -955,4 +998,13 @@ document.addEventListener('visibilitychange', async () => {
   if (m && m.exists && m.data().rev > SYNC.rev && idle) location.reload();
 });
 
+/* ── 바뀐 것 받기 시점 ── */
+document.addEventListener('click', ev => {
+  const t = ev.target;
+  if (t && t.closest && t.closest('[data-page], [data-cls], [data-exam], [data-quarter], [data-back], [data-term], [data-tab]')) setTimeout(() => pullChanges('nav'), 500);
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullChanges('focus'); });
+window.addEventListener('focus', () => pullChanges('focus'));
+window.addEventListener('online', () => { PULL.last = 0; pullChanges('echo'); });
+setInterval(() => { if (!document.hidden && Date.now() - lastUsed() < 5 * 60e3) pullChanges('tick'); }, 10 * 60e3);
 cloudInit();
