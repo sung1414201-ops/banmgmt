@@ -750,7 +750,7 @@ async function startApp() {
   lastBlob = SYNC.migrate ? '' : blobText();
   const d = STATE.data;
   document.getElementById('made').textContent = d.made || '';
-  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.REPORTED = d.reported || null; window.PAPERS = d.papers || []; window.CHO = d.cho || []; window.PLAN = d.plan || null; window.HIST = d.hist || null;
+  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.REPORTED = d.reported || null; window.PAPERS = d.papers || []; window.CHO = d.cho || []; window.PLAN = d.plan || null; window.HIST = d.hist || null; window.TIMETABLE = d.tt || null;
   for (const f of APP_SCRIPTS) {
     await loadScript(f + '?v=' + BUILD_ID);
     if (f === 'calc.js') {

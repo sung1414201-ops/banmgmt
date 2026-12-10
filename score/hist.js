@@ -370,5 +370,5 @@ function histTeacherHtml(db, teacher) {
   const ts = teacher ? [teacher] : [...new Set(Object.values(db.classes).filter(c => c.active).map(c => c.teacher).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   const body = ts.map(block).join('');
   if (!body) return '';
-  return `<details class="fold"${teacher ? ' open' : ''}><summary>🔁 이어받은 반 · 지난 분기 기록 <small>내 반 학생들이 지난 분기에 있던 반(담임이 달라도)</small></summary>${body}</details>`;
+  return `<details class="fold"><summary>🔁 이어받은 반 · 지난 분기 기록 <small>내 반 학생들이 지난 분기에 있던 반(담임이 달라도)</small></summary>${body}</details>`;
 }

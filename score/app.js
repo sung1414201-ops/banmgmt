@@ -175,7 +175,131 @@ const progOf = c => folded(c) ? 'fold' : trackOf(db, c).program;
 /* 프리미엄관 반은 GS·FIT·PL 에도 그대로 있고, 첫 화면 버튼으로 모아 볼 수도 있다 */
 const premium = c => trackOf(db, c).group === '프리미엄관';
 
+/* 첫 화면(2026-12-10 실장 요청): ① 이번 분기 GS·FIT·PL 큰 칸 ② 지난 분기 작은 칸(지지난은 반 화면 ◀ 화살표) ③ 지금 내 반을 수업 요일 묶음 칸으로.
+   이미 받은 자료로 그리기만 한다(서버 읽기·쓰기 없음). */
+const DAY_ORDER = d => { const i = WDAYS.findIndex(w => d.includes(w)); return i < 0 ? 99 : i * 10 + d.length; };
+function homeQuarter(cls, prog, months, i, big) {
+  const mine = cls.filter(c => progOf(c) === prog);
+  const name = prog === 'gs' ? 'GS' : 'FIT';
+  if (!mine.length) return `<div class="qcard off"><small>${name}</small><b>-</b><em>맡은 반 없음</em></div>`;
+  const t = recentTerms(months)[i];
+  const done = i < 2 && typeof histUnits === 'function'
+    ? histUnits(db, prog, t.key, months).filter(u => histUnitFor(db, u, teacher)).reduce((n, u) => n + u.exams.filter(scored).length, 0)
+    : db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && scored(e) && termInfo(e.date, months).key === t.key && mine.some(c => examInClass(db, e, c.key))).length;
+  const plan = big ? EXAM_PLAN.filter(x => KINDS[x.kind] && x.fam.includes(name) && termInfo(x.from, months).key === t.key)
+    .map(x => `<span>${KINDS[x.kind].label} ${md(x.from)}~${md(x.to)}</span>`).join('') : '';
+  return `<button class="qcard" data-quarter="${prog}:${t.key}"><small>${name} · ${t.key.slice(0, 4)}년</small><b>${termShort(t.key, months)}</b>
+    <em>${big ? mine.length + '개 반 · ' : ''}${done ? '입력한 시험 ' + done + '건' : '입력한 시험 없음'}</em>${plan ? `<p>${plan}</p>` : ''}</button>`;
+}
+function homePL(cls, big) {
+  const etc = cls.filter(c => progOf(c) === 'etc');
+  if (!etc.length) return `<div class="qcard off"><small>PL·개별</small><b>-</b><em>맡은 반 없음</em></div>`;
+  return big ? `<button class="qcard" data-quarter="etc:"><small>PL·개별 · 회차 누적</small><b>PL·개별</b><em>${etc.length}개 반 · 분기 없이 회차로</em></button>`
+    : `<button class="qcard" data-quarter="etc:"><small>PL·개별</small><b>지난 회차</b><em>반 화면에서</em></button>`;
+}
+/* 지금 내 반 한 칸: 이번 분기 입력 상태(빈칸 수) */
+function homeClassBtn(c) {
+  const prog = progOf(c), months = trackOf(db, c).months;
+  let tag = '';
+  if (months) {
+    const cur = termInfo(today(), months).key;
+    const ex = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && termInfo(e.date, months).key === cur && examInClass(db, e, c.key));
+    const bl = ex.reduce((n, e) => n + blanks(e), 0);
+    tag = !ex.length ? '<i>시험 없음</i>' : bl ? `<i class="todo">빈칸 ${bl}</i>` : '<i class="ok">✓ 입력 완료</i>';
+  }
+  const sel = months ? termInfo(today(), months).key : '';
+  return `<button class="hcls" data-quarter="${prog}:${sel}" data-pick="${esc(c.key)}"><b>${esc(classLabel(c))}</b><small>${esc(c.teacher)}${teacher && c.teacher !== teacher ? ' (함께)' : ''} · ${countIn(c.key)}명</small>${classTime(c.key)}${tag}</button>`;
+}
+/* 시간표(12월 시간표에서 만든 window.TIMETABLE): 반 수업 시각 — 요일마다 같으면 한 번만 */
+function classTime(key) {
+  const t = window.TIMETABLE && TIMETABLE.classes && TIMETABLE.classes[key];
+  if (!t) return '';
+  const vals = [...new Set(Object.values(t))];
+  const s = vals.length === 1 ? vals[0] : Object.entries(t).map(([d, v]) => d + ' ' + v).join(' · ');
+  return `<u class="ctime">🕒 ${esc(s)}</u>`;
+}
+/* 내 시간표: 그 선생님이 직접 수업하는 칸만(반 시간과 다름). 고칠 수 없게 그림(img)으로 보여 준다 */
+function ttMinutes(t) { const [h, m] = t.split(':').map(Number); return (h === 12 || h >= 13 ? h : h + 12) * 60 + m; }
+function myTimetableImage(who) {
+  const T = window.TIMETABLE, ls = (T && T.teachers && T.teachers[who]) || [];
+  if (!ls.length) return '';
+  const days = [...'월화수목금토일'].filter(d => ls.some(s => s.day === d));
+  const st = Math.min(...ls.map(s => ttMinutes(s.time.split('~')[0])));
+  const en = Math.max(...ls.map(s => ttMinutes(s.time.split('~')[1])));
+  const t0 = Math.floor(st / 60) * 60, t1 = Math.ceil(en / 60) * 60;
+  const S = 2, L = 64, TOP = 70, CW = 170, PH = 1.3, W = L + CW * days.length + 16, H = TOP + (t1 - t0) * PH + 30;
+  const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext('2d'); g.scale(S, S);
+  const F = '"Pretendard","Malgun Gothic",sans-serif';
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#1d2733'; g.font = `700 18px ${F}`; g.fillText(`${who} 선생님 수업 시간표`, 16, 28);
+  g.fillStyle = '#778'; g.font = `12px ${F}`; g.fillText(String(T.sheet).replace(/\s*\(.*?\)\s*/g, '').trim(), 16, 48);
+  days.forEach((d, i) => { g.fillStyle = '#f3f6f9'; g.fillRect(L + CW * i, TOP - 18, CW - 4, 18); g.fillStyle = '#1d2733'; g.font = `700 12px ${F}`; g.fillText(d, L + CW * i + CW / 2 - 8, TOP - 5); });
+  for (let m = t0; m <= t1; m += 60) {
+    const y = TOP + (m - t0) * PH; g.strokeStyle = '#e6ebf0'; g.beginPath(); g.moveTo(L - 6, y); g.lineTo(W - 12, y); g.stroke();
+    g.fillStyle = '#889'; g.font = `11px ${F}`; const h = Math.floor(m / 60); g.fillText(`${h > 12 ? h - 12 : h}:00`, 18, y + 4);
+  }
+  ls.forEach(s => {
+    const i = days.indexOf(s.day), [a, b] = s.time.split('~').map(ttMinutes);
+    const x = L + CW * i, y = TOP + (a - t0) * PH, h = Math.max(18, (b - a) * PH - 2);
+    g.fillStyle = s.home === who ? '#e8f1fb' : '#f4f1ea'; g.fillRect(x, y + 1, CW - 4, h);
+    g.fillStyle = s.home === who ? '#1968b3' : '#a08a5a'; g.fillRect(x, y + 1, 3, h);
+    g.save(); g.beginPath(); g.rect(x, y, CW - 6, h); g.clip();
+    g.fillStyle = '#1d2733'; g.font = `700 11.5px ${F}`; g.fillText(s.cls, x + 8, y + 14);
+    if (h > 30) { g.fillStyle = '#556'; g.font = `11px ${F}`; g.fillText(`${s.time} · ${s.course}`, x + 8, y + 28); }
+    g.restore();
+  });
+  return cv.toDataURL('image/png');
+}
+function showMyTimetable(who) {
+  const src = myTimetableImage(who);
+  const box = document.createElement('div'); box.className = 'ttmodal';
+  box.innerHTML = `<div class="ttbox"><p class="tthead"><b>🗓 ${esc(who)} 선생님 시간표</b><button data-ttclose="1">닫기 ✕</button></p>${src ? `<img src="${src}" alt="${esc(who)} 선생님 시간표" draggable="false">` : '<p class="empty">시간표에 이 선생님 수업이 없습니다.</p>'}<small>파란 칸 = 담임 반 · 베이지 칸 = 다른 반에 들어가는 수업. 고치려면 실장님께 말씀해 주세요.</small></div>`;
+  box.addEventListener('click', e => { if (e.target === box || e.target.dataset.ttclose) box.remove(); });
+  document.body.appendChild(box);
+}
+const homeDayOpen = {};
+document.addEventListener('click', ev => {
+  const h = ev.target.closest('[data-dayfold]');
+  if (!h) return;
+  const d = h.dataset.dayfold; homeDayOpen.d = homeDayOpen.d === d ? '' : d; render();
+});
+function homeDays(cls) {
+  const groups = {};
+  cls.forEach(c => { const d = daysOf(c.key).replace(/[^월화수목금토일]/g, '') || '요일 미정'; (groups[d] = groups[d] || []).push(c); });
+  const todayW = '일월화수목금토'[new Date().getDay()];
+  const cols = Object.keys(groups).sort((a, b) => DAY_ORDER(a) - DAY_ORDER(b)).map(d => {
+    const list = groups[d].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+    const head = `${d === '요일 미정' ? d : [...d].join('·')}${d.includes(todayW) ? ' <small>오늘</small>' : ''}<small>${list.length}개 반</small>`;
+    if (!teacher) {   // 전체 선생님(실장): 요일 칸은 머리만, 고른 요일의 반은 아래 넓은 칸에. 처음엔 오늘 요일
+      if (homeDayOpen.d === undefined) homeDayOpen.d = Object.keys(groups).find(k => k.includes(todayW)) || '';
+      const open = homeDayOpen.d === d;
+      return `<div class="daycol fold shut${d.includes(todayW) ? ' today' : ''}${open ? ' on' : ''}"><h4 data-dayfold="${esc(d)}">${open ? '▾' : '▸'} ${head}</h4></div>`;
+    }
+    return `<div class="daycol${d.includes(todayW) ? ' today' : ''}"><h4>${head}</h4>${list.map(homeClassBtn).join('')}</div>`;
+  }).join('');
+  if (!cols) return '<p class="empty">지금 맡은 반이 없습니다.</p>';
+  if (!teacher) {
+    const pick = groups[homeDayOpen.d];
+    return `<div class="days">${cols}</div>${pick ? `<div class="daypick">${pick.sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })).map(homeClassBtn).join('')}</div>` : ''}`;
+  }
+  return `<div class="days">${cols}</div>`;
+}
+
 function viewHome() {
+  const cls = classList();
+  const prem = cls.filter(premium).length, rare = cls.filter(folded).length;
+  const now = cls.filter(c => c.active);
+  const tt = teacher && window.TIMETABLE && TIMETABLE.teachers && TIMETABLE.teachers[teacher] ? `<button data-mytt="${esc(teacher)}">🗓 내 시간표 보기</button>` : '';
+  const tools = `<p class="others">${tt}${prem ? `<button data-quarter="premium:">⭐ 프리미엄관 ${prem}개 반</button>` : ''}<button data-page="msg">💬 문자 보내기</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button>${rare ? '<button data-quarter="fold:">중대기·단과</button>' : ''}</p>`;
+  return `<div class="home wide"><div class="hhead"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>${tools}</div>
+    <h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
+    <h3 class="hsec">지난 분기 <small>그때 반 이름으로 · 더 지난 분기는 반 화면의 ◀ 이전 분기</small></h3><div class="qrow small">${homeQuarter(cls, 'gs', 2, 1, false)}${homeQuarter(cls, 'fit', 3, 1, false)}${homePL(cls, false)}</div>
+    <h3 class="hsec">지금 ${teacher ? '내 ' : ''}반 <small>수업 요일별 · ${now.length}개 반 · 누르면 반 화면</small></h3>${homeDays(now)}
+    ${typeof histTeacherHtml === 'function' ? histTeacherHtml(db, teacher) : ''}</div>`;
+}
+
+function viewHomeOld() {
   const cls = classList();
   const row = (prog, months, title) => {
     const mine = cls.filter(c => progOf(c) === prog);
@@ -690,8 +814,10 @@ document.addEventListener('click', ev => {
   if (!t) return;
   const d = t.dataset;
   const e = db.exams.find(x => x.id === view.exam);
+  if (d.mytt) { showMyTimetable(d.mytt); return; }
+  if (d.ttclose) return;
   if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
-  else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: t.classList.contains('qarrow') ? view.cls : null, exam: null, cg: '' }; notes = []; }   // 화살표로 옮기면 보던 반을 그대로(그 분기에도 있으면)
+  else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: d.pick || (t.classList.contains('qarrow') ? view.cls : null), exam: null, cg: '' }; notes = []; }   // 화살표로 옮기면 보던 반을 그대로(그 분기에도 있으면)
   else if (d.tomsg) { view = { ...view, page: 'msg', mtab: 'make', cls: d.tomsg, exam: null, back: 'cls' }; notes = []; }
   else if (d.danga) { const first = classList().find(c => /단과/.test(c.name)); view = { ...view, page: 'msg', mtab: 'make', cls: first.key, exam: null }; notes = []; }
   else if (d.cls) { view.cls = d.cls; view.term = view.sel; }
