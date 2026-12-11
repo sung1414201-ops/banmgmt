@@ -71,14 +71,14 @@ const PAGES = [['home', '홈'], ['cls', '반별 성적'], ['card', '성적표'],
 
 function nav() {
   const rp = window.ME && ROLE_PAGES[window.ME];
-  if (rp && !rp.includes(view.page)) view.page = 'home';
+  if (rp && !rp.includes(view.page)) view.page = rp[0];
   $('#nav').innerHTML = PAGES.filter(([k]) => rp ? rp.includes(k) : k === 'check' ? canCheck() : !window.ME || !['mf', 'backup'].includes(k)).map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
   const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c), ...basicTeachers(c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   /* 선생님 로그인(window.ME)이 생기면: 본인 탭만, 전체는 아래 다섯 분만. 지금(실장 로그인)은 전부 보인다. */
   const me = window.ME || '';
   const full = !me || FULL_VIEW.includes(me);
   if (!full) teacher = me;
-  const label = t => t ? t + ' 선생님' : '전체';
+  const label = t => t ? (ROLE_PAGES[t] ? t : t + ' 선생님') : '전체';
   $('#teachers').innerHTML = '<span>선생님</span>' + (full
     ? `<details class="picker"><summary>${esc(label(teacher))}</summary><div>${['', ...ts].map(t => `<button data-teacher="${esc(t)}" class="${t === teacher ? 'on' : ''}">${esc(t || '전체')}</button>`).join('')}</div></details>`
     : `<b>${esc(label(me))}</b>`);

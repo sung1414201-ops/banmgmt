@@ -282,6 +282,8 @@ function studentMessages(id) {
 }
 
 function viewMsg() {
+  /* 조교는 지난 기록 없이 그날 문자만(ROLE_PAGES) */
+  if (window.ME && typeof ROLE_PAGES !== 'undefined' && ROLE_PAGES[window.ME]) { view.mtab = 'make'; return noticeTop() + viewMake(); }
   const tabs = `<p class="tabs"><button data-m="tab" data-d="make" class="${view.mtab !== 'log' ? 'on' : ''}">문자 만들기</button>
     <button data-m="tab" data-d="log" class="${view.mtab === 'log' ? 'on' : ''}">복사한 문자 기록</button></p>`;
   if (view.mtab === 'log') return tabs + `<div class="cols"><section>${viewRecords()}</section></div>`;
