@@ -447,7 +447,8 @@ const basicTeachers = c => (timetableOf(c.key) || { basicBy: [] }).basicBy;
 const PL_CLASS = /^\d부|맞춤|개별|중고등|^\d{1,2}-\d/;
 const ROLE_VIEW = { '조교': c => PL_CLASS.test(String(c.name || '')) && /[화목]/.test(daysOf(c.key)) };
 /* 조교는 지난 성적·학생 기록은 안 보고, 개별진도반 문자(그날 특이사항·점수·성취도 입력)만 쓴다(사용자 지시 2026-12-11) */
-const ROLE_PAGES = { '조교': ['msg'] };
+/* 2026-12-12 사용자 "답지는 조교도 보게해줘" → 정규 빠른정답(ans) 추가 */
+const ROLE_PAGES = { '조교': ['msg', 'ans'] };
 const teaches = (db, c, name) => ROLE_VIEW[name] ? ROLE_VIEW[name](c) : c.teacher === name || deepTeachers(db, c).includes(name) || basicTeachers(c).includes(name);
 
 /* 반 이름 옆에 적는 수업요일(개강명단 기준) */
