@@ -34,7 +34,7 @@ const examTitle = e => `${e.cls ? classLabel(db.classes[e.cls]) : gradeLabel(e.g
 const FILLS = ['D9D9D9', 'C0C0C0', '99DCE7', 'C0CDEF'];
 const colName = i => i < 26 ? String.fromCharCode(65 + i) : colName(Math.floor(i / 26) - 1) + colName(i % 26);
 
-function xlsx(sheetName, rows, widths, merges, heights) {
+function xlsx(sheetName, rows, widths, merges, heights, land) {
   const styles = ['0|0|0|0'];
   const styleOf = c => {
     const key = [c.fill ? FILLS.indexOf(c.fill) + 2 : 0, c.fmt === '0.0' ? 164 : c.fmt === '0' ? 1 : 0, c.title ? 1 : 0, c.title ? 0 : 1].join('|');
@@ -65,7 +65,7 @@ function xlsx(sheetName, rows, widths, merges, heights) {
     ['xl/workbook.xml', `${X}<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', styleXml],
-    ['xl/worksheets/sheet1.xml', `${X}<worksheet xmlns="${main}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${data}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0" footer="0"/><pageSetup paperSize="9" fitToHeight="0"/></worksheet>`]
+    ['xl/worksheets/sheet1.xml', `${X}<worksheet xmlns="${main}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${data}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0" footer="0"/><pageSetup paperSize="9"${land ? ' orientation="landscape" fitToWidth="1" fitToHeight="1"' : ' fitToHeight="0"'}/></worksheet>`]
   ], pk.replace('spreadsheetml.', 'spreadsheetml.sheet'));
 }
 
