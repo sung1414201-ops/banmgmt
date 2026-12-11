@@ -476,6 +476,8 @@ function saveMsg() {
 
 /* ── 문자 기록 폐기: 그 반의 새 분기가 시작되고 2주가 지나면 지운다. 성적은 건드리지 않는다 ── */
 function expired(date, gid) {
+  /* 블루매스에서 옮겨 온 기록(gid 'bm:…')은 보관본이라 지우지 않는다(블루매스 사이트는 1월쯤 없어질 예정) */
+  if (String(gid || '').startsWith('bm:')) return false;
   const c = Object.values(STATE.db.classes).find(x => x.gid === gid);
   /* PL·단과·개별은 회차가 계속 쌓이므로 지우지 않는다 */
   if (c && typeof msgKind === 'function' && msgKind(c) === 'pl') return false;
