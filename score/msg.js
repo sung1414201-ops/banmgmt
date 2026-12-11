@@ -384,7 +384,12 @@ function msgBody() {
 
 /* 직접 고친 글이 있으면 그 글, 없으면 자동 문구 */
 const edited = s => slot('text')[keyNow() + '||' + s.id];
-const shownText = (s, room) => edited(s) !== undefined ? edited(s) : textFor(s, room);
+const shownText = (s, room) => noAnswer(edited(s) !== undefined ? edited(s) : textFor(s, room));
+
+/* 학생·학부모 문자에는 정답(정규 빠른정답·내 빠른정답) 주소가 절대 들어가지 않게 — 미리보기·복사 때 그런 줄을 뺀다 (2026-12-12 실장 지시).
+   결석 보강 영상 줄은 그대로(결석생에게만 붙음, lessonText). */
+const ANSWER_LINK = /quick\.html|jq\.html|빠른\s*정답|정답\s*(링크|주소|사이트)/;
+function noAnswer(text) { return String(text == null ? '' : text).split('\n').filter(l => !ANSWER_LINK.test(l)).join('\n'); }
 
 function preview() {
   const el = $('#mpreview');
@@ -428,6 +433,7 @@ function showClash(text, notice) {
 }
 
 function copyText(text) {
+  text = noAnswer(text);
   const old = () => {
     const t = document.createElement('textarea');
     t.value = text;
@@ -442,7 +448,7 @@ function copyText(text) {
 
 /* 지금 학생의 글을 복사하고 기록에 남긴다. after: 복사된 뒤 할 일(카카오 창 열기) */
 function copyOne(after) {
-  const k = keyNow(), id = view.mstu, s = db.students[id], cls = db.classes[view.cls], text = $('#mpreview').value, date = view.date;
+  const k = keyNow(), id = view.mstu, s = db.students[id], cls = db.classes[view.cls], text = noAnswer($('#mpreview').value), date = view.date;
   copyText(text).then(() => {
     if (after) after();
     keepForm(id);

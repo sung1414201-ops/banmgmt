@@ -67,7 +67,7 @@ const CHECK_VIEW = ['성우진'];   // 관리 탭은 실장만(간부까지 넓�
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
-const PAGES = [['home', '홈'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
+const PAGES = [['home', '홈'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
 
 function nav() {
   const rp = window.ME && ROLE_PAGES[window.ME];
@@ -97,13 +97,36 @@ function render() {
   else if (view.page === 'backup') h = viewBackup();
   else if (view.page === 'msg') h = viewMsg();
   else if (view.page === 'att') h = viewAtt();
+  else if (view.page === 'ans') h = viewAns();
   else if (view.page === 'card') h = viewCard();
   else if (view.page === 'check' && canCheck()) h = viewCheck();
   else if (view.exam) h = viewEntry();
   else if (['cho', 'jung'].includes(view.page)) h = viewGrade();
   else h = viewClass();
   $('#app').innerHTML = banner + h;
+  ansFrame(view.page === 'ans' && location.protocol !== 'file:');
   if (view.exam && view.page !== 'msg') refresh();
+}
+
+/* 정규 빠른정답(정규반 교재 답만, 선생님용): 같은 주소의 jq.html 을 한 번만 띄워 두고 탭을 오가도 다시 받지 않는다.
+   데이터는 score/jq_* (선생님 읽기만). 학생 문자에는 넣지 않는다(msg.js noAnswer). 2026-12-12 */
+function viewAns() {
+  if (location.protocol === 'file:') return '<p class="hint">정규 빠른정답은 온라인 사이트(로그인 후)에서만 열립니다.</p>';
+  return '';
+}
+function ansFrame(show) {
+  let w = document.getElementById('ansWrap');
+  if (show && !w) {
+    w = document.createElement('div');
+    w.id = 'ansWrap';
+    w.innerHTML = '<iframe src="jq.html" title="정규 빠른정답"></iframe>';
+    document.body.insertBefore(w, $('#print'));
+    addEventListener('resize', () => ansFrame(view.page === 'ans'));
+  }
+  if (!w) return;
+  w.style.display = show ? '' : 'none';
+  $('#app').style.display = show ? 'none' : '';
+  if (show) w.style.height = Math.max(320, innerHeight - w.getBoundingClientRect().top) + 'px';
 }
 
 function classList() {
