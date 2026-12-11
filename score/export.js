@@ -123,7 +123,7 @@ function examXlsx(e) {
 
 /* ---------- 성적표 그림 ---------- */
 const KEEP = ('display position top left right bottom width height box-sizing margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left '
-  + 'border-top border-right border-bottom border-left border-collapse border-spacing table-layout vertical-align text-align white-space line-height letter-spacing word-break '
+  + 'border-top border-right border-bottom border-left border-collapse border-spacing table-layout vertical-align text-align white-space text-wrap line-height letter-spacing word-break '
   + 'font-family font-size font-weight font-style color background-color fill stroke stroke-width stroke-dasharray text-anchor dominant-baseline '
   + 'flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self justify-content gap grid-template-columns overflow opacity z-index min-height border-radius').split(' ');
 

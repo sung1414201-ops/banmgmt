@@ -692,3 +692,9 @@ ul.kidex small { color: #889; }
 .att-page .atable thead th { height: 10mm; }
 .att-page .amemos th, .att-page .amemos td { height: 6.2mm; }
 .att-page .atable tbody tr { height: auto; }
+
+/* 성적표 글씨 정리(12-11): 범위는 두 줄로 고르게, 서초+대치는 한 줄 */
+.rep-blue table.subjtab td.rng { text-wrap: balance; }
+.page.rep-card .grid th small.nw { white-space: nowrap; }.rep-blue table.cum.many th, .rep-blue table.cum.many td { padding: 3px 1px; font-size: 11px; }
+.rep-blue table.cum.many tr.cs td { font-size: 12.5px; }
+.rep-blue table.cum.many tr.ca td { font-size: 10px; }
