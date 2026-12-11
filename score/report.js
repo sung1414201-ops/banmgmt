@@ -49,7 +49,7 @@ function shade(hex, t) {   // 흰색 쪽으로 t 만큼 섞기
 
 /* 막대그래프. groups: [{label, bars:[{v,color}]}] */
 function barChart(groups, max, w, h, legend) {
-  const L = 36, B = 22, T = legend ? 24 : 10, pw = w - L - 8, ph = h - B - T;
+  const L = 36, B = 22, T = legend ? 50 : 22, pw = w - L - 8, ph = h - B - T;
   let g = '';
   for (let i = 0; i <= 5; i++) {
     const y = T + ph - ph * i / 5;
@@ -57,12 +57,14 @@ function barChart(groups, max, w, h, legend) {
   }
   const gw = pw / Math.max(groups.length, 1);
   groups.forEach((gr, i) => {
-    const bw = Math.min(34, gw * 0.7 / gr.bars.length);
-    const x0 = L + gw * i + (gw - bw * gr.bars.length) / 2;
-    gr.bars.forEach((b, j) => {
-      if (b.v == null) return;
-      const bh = ph * Math.min(b.v, max) / max;
-      g += `<rect x="${x0 + bw * j}" y="${T + ph - bh}" width="${bw - 2}" height="${bh}" rx="2" fill="${b.color}"/><text x="${x0 + bw * j + (bw - 2) / 2}" y="${T + ph - bh - 4}" text-anchor="middle" font-weight="bold">${f0(b.v)}</text>`;
+    /* 점수 없는 과목은 자리를 비우지 않는다(막대가 넓어져 숫자가 안 겹침). 그래도 좁으면 글씨를 줄이고 번갈아 높이를 달리한다 */
+    const vis = gr.bars.filter(b => b.v != null);
+    const bw = Math.min(34, gw * 0.8 / Math.max(vis.length, 1));
+    const x0 = L + gw * i + (gw - bw * vis.length) / 2;
+    const fs = Math.max(9, Math.min(12, bw / 1.6)), stag = bw - 1 < fs * 1.75;
+    vis.forEach((b, j) => {
+      const bh = ph * Math.min(b.v, max) / max, up = stag && j % 2 ? fs + 1 : 0;
+      g += `<rect x="${x0 + bw * j}" y="${T + ph - bh}" width="${bw - 2}" height="${bh}" rx="2" fill="${b.color}"/><text x="${x0 + bw * j + (bw - 2) / 2}" y="${T + ph - bh - 4 - up}" text-anchor="middle" font-weight="bold"${fs < 12 ? ` font-size="${fs.toFixed(1)}"` : ''}>${f0(b.v)}</text>`;
     });
     g += `<text x="${L + gw * i + gw / 2}" y="${h - 6}" text-anchor="middle">${esc(gr.label)}</text>`;
   });
@@ -101,7 +103,7 @@ function fitHtml(make) {
 
 /* 학력평가·분기고사·초중등 모의 성적표(A4): 핵심 숫자 → 과목별 표 → 비교 그래프 → 추이 → 공지 */
 function compareChart(names, me, max, h) {
-  const w = 680, L = 36, T = 30, B = 30, pw = w - L - 8, ph = h - T - B;
+  const w = 680, L = 36, T = 44, B = 30, pw = w - L - 8, ph = h - T - B;
   const kinds = [['내 점수', 'var(--main)', x => x.score], ['전체 평균', '#b8c2cf', x => x.avg], ['최고 점수', '#dfe5ec', x => x.max]];
   let g = '';
   for (let i = 0; i <= 4; i++) {
@@ -128,11 +130,14 @@ function compareChart(names, me, max, h) {
 }
 
 /* 같은 종류 시험의 지난 흐름(100점 환산). 이번 시험까지 최근 6번 */
+/* 만점이 잘못 저장된 옛 기록(예: 경시 만점 50인데 점수가 80) → 실제 점수에 맞춘 만점으로 환산해 100을 넘지 않게 */
+const realMax = (max, vals) => { const top = Math.max(0, ...vals.map(Number).filter(v => !isNaN(v))); return top > max ? Math.ceil(top / 50) * 50 : max; };
 function trendChart(db, e, s, h = 150) {
   const to100 = x => {
     const st = stats(x), me = st.of(s.id);
     if (!me.has) return null;
-    const pct = key => mean(me.sub.map((v, i) => v.score == null || v[key] == null ? null : v[key] / x.subjects[i].max * 100).filter(v => v != null));
+    const mx = x.subjects.map((sub, i) => realMax(sub.max, Object.values(x.scores).map(v => Array.isArray(v) ? v[i] : i ? null : v).filter(v => v != null)));
+    const pct = key => mean(me.sub.map((v, i) => v.score == null || v[key] == null ? null : v[key] / mx[i] * 100).filter(v => v != null));
     return { label: `${String(yearOf(x)).slice(2)}.${monthOf(x)}`, mine: pct('score'), avg: pct('avg') };
   };
   const found = db.exams.filter(x => x.kind === e.kind && x.date <= e.date).sort((a, b) => a.date < b.date ? -1 : 1)
@@ -145,7 +150,8 @@ function trendChart(db, e, s, h = 150) {
       if (have.has(at) || at >= e.date.slice(0, 7) || g.grade !== e.grade - (yearOf(e) - g.y)) return;
       const r = g.rows.find(row => row[0] === s.name);
       if (!r) return;
-      const pct = v => mean(g.subjects.map((x, i) => v(i) == null ? null : v(i) / x.max * 100).filter(x => x != null));
+      const mx = g.subjects.map((x, i) => realMax(x.max, g.rows.map(row => row[i + 1]).filter(v => v != null)));
+      const pct = v => mean(g.subjects.map((x, i) => v(i) == null ? null : v(i) / mx[i] * 100).filter(x => x != null));
       const avg = i => mean(g.rows.map(row => row[i + 1]).filter(x => x != null));
       found.push({ at, label: `${String(g.y).slice(2)}.${g.m}`, mine: pct(i => r[i + 1]), avg: pct(i => r[i + 1] == null ? null : avg(i)) });
       have.add(at);
@@ -153,8 +159,8 @@ function trendChart(db, e, s, h = 150) {
   }
   const list = found.filter(p => p.mine != null && p.avg != null).sort((a, b) => a.at < b.at ? -1 : 1).slice(-6);
   if (list.length < 2) return '';
-  const w = 680, L = 36, T = 22, B = 26, pw = w - L - 8, ph = h - T - B;
-  const X = i => L + pw * (i + 0.5) / list.length, Y = v => T + ph - ph * v / 100;
+  const w = 680, L = 36, T = 32, B = 26, pw = w - L - 8, ph = h - T - B;
+  const X = i => L + pw * (i + 0.5) / list.length, Y = v => T + ph - ph * Math.min(v, 100) / 100;
   let g = '';
   [0, 50, 100].forEach(v => { g += `<line x1="${L}" x2="${w - 8}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v ? '#e6e9ee' : '#b9c1cc'}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`; });
   const line = (key, color, dash) => `<polyline points="${list.map((p, i) => `${X(i)},${Y(p[key])}`).join(' ')}" style="fill:none;stroke:${color};stroke-width:2.5"${dash ? ' stroke-dasharray="5 4"' : ''}/>`;

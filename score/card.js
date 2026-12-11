@@ -71,7 +71,7 @@ function scoreBars(e, list, h = 230) {
   const w = 680, max = fullMark(e);
   const here = mean(got.map(s => st.of(s.id).value));
   const all = mean(Object.keys(e.scores).map(id => st.of(id).value).filter(v => v != null));
-  const L = 34, T = 28, B = 28, pw = w - L - 6, ph = h - T - B, Y = v => T + ph - ph * Math.min(v, max) / max;
+  const L = 34, T = 40, B = 28, pw = w - L - 6, ph = h - T - B, Y = v => T + ph - ph * Math.min(v, max) / max;
   let g = '';
   for (let i = 0; i <= 4; i++) g += `<line x1="${L}" x2="${w - 6}" y1="${Y(max * i / 4)}" y2="${Y(max * i / 4)}" stroke="#eceff3"/><text x="${L - 6}" y="${Y(max * i / 4) + 3}" text-anchor="end">${Math.round(max * i / 4)}</text>`;
   const gw = pw / got.length, bw = Math.min(44, gw * 0.66);
@@ -93,7 +93,7 @@ function classTrend(e, key, h = 150) {
     return vals.length ? { label: md(x.date), v: mean(vals) / fullMark(x) * 100 } : null;
   }).filter(Boolean);
   if (list.length < 2) return '';
-  const w = 680, L = 34, T = 20, B = 24, pw = w - L - 6, ph = h - T - B;
+  const w = 680, L = 34, T = 30, B = 24, pw = w - L - 6, ph = h - T - B;
   const X = i => L + pw * (i + 0.5) / list.length, Y = v => T + ph - ph * v / 100;
   let g = '';
   [0, 50, 100].forEach(v => { g += `<line x1="${L}" x2="${w - 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eceff3"/><text x="${L - 6}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`; });
