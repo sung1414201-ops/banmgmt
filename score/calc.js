@@ -442,7 +442,12 @@ function deepTeachers(db, c) {
 }
 /* 담임이 아닌 선생님이 기본을 맡는 반도 있다(시간표 기준) */
 const basicTeachers = c => (timetableOf(c.key) || { basicBy: [] }).basicBy;
-const teaches = (db, c, name) => c.teacher === name || deepTeachers(db, c).includes(name) || basicTeachers(c).includes(name);
+/* 조교 계정: 화·목 개별진도반(1부·2부·3부·맞춤·개별·중고등PL 등)만 본다(사용자 지시 2026-12-11).
+   요일은 개강명단 기준(daysOf). 다른 화면(시험지·초등/중등 모의)은 nav 에서 숨긴다(ROLE_PAGES) */
+const PL_CLASS = /^\d부|맞춤|개별|중고등|^\d{1,2}-\d/;
+const ROLE_VIEW = { '조교': c => PL_CLASS.test(String(c.name || '')) && /[화목]/.test(daysOf(c.key)) };
+const ROLE_PAGES = { '조교': ['home', 'cls', 'card', 'msg', 'att', 'students'] };
+const teaches = (db, c, name) => ROLE_VIEW[name] ? ROLE_VIEW[name](c) : c.teacher === name || deepTeachers(db, c).includes(name) || basicTeachers(c).includes(name);
 
 /* 반 이름 옆에 적는 수업요일(개강명단 기준) */
 const daysOf = key => (rosterOf(key) || {}).days || '';

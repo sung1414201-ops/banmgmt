@@ -70,7 +70,9 @@ const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
 const PAGES = [['home', '홈'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
 
 function nav() {
-  $('#nav').innerHTML = PAGES.filter(([k]) => k === 'check' ? canCheck() : !window.ME || !['mf', 'backup'].includes(k)).map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
+  const rp = window.ME && ROLE_PAGES[window.ME];
+  if (rp && !rp.includes(view.page)) view.page = 'home';
+  $('#nav').innerHTML = PAGES.filter(([k]) => rp ? rp.includes(k) : k === 'check' ? canCheck() : !window.ME || !['mf', 'backup'].includes(k)).map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
   const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c), ...basicTeachers(c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   /* 선생님 로그인(window.ME)이 생기면: 본인 탭만, 전체는 아래 다섯 분만. 지금(실장 로그인)은 전부 보인다. */
   const me = window.ME || '';
@@ -532,7 +534,7 @@ function termBlock(c, done, title, withTotal) {
     return `<td>${t ? cell(twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
   }).join('')}<td></td></tr>` : '';
   return `<h3>${title}</h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}</th></tr>
-    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td>${esc(s.name)}${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cell(of(e, s.id))}</td>`).join('')}<td><b>${cell(avg(done.map(e => of(e, s.id))))}</b></td></tr>`; }).join('')}
+    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cell(of(e, s.id))}</td>`).join('')}<td><b>${cell(avg(done.map(e => of(e, s.id))))}</b></td></tr>`; }).join('')}
     <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cell(twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td></td></tr>${total}</table></div>`;
 }
 
@@ -711,6 +713,40 @@ function showReports(ids, e = db.exams.find(x => x.id === view.exam)) {
   window.scrollTo(0, 0);
 }
 
+/* 학생 개인 성적표: 이번 분기 / 전체 분기 누적 (report.js buildStuTerm·buildStuAll) */
+function stuTermKey(s, ckey) {
+  if (ckey && view.term && view.cls === ckey) return view.term;
+  const mine = db.exams.filter(e => KINDS[e.kind] && tookExam(e, s.id) && !sideExam(db, e) && (!ckey || examInClass(db, e, ckey))).sort((a, b) => a.date < b.date ? -1 : 1);
+  return mine.length ? termOf(mine[mine.length - 1]) : termInfo(today(), 2).key;
+}
+const studentReportButtons = s => `<p class="sturep"><button data-srep="term:${s.id}:">📄 이번 분기 성적표</button> <button data-srep="all:${s.id}:">📈 전체 분기 누적 성적표</button></p>`;
+function showStu(mode, sid, ckey) {
+  const s = db.students[sid];
+  if (!s) return;
+  const term = stuTermKey(s, ckey);
+  const html = mode === 'all' ? stuAllReport(db, s) : stuTermReport(db, s, term);
+  const tab = (m, t) => `<button data-srep="${m}:${sid}:${esc(ckey || '')}" class="${m === mode ? 'primary' : ''}">${t}</button>`;
+  $('#print').innerHTML = `<div class="printbar"><b>${esc(s.name)}</b> ${tab('term', '이번 분기')} ${tab('all', '전체 분기 누적')}
+    <button data-doprint>인쇄 / PDF 저장</button> <button data-sreppng="${mode}:${sid}:${esc(ckey || '')}">이미지 저장</button> <button data-closeprint>닫기</button>
+    <span>인쇄 창에서 '대상: PDF로 저장', '배경 그래픽' 켜기</span></div>` + html;
+  document.title = `${s.name} ${mode === 'all' ? '전체 분기 누적' : '분기'} 성적표`;
+  document.body.classList.add('previewing');
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-srep], [data-sreppng]');
+  if (!b) return;
+  ev.preventDefault();
+  const [mode, sid, ...rest] = (b.dataset.srep || b.dataset.sreppng).split(':'), ckey = rest.join(':');
+  if (b.dataset.srep) return showStu(mode, sid, ckey);
+  const s = db.students[sid], was = b.textContent;
+  b.disabled = true; b.textContent = '그림 만드는 중…';
+  pagePng(mode === 'all' ? stuAllReport(db, s) : stuTermReport(db, s, stuTermKey(s, ckey)))
+    .then(png => saveBlob(`${s.name} ${mode === 'all' ? '전체 분기 누적' : '분기'} 성적표.png`, new Blob([png], { type: 'image/png' })))
+    .catch(err => alert('그림을 만들지 못했습니다. ' + err.message))
+    .finally(() => { b.disabled = false; b.textContent = was; });
+});
+
 function download(name, text, type) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -746,10 +782,14 @@ function viewStudents() {
       <p>현재 반: ${esc(names(s.classes))}<br>지난 반: ${esc(names(s.past))}</p>
       ${moveHistory(s.id)}
       ${typeof histStudentHtml === 'function' ? histStudentHtml(db, s) : ''}
-      ${hist.length ? `<table class="list"><tr><th>시험일</th><th>종류</th><th>점수</th><th>석차</th></tr>${hist.map(e => {
-        const me = stats(e).of(s.id);
-        return `<tr><td>${e.date}</td><td>${KINDS[e.kind].label}</td><td>${me.sub.map((x, i) => esc(e.subjects[i].name) + ' ' + f0(x.score)).join(' · ')}</td><td>${me.rank ? me.rank + '/' + me.n : '-'}</td></tr>`;
-      }).join('')}</table>` : '<p class="empty">기록이 없습니다.</p>'}`;
+      ${studentReportButtons(s)}
+      ${hist.length ? [[false, '정규반 시험'], [true, '경시·중대기 <small>정규반과 따로</small>']].map(([side, title]) => {
+        const list = hist.filter(e => sideExam(db, e) === side);
+        return list.length ? `<h3>${title}</h3><table class="list"><tr><th>시험일</th><th>종류</th><th>반</th><th>점수</th><th>석차</th></tr>${list.map(e => {
+          const me = stats(e).of(s.id), c = db.classes[e.cls];
+          return `<tr><td>${e.date}</td><td>${KINDS[e.kind].label}</td><td>${c ? esc(classLabel(c)) : '-'}</td><td>${me.sub.map((x, i) => esc(e.subjects[i].name) + ' ' + f0(x.score)).join(' · ')}</td><td>${me.rank ? me.rank + '/' + me.n : '-'}</td></tr>`;
+        }).join('')}</table>` : '';
+      }).join('') : '<p class="empty">기록이 없습니다.</p>'}`;
   }
   return `<div class="cols"><aside><input id="q" placeholder="이름 검색" value="${esc(view.q)}"><div id="found">${found()}</div></aside>
     <section>${detail || (limited() ? '<p><b>우리 반 학생의 기록을 모아 보는 곳입니다.</b><br>왼쪽에서 고르면 예전 반에서 본 시험까지 한 번에 봅니다.</p>' : `<p><b>학생 한 명의 기록을 모아 보는 곳입니다.</b><br>왼쪽에서 이름을 검색하면 반이 바뀌어도 이어지는 시험 점수·석차, 보낸 문자, 반 이동을 한 번에 봅니다. (검색 전 왼쪽 목록은 지금 명단에 없는 학생)</p><p class="empty">전체 ${all.length}명 · 재원 ${all.filter(s => s.status === '재원').length}명<br>개강명단 기준: ${esc((window.ROSTER || {}).tab || '-')} (${db.rosterAt.slice(0, 10)} 읽음)</p>${window.ME ? '' : moveSummary()}`)}</section></div>`;
@@ -821,7 +861,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('click', ev => {
   if (ev.target.closest('label, input')) return;
   const t = ev.target.closest('button, tr[data-exam], tr[data-cls]');
-  if (!t) return;
+  if (!t || t.closest('[data-srep], [data-sreppng]')) return;   // 학생 개인 성적표 버튼은 위(showStu)에서 처리
   const d = t.dataset;
   const e = db.exams.find(x => x.id === view.exam);
   if (d.mytt) { showMyTimetable(d.mytt); return; }

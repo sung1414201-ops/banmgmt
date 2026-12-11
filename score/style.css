@@ -698,3 +698,18 @@ ul.kidex small { color: #889; }
 .page.rep-card .grid th small.nw { white-space: nowrap; }.rep-blue table.cum.many th, .rep-blue table.cum.many td { padding: 3px 1px; font-size: 11px; }
 .rep-blue table.cum.many tr.cs td { font-size: 12.5px; }
 .rep-blue table.cum.many tr.ca td { font-size: 10px; }
+/* 학생 개인 성적표(12-11): 반 화면 이름 버튼 + 분기/전체 누적 성적표 */
+button.sname { border: 0; background: none; padding: 0; font: inherit; color: #1968b3; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+button.sname:hover { color: #0f4c8a; text-decoration-style: solid; }
+p.sturep button { margin-right: 4px; }
+.rep-stu table.grid.stu { table-layout: auto; margin-bottom: 6px; }
+.rep-stu table.grid.stu th, .rep-stu table.grid.stu td { padding: 5px 6px; border: 1px solid #b7c0cc; font-size: 12px; text-align: center; word-break: keep-all; }
+.rep-stu table.grid.stu th { background: #eef2f8; white-space: nowrap; }
+.rep-stu table.grid.stu td.l { text-align: left; }
+.rep-stu table.grid.stu.many th, .rep-stu table.grid.stu.many td { padding: 3px 4px; font-size: 11px; }
+.rep-stu h2 small { font-weight: normal; color: #6b7685; font-size: 12px; }
+@media print { button.sname { color: inherit; text-decoration: none; } }
+.rep-stu table.grid.stu td:not(.l), .rep-stu table.grid.stu td.sc { white-space: nowrap; }
+
+.rep-stu table.mini tr.h td { white-space: nowrap; }
+.rep-stu table.mini td { white-space: nowrap; }
