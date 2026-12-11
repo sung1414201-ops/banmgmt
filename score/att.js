@@ -95,29 +95,61 @@ const cellHtml = (x, click) => {
   return `<${tag} class="amk" ${click || ''}><b>결</b><small>${esc(x.sub)}</small></${tag}>`;
 };
 
-/* 표(화면·인쇄 같이 씀) */
-function attTable(c, dates, editable) {
-  const studs = attStudents(c.key, dates);
+/* 학생 한 명의 출결 수: 출석(O)·결석(보강 전)·보강·영상 보강·수업 수 */
+function attCount(cls, sid, dates) {
+  const r = { o: 0, x: 0, mk: 0, v: 0, n: 0 };
+  dates.forEach(d => {
+    const c = attCell(cls, d, sid);
+    if (c.kind === 'none') return;
+    r.n++;
+    if (c.kind === 'o') r.o++; else if (c.kind === 'x') r.x++; else { r.mk++; if (c.m && c.m.v) r.v++; }
+  });
+  return r;
+}
+const attFrac = q => q.n ? `${q.o}/${q.n}` : '-';
+
+/* 표(화면·인쇄 같이 씀). sums: 오른쪽 끝 작은 칸 [{label, dates}] — 출석일수/수업 수 */
+function attTable(c, dates, editable, sums) {
+  const studs = attStudents(c.key, dates.concat(...sums.map(x => x.dates)));
+  const cols = `<colgroup><col class="cn"><col class="cname"><col class="cg">${dates.map(() => '<col class="cd">').join('')}${sums.map(() => '<col class="cs">').join('')}</colgroup>`;
   const head = dates.map((d, i) => `<th><b>${i + 1}회</b><small>${attMd(d)}(${attWeek(d)})</small></th>`).join('');
+  const sumHead = sums.map(x => `<th class="sumh">${x.label}</th>`).join('');
   const rows = studs.map((s, n) => {
-    let o = 0, x = 0, mk = 0;
     const cells = dates.map(d => {
       const v = attCell(c.key, d, s.id);
-      if (v.kind === 'o') o++; else if (v.kind === 'x') x++; else if (v.kind === 'mk') mk++;
       const click = editable && v.kind !== 'none' && v.kind !== 'o' ? `data-amk="${esc(d)}||${esc(s.id)}"` : '';
       const on = editable && view.amk === d + '||' + s.id ? ' class="sel"' : '';
       return `<td${on}>${cellHtml(v, click)}</td>`;
     }).join('');
-    return `<tr><td>${n + 1}</td><td class="nm">${esc(s.name)}</td><td>${esc(gradeLabel(s.grade))}</td>${cells}<td class="sum">${o + mk}/${o + x + mk}${x ? ` <em>결${x}</em>` : ''}</td></tr>`;
+    const sum = sums.map(x => `<td class="sum">${attFrac(attCount(c.key, s.id, x.dates))}</td>`).join('');
+    return `<tr><td>${n + 1}</td><td class="nm">${esc(s.name)}</td><td>${esc(gradeLabel(s.grade))}</td>${cells}${sum}</tr>`;
   }).join('');
-  return `<table class="atable"><thead><tr><th>번호</th><th>이름</th><th>학년</th>${head || '<th>수업 기록 없음</th>'}<th>출석</th></tr></thead><tbody>${rows || `<tr><td colspan="${dates.length + 4}">학생 없음</td></tr>`}</tbody></table>`;
+  const dense = dates.length > 13 ? ' dense' : '';
+  return `<table class="atable${dense}">${cols}<thead><tr><th>번호</th><th>이름</th><th>학년</th>${head}${sumHead}</tr></thead><tbody>${rows || `<tr><td colspan="${dates.length + sums.length + 3}">학생 없음</td></tr>`}</tbody></table>`;
 }
 
-const attLegend = '<p class="alegend"><span class="ao">O</span> 출석 <span class="ax">X</span> 결석(보강 전) <span class="amk"><b>결</b><small>12/14</small></span> 보강한 날 <span class="amk"><b>결</b><small>영상</small></span> 영상 보강 · 출결은 업무보고 결석생 기준</p>';
+/* 분기 합계 표: 달마다 출석일수 + 총 출석·결석(보강 전)·보강·영상 */
+function attSummary(c, r) {
+  const months = r.months.map(m => ({ m, dates: r.inTerm.filter(d => d.startsWith(m)) })).filter(x => x.dates.length);
+  const studs = attStudents(c.key, r.inTerm);
+  const cols = `<colgroup><col class="cn"><col class="cname"><col class="cg">${months.map(() => '<col class="cm">').join('')}<col class="cm"><col class="cm"><col class="cm"><col class="cm"></colgroup>`;
+  const rows = studs.map((s, n) => {
+    const all = attCount(c.key, s.id, r.inTerm);
+    return `<tr><td>${n + 1}</td><td class="nm">${esc(s.name)}</td><td>${esc(gradeLabel(s.grade))}</td>${months.map(x => `<td>${attFrac(attCount(c.key, s.id, x.dates))}</td>`).join('')}
+      <td class="tot">${attFrac(all)}</td><td>${all.x || ''}</td><td>${all.mk - all.v || ''}</td><td>${all.v || ''}</td></tr>`;
+  }).join('');
+  return `<table class="atable asum">${cols}<thead><tr><th>번호</th><th>이름</th><th>학년</th>${months.map(x => `<th>${+x.m.slice(5)}월 출석<small>${x.dates.length}회</small></th>`).join('')}
+    <th>총 출석<small>${r.inTerm.length}회</small></th><th>결석<small>보강 전</small></th><th>보강</th><th>영상 보강</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+const attLegend = '<p class="alegend"><span class="ao">O</span> 출석 <span class="ax">X</span> 결석(보강 전) <span class="amk"><b>결</b><small>12/14</small></span> 보강한 날 <span class="amk"><b>결</b><small>영상</small></span> 영상 보강 · 출석칸은 출석일수/수업 수 · 출결은 업무보고 결석생 기준</p>';
 
 function attClasses() {
   return msgClasses().filter(c => !c.hist);
 }
+
+/* 이 달까지의 분기 누적 날짜 */
+const attUpTo = (r, m) => r.inTerm.filter(d => d.slice(0, 7) <= m);
 
 function viewAtt() {
   const list = attClasses();
@@ -147,84 +179,76 @@ function viewAtt() {
       <select id="ams"><option value="">학생</option>${studs.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
       <input id="amt" placeholder="예: 20분 지각, 조퇴(병원)" style="flex:1">
       <button data-amemoadd>더하기</button></p>`;
+  const table = view.amonth === 'all'
+    ? `<h3>분기 합계</h3><div class="awrap">${attSummary(c, r)}</div><h3>전체 회차</h3><div class="awrap">${attTable(c, r.inTerm, true, [{ label: '총 출석', dates: r.inTerm }])}</div>`
+    : `<div class="awrap">${attTable(c, r.shown, true, [{ label: '이달<br>출석', dates: r.shown }, { label: '누적<br>출석', dates: attUpTo(r, view.amonth) }])}</div>`;
   return `<div class="cols"><aside><h3>반</h3>${left}</aside><section>
     <h2>${esc(classLabel(c))} 출석부 <small>${esc(c.teacher)} · ${esc(r.label)}</small></h2>
     ${pick}${attLegend}<p class="hint">X 나 결석 칸을 누르면 보강한 날·영상 보강을 적습니다. 결석 자체는 업무보고(문자 화면의 결석 표시)를 따릅니다.</p>
-    <div class="awrap">${attTable(c, r.shown, true)}</div>${edit}${memoBox}</section></div>`;
+    ${table}${edit}${memoBox}</section></div>`;
 }
 
-/* 인쇄: A4 가로. 분기 전체는 달마다 한 장씩 + 분기 전체 한 장 */
+/* 인쇄: A4 가로, 모든 장 같은 글씨·칸 크기(10pt). 분기 전체 = 달마다 한 장 + 분기 합계 한 장 */
 function attPrint() {
   const c = db.classes[view.acls]; if (!c) return;
   const r = attRange(c), tt = window.TIMETABLE && TIMETABLE.classes && TIMETABLE.classes[c.key];
   const time = tt ? [...new Set(Object.values(tt))].join(' · ') : '';
   const days = (rosterOf(c.key) || {}).days || '';
-  const pages = (view.amonth === 'all' ? [['all', r.inTerm]] : [[view.amonth, r.shown]]);
-  const one = ([m, dates]) => {
-    const memos = attMemos(c.key, dates);
-    const blank = Math.max(0, 4 - memos.length);
-    const title = m === 'all' ? r.label + ' 분기 전체' : `${m.slice(0, 4)}년 ${+m.slice(5)}월`;
-    return `<section class="page land att-page">
-      <div class="ahead"><div class="acls">${esc(classLabel(c))}</div><div class="atitle">출석부<small>${esc(title)}</small></div>
-        <div class="ainfo">${days ? `<span>${esc(days)}${time ? ' ' + esc(time) : ''}</span>` : ''}<span>담임 <b>${esc(c.teacher)}</b> Tr</span></div></div>
-      <div class="afit">${attTable(c, dates, false)}${attLegend}
-      <table class="amemos"><thead><tr><th style="width:22mm">날짜</th><th style="width:28mm">이름</th><th>특이사항</th></tr></thead><tbody>
+  const head = title => `<div class="ahead"><div class="acls">${esc(classLabel(c))}</div><div class="atitle">출석부<small>${esc(title)}</small></div>
+    <div class="ainfo">${days ? `<span>${esc(days)}${time ? ' ' + esc(time) : ''}</span>` : ''}<span>담임 <b>${esc(c.teacher)}</b> Tr</span></div></div>`;
+  const foot = '<div class="afoot">CMS 서초센터 · ' + esc(today()) + ' 출력</div>';
+  const monthPage = m => {
+    const dates = r.inTerm.filter(d => d.startsWith(m)), memos = attMemos(c.key, dates), blank = Math.max(0, 3 - memos.length);
+    return `<section class="page land att-page">${head(`${m.slice(0, 4)}년 ${+m.slice(5)}월`)}
+      ${attTable(c, dates, false, [{ label: '이달<br>출석', dates }, { label: '누적<br>출석', dates: attUpTo(r, m) }])}${attLegend}
+      <table class="amemos"><colgroup><col class="cmd"><col class="cmn"><col></colgroup><thead><tr><th>날짜</th><th>이름</th><th>특이사항</th></tr></thead><tbody>
         ${memos.map(x => `<tr><td>${attMd(x.d)}(${attWeek(x.d)})</td><td>${esc((db.students[x.sid] || {}).name || '')}</td><td class="l">${esc(x.t)}</td></tr>`).join('')}
-        ${'<tr><td>&nbsp;</td><td></td><td></td></tr>'.repeat(blank)}</tbody></table></div>
-      <div class="afoot">CMS 서초센터 · ${esc(today())} 출력</div></section>`;
+        ${'<tr><td>&nbsp;</td><td></td><td></td></tr>'.repeat(blank)}</tbody></table>${foot}</section>`;
   };
+  const sumPage = () => `<section class="page land att-page">${head(r.label + ' 분기 합계')}${attSummary(c, r)}
+    <p class="alegend">출석 = 출석일수/수업 수 · 결석(보강 전)은 보강 기록이 없는 결석 · 보강·영상 보강은 결석 뒤 보강한 횟수</p>${foot}</section>`;
+  const pages = view.amonth === 'all'
+    ? r.months.filter(m => r.inTerm.some(d => d.startsWith(m))).map(monthPage).join('') + sumPage()
+    : monthPage(view.amonth);
   $('#print').innerHTML = `<div class="printbar"><b>출석부 · ${esc(classLabel(c))}</b> <button class="primary" data-doprint>PDF로 저장</button> <button data-closeprint>닫기</button>
-    <span>다음 창에서 대상을 'PDF로 저장'으로 고르고 [저장] → 받은 PDF를 흑백으로 인쇄하세요 (용지 A4 가로)</span></div>${pages.map(one).join('')}`;
+    <span>다음 창에서 대상을 'PDF로 저장'으로 고르고 [저장] → 받은 PDF를 흑백으로 인쇄하세요 (용지 A4 가로)</span></div>${pages}`;
   document.body.classList.add('previewing');
   document.title = `출석부_${classLabel(c)}_${view.amonth === 'all' ? view.aterm + '분기' : view.amonth}`;
-  /* 한 장에 맞게 줄이기 */
-  document.querySelectorAll('.att-page').forEach(page => {
-    const fit = page.querySelector('.afit'), room = page.clientHeight - fit.offsetTop - 26, wide = page.clientWidth - 2 * 12 * 3.78;
-    let lo = 0.4, hi = 1.2;
-    for (let i = 0; i < 9; i++) {
-      const mid = (lo + hi) / 2; fit.style.zoom = mid;
-      const b = fit.getBoundingClientRect();
-      if (b.height <= room && b.width <= wide + 1) lo = mid; else hi = mid;
-    }
-    fit.style.zoom = lo;
-  });
   window.scrollTo(0, 0);
 }
 
-/* 엑셀(.xlsx) 내려받기: 화면 표와 같은 내용, A4 가로 한 장 맞춤, 흑백 */
+/* 엑셀(.xlsx) 내려받기: 화면 표와 같은 내용(달: 이달·누적 출석 / 분기 전체: 달별·총 출석), A4 가로, 흑백 */
 function attXlsx() {
   const c = db.classes[view.acls]; if (!c) return;
-  const r = attRange(c), dates = view.amonth === 'all' ? r.inTerm : r.shown, studs = attStudents(c.key, dates);
+  const r = attRange(c), all = view.amonth === 'all', dates = all ? r.inTerm : r.shown;
+  const sums = all
+    ? [...r.months.map(m => ({ label: `${+m.slice(5)}월 출석`, dates: r.inTerm.filter(d => d.startsWith(m)) })).filter(x => x.dates.length), { label: '총 출석', dates: r.inTerm }]
+    : [{ label: '이달 출석', dates }, { label: '누적 출석', dates: attUpTo(r, view.amonth) }];
+  const studs = attStudents(c.key, dates);
   const tt = window.TIMETABLE && TIMETABLE.classes && TIMETABLE.classes[c.key];
   const time = tt ? [...new Set(Object.values(tt))].join(' · ') : '', days = (rosterOf(c.key) || {}).days || '';
-  const title = view.amonth === 'all' ? r.label + ' 분기 전체' : `${view.amonth.slice(0, 4)}년 ${+view.amonth.slice(5)}월`;
+  const title = all ? r.label + ' 분기 전체' : `${view.amonth.slice(0, 4)}년 ${+view.amonth.slice(5)}월`;
   const H = v => ({ v, fill: 'D9D9D9' }), C = v => ({ v });
-  const last = 3 + dates.length, end = colName(last);
+  const end = colName(2 + dates.length + sums.length);
   const rows = [[{ v: `${classLabel(c)} 출석부  (${title})`, title: true }],
     [C(`${days}${time ? ' ' + time : ''}   담임 ${c.teacher} Tr`)],
-    [H('번호'), H('이름'), H('학년'), ...dates.map((d, i) => H(`${i + 1}회\n${attMd(d)}(${attWeek(d)})`)), H('출석')]];
+    [H('번호'), H('이름'), H('학년'), ...dates.map((d, i) => H(`${i + 1}회\n${attMd(d)}(${attWeek(d)})`)), ...sums.map(x => H(x.label))]];
   studs.forEach((s, n) => {
-    let o = 0, x = 0, mk = 0;
     const cells = dates.map(d => {
       const v = attCell(c.key, d, s.id);
-      if (v.kind === 'o') { o++; return C('O'); }
-      if (v.kind === 'x') { x++; return C('X'); }
-      if (v.kind === 'mk') { mk++; return C('결 ' + v.sub); }
-      return C('');
+      return C(v.kind === 'o' ? 'O' : v.kind === 'x' ? 'X' : v.kind === 'mk' ? '결 ' + v.sub : '');
     });
-    rows.push([C(n + 1), C(s.name), C(gradeLabel(s.grade)), ...cells, C(`${o + mk}/${o + x + mk}${x ? ' 결' + x : ''}`)]);
+    rows.push([C(n + 1), C(s.name), C(gradeLabel(s.grade)), ...cells, ...sums.map(x => C(attFrac(attCount(c.key, s.id, x.dates))))]);
   });
-  rows.push([C('O 출석 · X 결석(보강 전) · 결 12/14 = 보강한 날 · 결 영상 = 영상 보강')], [H('날짜'), H('이름'), H('특이사항')]);
-  const merges = [`A1:${end}1`, `A2:${end}2`, `A${studs.length + 4}:${end}${studs.length + 4}`];
-  const memos = attMemos(c.key, dates), blank = Math.max(0, 4 - memos.length);
+  rows.push([C('O 출석 · X 결석(보강 전) · 결 12/14 = 보강한 날 · 결 영상 = 영상 보강 · 출석칸 = 출석일수/수업 수')], [H('날짜'), H('이름'), H('특이사항')]);
+  const merges = [`A1:${end}1`, `A2:${end}2`, `A${studs.length + 4}:${end}${studs.length + 4}`, `C${studs.length + 5}:${end}${studs.length + 5}`];
+  const memos = attMemos(c.key, dates), blank = Math.max(0, 3 - memos.length);
   [...memos.map(m => [`${attMd(m.d)}(${attWeek(m.d)})`, (db.students[m.sid] || {}).name || '', m.t]), ...Array(blank).fill(['', '', ''])].forEach(m => {
     rows.push([C(m[0]), C(m[1]), C(m[2])]);
     merges.push(`C${rows.length}:${end}${rows.length}`);
   });
-  merges.push(`C${studs.length + 5}:${end}${studs.length + 5}`);
-  const heights = [30, 20, 32];
-  saveBlob(`출석부_${classLabel(c)}_${view.amonth === 'all' ? view.aterm + ' 분기' : view.amonth}.xlsx`,
-    xlsx('출석부', rows, [5, 9, 6, ...dates.map(() => 7.5), 9], merges, heights, true));
+  saveBlob(`출석부_${classLabel(c)}_${all ? view.aterm + ' 분기' : view.amonth}.xlsx`,
+    xlsx('출석부', rows, [5, 9, 6, ...dates.map(() => 7.5), ...sums.map(() => 9)], merges, [30, 20, 32], true));
 }
 
 document.addEventListener('click', ev => {

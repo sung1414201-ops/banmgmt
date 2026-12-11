@@ -664,3 +664,31 @@ ul.kidex small { color: #889; }
   .att-page .atable thead th, .att-page .amemos th { background: #e6e6e6 !important; }
 }
 .alegend .amk { display: inline; } .alegend .amk small { font-size: inherit; margin-left: 2px; }
+/* 출석부 인쇄: 모든 장 같은 크기(10pt, 칸 고정) */
+.att-page { font-size: 10pt; }
+.att-page .atable { width: auto; table-layout: fixed; font-size: 10pt; margin: 0 auto 0 0; }
+.att-page .atable col.cn { width: 9mm; } .att-page .atable col.cname { width: 22mm; } .att-page .atable col.cg { width: 11mm; }
+.att-page .atable col.cd { width: 17mm; } .att-page .atable.dense col.cd { width: 13mm; }
+.att-page .atable col.cs { width: 15mm; } .att-page .atable col.cm { width: 22mm; }
+.att-page .atable th, .att-page .atable td { height: 8mm; padding: 0 2px; font-size: 10pt; }
+.att-page .atable thead th { height: 11mm; }
+.att-page .atable th small { font-size: 8.5pt; }
+.att-page .atable td.nm { font-size: 10.5pt; }
+.att-page .atable td.sum, .att-page .atable th.sumh { font-size: 9.5pt; }
+.att-page .atable td.tot { font-weight: bold; }
+.att-page .amk b { font-size: 9.5pt; } .att-page .amk small { font-size: 8pt; }
+.att-page .ax { font-size: 11pt; }
+.att-page .alegend { font-size: 9pt; margin: 5px 0; }
+.att-page .amemos { width: 100%; table-layout: fixed; font-size: 10pt; margin-top: 4px; }
+.att-page .amemos col.cmd { width: 22mm; } .att-page .amemos col.cmn { width: 24mm; }
+.att-page .amemos th, .att-page .amemos td { height: 7mm; padding: 0 6px; font-size: 10pt; }
+.atable th.sumh { font-size: 11px; line-height: 1.2; }
+.atable td.sum { font-weight: bold; }
+.atable.asum td.tot { font-weight: bold; }
+/* 19명까지 한 장: 줄 높이만 줄이고 글씨는 10pt 그대로 */
+.page.land.att-page { padding-top: 8mm; }
+.att-page .ahead { margin-bottom: 5px; }
+.att-page .atable th, .att-page .atable td { height: 6.6mm; }
+.att-page .atable thead th { height: 10mm; }
+.att-page .amemos th, .att-page .amemos td { height: 6.2mm; }
+.att-page .atable tbody tr { height: auto; }
