@@ -28,6 +28,8 @@ let teacher = localStorage.getItem('seochoScore.teacher') || '';
   mfBaseline(db, window.AUTO);
   db.courses = db.courses || {};
   db.exams.forEach(e => { if (!e.months) e.months = (e.cls && db.classes[e.cls] && trackOf(db, db.classes[e.cls]).months) || 2; });
+  const pm = typeof fixPremiumMonths === 'function' ? fixPremiumMonths(db) : 0;
+  if (pm) notes.push(`프리미엄관 시험 ${pm}건을 3개월 분기로 묶었습니다(시험·점수는 그대로).`);
   if (a.applied) notes.push(`매쏠로지 점수 ${a.applied}건을 반영했습니다.`);
   if (a.skipped.length) notes.push('확인 필요: ' + a.skipped.join(' / '));
   save();
@@ -180,16 +182,17 @@ const premium = c => trackOf(db, c).group === '프리미엄관';
 const DAY_ORDER = d => { const i = WDAYS.findIndex(w => d.includes(w)); return i < 0 ? 99 : i * 10 + d.length; };
 function homeQuarter(cls, prog, months, i, big) {
   const mine = cls.filter(c => progOf(c) === prog);
-  const name = prog === 'gs' ? 'GS' : 'FIT';
+  const pn = mine.filter(premium).length;
+  const name = prog === 'gs' ? 'GS' : pn && pn === mine.length ? '⭐ 프리미엄관' : pn ? 'FIT · ⭐프리미엄관' : 'FIT';
   if (!mine.length) return `<div class="qcard off"><small>${name}</small><b>-</b><em>맡은 반 없음</em></div>`;
   const t = recentTerms(months)[i];
   const done = i < 2 && typeof histUnits === 'function'
     ? histUnits(db, prog, t.key, months).filter(u => histUnitFor(db, u, teacher)).reduce((n, u) => n + u.exams.filter(scored).length, 0)
     : db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && scored(e) && termInfo(e.date, months).key === t.key && mine.some(c => examInClass(db, e, c.key))).length;
-  const plan = big ? EXAM_PLAN.filter(x => KINDS[x.kind] && x.fam.includes(name) && termInfo(x.from, months).key === t.key)
+  const plan = big ? EXAM_PLAN.filter(x => KINDS[x.kind] && x.fam.includes(prog === 'gs' ? 'GS' : 'FIT') && termInfo(x.from, months).key === t.key)
     .map(x => `<span>${KINDS[x.kind].label} ${md(x.from)}~${md(x.to)}</span>`).join('') : '';
   return `<button class="qcard" data-quarter="${prog}:${t.key}"><small>${name} · ${t.key.slice(0, 4)}년</small><b>${termShort(t.key, months)}</b>
-    <em>${big ? mine.length + '개 반 · ' : ''}${done ? '입력한 시험 ' + done + '건' : '입력한 시험 없음'}</em>${plan ? `<p>${plan}</p>` : ''}</button>`;
+    <em>${big ? mine.length + '개 반' + (pn && pn < mine.length ? `(⭐프리미엄관 ${pn})` : '') + (pn ? ' · 3개월' : '') + ' · ' : ''}${done ? '입력한 시험 ' + done + '건' : '입력한 시험 없음'}</em>${plan ? `<p>${plan}</p>` : ''}</button>`;
 }
 function homePL(cls, big) {
   const etc = cls.filter(c => progOf(c) === 'etc');
@@ -208,7 +211,7 @@ function homeClassBtn(c) {
     tag = !ex.length ? '<i>시험 없음</i>' : bl ? `<i class="todo">빈칸 ${bl}</i>` : '<i class="ok">✓ 입력 완료</i>';
   }
   const sel = months ? termInfo(today(), months).key : '';
-  return `<button class="hcls" data-quarter="${prog}:${sel}" data-pick="${esc(c.key)}"><b>${esc(classLabel(c))}</b><small>${esc(c.teacher)}${teacher && c.teacher !== teacher ? ' (함께)' : ''} · ${countIn(c.key)}명</small>${classTime(c.key)}${tag}</button>`;
+  return `<button class="hcls${premium(c) ? ' prem' : ''}" data-quarter="${prog}:${sel}" data-pick="${esc(c.key)}"><b>${premium(c) ? '<span class="pstar" title="프리미엄관 · 3개월 분기">⭐</span>' : ''}${esc(classLabel(c))}</b><small>${esc(c.teacher)}${teacher && c.teacher !== teacher ? ' (함께)' : ''} · ${countIn(c.key)}명</small>${classTime(c.key)}${tag}</button>`;
 }
 /* 시간표(12월 시간표에서 만든 window.TIMETABLE): 반 수업 시각 — 요일마다 같으면 한 번만 */
 function classTime(key) {
@@ -332,7 +335,7 @@ function viewHomeOld() {
 /* 첫 화면에서 고른 분기를 반 화면 위에 적어 둔다 */
 function pickedBar() {
   if (!view.prog) return '';
-  const name = view.prog === 'premium' ? '프리미엄관' : view.prog === 'etc' ? 'PL·개별' : view.prog === 'fold' ? '중대기·단과' : view.prog.toUpperCase() + ' ' + view.sel.slice(0, 4) + '년 ' + termShort(view.sel, view.prog === 'fit' ? 3 : 2) + ' 분기';
+  const name = view.prog === 'premium' ? '프리미엄관' : view.prog === 'etc' ? 'PL·개별' : view.prog === 'fold' ? '중대기·단과' : (view.prog === 'fit' && classList().some(c => premium(c) && progOf(c) === 'fit') ? 'FIT·⭐프리미엄관' : view.prog.toUpperCase()) + ' ' + view.sel.slice(0, 4) + '년 ' + termShort(view.sel, view.prog === 'fit' ? 3 : 2) + ' 분기';
   if (!['gs', 'fit'].includes(view.prog)) return `<p class="picked"><button data-page="home">‹ 분기 고르기</button> <b>${name}</b></p>`;
   /* 이전·다음 분기: 기록이 있는 맨 처음 분기부터 이번 분기까지 */
   const months = selMonths(), now = termInfo(today(), months).key;
@@ -393,7 +396,7 @@ function viewClass() {
   const left = (view.prog === 'fold' ? cls.map(btn).join('')
     : listTools(!view.prog, view.prog === 'etc') + (flat ? byPick(cls.filter(c => !folded(c)), btn) : GROUPS.map(g => {
       const mine = cls.filter(c => group[c.key] === g && !folded(c));
-      return mine.length ? `<h3>${g === '단과·개별·PL' ? '개별·PL' : g}</h3>` + mine.filter(c => !solo(c)).map(btn).join('') + byTeacher(mine.filter(solo), btn) : '';
+      return mine.length ? `<h3>${g === '단과·개별·PL' ? '개별·PL' : g === '프리미엄관' ? '⭐ 프리미엄관 <small>3개월 분기</small>' : g}</h3>` + mine.filter(c => !solo(c)).map(btn).join('') + byTeacher(mine.filter(solo), btn) : '';
     }).join('')) + foldList(cls.filter(folded), btn)) || '<p class="empty">없음</p>';
   return `${pickedBar()}<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : canCheck() ? checkPage(cls.filter(c => c.active)) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
 }

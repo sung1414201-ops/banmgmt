@@ -616,3 +616,6 @@ ul.kidex small { color: #889; }
 #app .dayrow { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: start; margin: 0 0 10px; }
 #app .dayrow .daylbl { padding-top: 10px; font-size: 12px; font-weight: 700; color: #667; }
 #app .dayrow .days { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+/* 프리미엄관 표시(3개월 분기) */
+#app .daycol .hcls.prem, #app .daypick .hcls.prem { border-left: 3px solid #c9a227; }
+.hcls .pstar { font-size: 11px; margin-right: 3px; vertical-align: 1px; }

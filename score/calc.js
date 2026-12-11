@@ -457,13 +457,35 @@ const compareClass = (db, a, b) => {
 };
 const mainClass = (db, s) => s.classes.map(k => db.classes[k]).filter(Boolean).sort((a, b) => compareClass(db, a, b))[0] || null;
 
+/* 프리미엄관 반인지: 그 반이 프리미엄관이거나, 같은 묶음(gid)에 프리미엄관 반이 있으면(지난 분기 반) */
+let premCache = { n: -1, set: null };
+function premiumGid(db, c) {
+  if (c.block === '프리미엄관') return true;
+  const n = Object.keys(db.classes || {}).length;
+  if (premCache.n !== n || premCache.db !== db) {
+    premCache = { n, db, set: new Set(Object.values(db.classes || {}).filter(x => x.block === '프리미엄관' && x.gid).map(x => x.gid)) };
+  }
+  return !!c.gid && premCache.set.has(c.gid);
+}
+/* 프리미엄관 시험은 3개월 분기로 묶는다(시험은 옮기지 않고 분기 기준만) */
+function fixPremiumMonths(db) {
+  let n = 0;
+  db.exams.forEach(e => {
+    const c = e.cls && db.classes[e.cls];
+    if (c && premiumGid(db, c) && trackOf(db, c).months === 3 && e.months !== 3) { e.months = 3; n++; }
+  });
+  return n;
+}
 function trackOf(db, c) {
   const guess = guessTrack(c.name), tt = timetableOf(c.key);
   /* 과정 이름은 반 이름 추측이 더 자세하면(대수 → 대수상) 그대로 두고, 시간표와 다르면 시간표를 따른다 */
   if (tt && guess.months) ['basic', 'deep'].forEach(k => { if (tt[k] && !String(guess[k]).startsWith(tt[k])) guess[k] = tt[k]; });
   const t = Object.assign(guess, (db.courses || {})[c.gid]);
+  /* 프리미엄관(2026-12-11 실장): GS 도 FIT 처럼 3개월 분기. 지난 분기 반(같은 묶음 gid)도 같이 */
+  const prem = premiumGid(db, c);
+  if (prem && t.months) t.months = 3;
   t.program = !t.months ? 'etc' : t.months === 3 || /^(FIT|MM|BM)/.test(c.name) ? 'fit' : 'gs';
-  if (c.block === '프리미엄관') t.group = '프리미엄관';
+  if (prem) t.group = '프리미엄관';
   /* GS·FIT 모두 학력평가와 분기고사가 번갈아 있다(공용 폴더 성적표 기준) */
   t.kinds = /중대기/.test(c.name) ? ['hl', 'bg'] : ['nm', 'hl', 'bg'];   // 중대기는 누적 TEST 를 보지 않는다
   t.subjects = [['기본', t.basic], ['심화', t.deep]].filter(x => x[1]).map(([name, range]) => ({ name, range, max: 100 }));
