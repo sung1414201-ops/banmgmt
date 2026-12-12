@@ -126,6 +126,7 @@ function ansFrame(show) {
   if (!w) return;
   w.style.display = show ? '' : 'none';
   $('#app').style.display = show ? 'none' : '';
+  document.querySelectorAll('.datarow').forEach(e => { e.style.display = show ? 'none' : ''; });   // 정답 화면에선 아래 저장·로그아웃 줄을 숨겨 스크롤 겹침 방지
   if (show) w.style.height = Math.max(320, innerHeight - w.getBoundingClientRect().top) + 'px';
 }
 
