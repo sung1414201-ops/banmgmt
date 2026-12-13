@@ -1,5 +1,6 @@
 /* 매쏠로지 일일 TEST 가져오기 (실장 전용).
-   시험에 남기는 것: e.w = {학습지번호: 과목칸 이름}, e.mf = {학생: [매쏠로지에서 마지막으로 가져온 값]}
+   시험에 남기는 것: e.mfw = {학습지번호: 과목칸 이름}, e.mf = {학생: [매쏠로지에서 마지막으로 가져온 값]}
+   (w 라는 이름은 쓰지 않는다: 온라인 저장소(cloud.js)가 저장 표시로 쓰고 버린다)
    규칙: 빈 칸은 채운다 / 매쏠로지 값이 바뀌면 같이 바꾼다 / 사이트에서 손으로 고친 칸은 그대로 둔다. */
 const MF_ORIGIN = 'https://teacher.mathflat.com';
 const MF_GRADE = { '초': 0, '중': 6, '고': 9 };
@@ -29,11 +30,13 @@ function mfBaseline(db, list) {
   (list || []).forEach(r => {
     if (!r.id.startsWith('mf-')) return;
     const e = db.exams.find(x => x.kind === 'nm' && x.cls === r.cls && x.date === r.date);
-    if (!e || e.w) return;
+    if (!e || e.mfw) return;
     const ids = r.id.slice(3).split('-').slice(0, r.subjects.length);
-    e.w = {};
+    e.mfw = {};
+    ids.forEach((id, j) => { e.mfw[id] = r.subjects[j].name; });
+    n++;
+    if (e.mf) return;   // 이미 저장된 '가져온 값'이 데이터 파일보다 새것이다: 덮지 않는다
     e.mf = {};
-    ids.forEach((id, j) => { e.w[id] = r.subjects[j].name; });
     Object.entries(r.scores).forEach(([key, vals]) => {
       const s = Object.values(db.students).find(x => x.key === key);
       if (s) e.mf[s.id] = e.subjects.map(sub => {
@@ -41,7 +44,6 @@ function mfBaseline(db, list) {
         return j < 0 || vals[j] == null ? null : vals[j];
       });
     });
-    n++;
   });
   return n;
 }
@@ -75,7 +77,7 @@ function mfImport(db, rows) {
     });
     if (!found.length) return;
     out.sheets++;
-    let e = db.exams.find(x => x.kind === 'nm' && x.date === w.date && x.w && x.w[w.id]);
+    let e = db.exams.find(x => x.kind === 'nm' && x.date === w.date && x.mfw && x.mfw[w.id]);
     if (!e) {
       const count = {};
       found.forEach(f => f.s.classes.forEach(k => { if (db.classes[k] && db.classes[k].active) count[k] = (count[k] || 0) + 1; }));
@@ -100,15 +102,15 @@ function mfImport(db, rows) {
         out.made++;
       }
     }
-    e.w = e.w || {};
+    e.mfw = e.mfw || {};
     e.mf = e.mf || {};
     const sub = mfSubject(w.title);
-    let name = e.w[w.id];
+    let name = e.mfw[w.id];
     if (!name) {
-      const used = new Set(Object.values(e.w));
+      const used = new Set(Object.values(e.mfw));
       name = sub.name;
       for (let n = 2; used.has(name); n++) name = sub.name + ' ' + n;
-      e.w[w.id] = name;
+      e.mfw[w.id] = name;
     }
     let i = e.subjects.findIndex(x => x.name === name);
     if (i < 0) i = e.subjects.push({ name, range: sub.range, max: 100 }) - 1;
@@ -175,13 +177,14 @@ if (typeof document !== 'undefined') {
     if (!mfPending) mfReceive(ev.data.rows);
   });
   document.addEventListener('click', ev => {
-    const b = ev.target.closest('[data-mf]');
+    const b = ev.target.closest('button[data-mf]');   // 문자 탭 입력칸도 data-mf 를 쓴다(msg.js): 단추만 받는다
     if (!b) return;
     if (b.dataset.mf === 'apply' && mfPending) {
       const r = mfImport(db, mfPending);
       db.mfAt = new Date().toLocaleString('ko-KR');
       mfDone = `반영했습니다. 새 시험 ${r.made}개, 채운 칸 ${r.filled}, 바꾼 점수 ${r.changed.length}.`;
       save();
+      if (typeof flushNow === 'function') flushNow();   // 온라인판: 5분 자동 저장을 기다리지 않고 바로 보낸다
     }
     mfPending = null;
     render();
