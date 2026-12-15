@@ -560,13 +560,12 @@ function termBlock(c, done, title, withTotal) {
       return `<span class="cs cs${k}">${k ? '심화' : '기본'}${cs ? ' ' + esc(cs) : ''}</span>`;
     }).join('');
   };
-  /* 시험 한 칸: 그 시험에 점수가 있는 칸이 하나뿐(기본만 또는 심화만)이면 숫자만, 둘 다 있으면 '기본 / 심화' */
-  const cellE = (e, v) => {
-    const used = new Set(rows.flatMap(s => of(e, s.id).map((x, i) => x != null ? i : -1)).filter(i => i >= 0)).size;
-    if (used > 1) return cell(v);
-    const xs = v.filter(x => x != null);
-    return xs.length === 1 ? f0(xs[0]) : cell(v);
-  };
+  /* 점수 칸: 기본은 파랑, 심화는 주황 알약으로 숫자만 보여 준다. 없는 칸은 아예 그리지 않는다('- / 70' 같은 표시 없음).
+     칸 이름이 기본/심화가 아닌 시험(1회·2회 등)은 예전처럼 '/' 로 잇는다. */
+  const isNamed = e => e.subjects.some(s => /기본|심화/.test(s.name));
+  const pill = v => v.some(x => x != null) ? v.map((x, i) => x == null ? '' : `<span class="sv sv${i}">${f0(x)}</span>`).join('') : '';
+  const cellE = (e, v) => isNamed(e) ? pill(v) : cell(v);
+  const cellA = v => done.some(isNamed) ? pill(v) : cell(v);
   const count = {};
   const head = done.map(e => { count[e.kind] = (count[e.kind] || 0) + 1; const tag = slotTag(e); return `<th>${KINDS[e.kind].label.replace('누적모의고사', '누적')}${e.kind === 'nm' ? ' ' + count[e.kind] + '회' : ''}<br><small>${md(e.date)}</small>${tag ? '<br>' + tag : ''}</th>`; }).join('');
   const width = Math.max(2, ...done.map(e => twoSlots(e, []).length));
@@ -576,8 +575,8 @@ function termBlock(c, done, title, withTotal) {
     return `<td>${t ? cellE(e, twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
   }).join('')}<td></td></tr>` : '';
   return `<h3>${title}</h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}</th></tr>
-    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cellE(e, of(e, s.id))}</td>`).join('')}<td><b>${cell(avg(done.map(e => of(e, s.id))))}</b></td></tr>`; }).join('')}
-    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td>${cell(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}</table></div>`;
+    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cellE(e, of(e, s.id))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => of(e, s.id))))}</td></tr>`; }).join('')}
+    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}</table></div>`;
 }
 
 /* 최근 진도: 날짜마다 기본 / 심화 한 줄씩. 같은 날짜는 한 번만 적는다 */

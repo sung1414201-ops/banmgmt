@@ -723,3 +723,11 @@ p.sturep button { margin-right: 4px; }
 .list.term .cs0 { background: #e6efff; color: #24468a; }
 .list.term .cs1 { background: #fdebd3; color: #9a5300; }
 .list.term .cs + .cs { margin-left: 3px; }
+
+/* 누적표 점수 칸: 기본=파랑 / 심화=주황 알약, 숫자만 (2026-12-15) */
+.list.term .sv { display: inline-block; min-width: 30px; padding: 1px 8px; border-radius: 10px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 20px; }
+.list.term .sv + .sv { margin-left: 4px; }
+.list.term .sv0 { background: #e6efff; color: #1f4aa8; }
+.list.term .sv1 { background: #fdebd3; color: #9a5300; }
+.list.term td.avgc .sv { font-weight: 700; }
+.list.term tr.foot .sv { background: transparent; border: 1px solid currentColor; }
