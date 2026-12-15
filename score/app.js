@@ -548,18 +548,36 @@ function termBlock(c, done, title, withTotal) {
     while (out.length > 1 && out[out.length - 1] === '-') out.pop();
     return out.join(' / ');
   };
+  const of = (e, id) => twoSlots(e, e.scores[id] || []);
+  /* 칸 머리에 그 시험이 기본인지 심화인지, 어느 과정인지 적는다(예: 심화 5-1). 점수가 있는 칸만. 과정은 시험 범위 맨 앞 낱말에서 읽는다 */
+  const courseOf = r => { const m = String(r || '').trim().match(/^(?:\d{1,2}-\d|공수[12][상하]?|대수[상하]?|미적[12]?[상하]?|확통|기하|현행)/); return m ? m[0] : ''; };
+  const slotTag = e => {
+    if (!e.subjects.some(s => /기본|심화/.test(s.name))) return '';
+    return [0, 1].map(k => {
+      if (!rows.some(s => of(e, s.id)[k] != null)) return '';
+      const sub = e.subjects.find(s => /기본|심화/.test(s.name) && (/심화/.test(s.name) ? 1 : 0) === k);
+      const cs = sub ? courseOf(sub.range) : '';
+      return `<span class="cs cs${k}">${k ? '심화' : '기본'}${cs ? ' ' + esc(cs) : ''}</span>`;
+    }).join('');
+  };
+  /* 시험 한 칸: 그 시험에 점수가 있는 칸이 하나뿐(기본만 또는 심화만)이면 숫자만, 둘 다 있으면 '기본 / 심화' */
+  const cellE = (e, v) => {
+    const used = new Set(rows.flatMap(s => of(e, s.id).map((x, i) => x != null ? i : -1)).filter(i => i >= 0)).size;
+    if (used > 1) return cell(v);
+    const xs = v.filter(x => x != null);
+    return xs.length === 1 ? f0(xs[0]) : cell(v);
+  };
   const count = {};
-  const head = done.map(e => { count[e.kind] = (count[e.kind] || 0) + 1; return `<th>${KINDS[e.kind].label.replace('누적모의고사', '누적')}${e.kind === 'nm' ? ' ' + count[e.kind] + '회' : ''}<br><small>${md(e.date)}</small></th>`; }).join('');
+  const head = done.map(e => { count[e.kind] = (count[e.kind] || 0) + 1; const tag = slotTag(e); return `<th>${KINDS[e.kind].label.replace('누적모의고사', '누적')}${e.kind === 'nm' ? ' ' + count[e.kind] + '회' : ''}<br><small>${md(e.date)}</small>${tag ? '<br>' + tag : ''}</th>`; }).join('');
   const width = Math.max(2, ...done.map(e => twoSlots(e, []).length));
   const avg = values => [...Array(width).keys()].map(i => mean(nums(values.map(v => v[i]))));
-  const of = (e, id) => twoSlots(e, e.scores[id] || []);
   const total = withTotal ? `<tr class="foot total"><td>시험지 전체 평균<br><small>서초+대치 · 같은 시험지</small></td>${done.map(e => {
     const t = paperTotals(c, e);
-    return `<td>${t ? cell(twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
+    return `<td>${t ? cellE(e, twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
   }).join('')}<td></td></tr>` : '';
   return `<h3>${title}</h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}</th></tr>
-    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cell(of(e, s.id))}</td>`).join('')}<td><b>${cell(avg(done.map(e => of(e, s.id))))}</b></td></tr>`; }).join('')}
-    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cell(twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td></td></tr>${total}</table></div>`;
+    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cellE(e, of(e, s.id))}</td>`).join('')}<td><b>${cell(avg(done.map(e => of(e, s.id))))}</b></td></tr>`; }).join('')}
+    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td>${cell(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}</table></div>`;
 }
 
 /* 최근 진도: 날짜마다 기본 / 심화 한 줄씩. 같은 날짜는 한 번만 적는다 */

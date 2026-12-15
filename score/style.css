@@ -718,3 +718,8 @@ p.sturep button { margin-right: 4px; }
 #ansWrap { width: 100%; }
 #ansWrap iframe { width: 100%; height: 100%; border: 0; display: block; background: #f6f4f0; }
 
+/* 누적표 칸 머리: 기본/심화 + 과정 표시 (2026-12-15) */
+.list.term .cs { display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 8px; font-size: 11px; font-weight: bold; line-height: 17px; }
+.list.term .cs0 { background: #e6efff; color: #24468a; }
+.list.term .cs1 { background: #fdebd3; color: #9a5300; }
+.list.term .cs + .cs { margin-left: 3px; }
