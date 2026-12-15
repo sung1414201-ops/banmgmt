@@ -683,7 +683,7 @@ const isTeacherUser = u => !!u && (u.providerData || []).some(p => p.providerId 
 async function cloudStart() {
   try {
     const user = FB.auth.currentUser;
-    if (!(away() && user && !isTeacherUser(user)) && lastUsed() && Date.now() - lastUsed() > IDLE_OUT) {
+    if (!(user && !isTeacherUser(user)) && lastUsed() && Date.now() - lastUsed() > IDLE_OUT) {
       localStorage.removeItem(USED);
       await cacheClear();
       loginNote = '20분 넘게 사용이 없어 로그아웃했습니다. 다시 로그인해 주세요.';
@@ -977,7 +977,7 @@ function watchIdle() {
   let leaving = false;
   const check = () => {
     if (leaving) return;
-    if (!window.ME && away()) return idleWarn(null);
+    if (!window.ME) return idleWarn(null);   // 실장(Google) 로그인은 자동 로그아웃 없음 (2026-12-15 실장 요청, 선생님은 그대로 20분)
     const quiet = Date.now() - lastUsed();
     if (quiet > IDLE_OUT) { leaving = true; idleWarn(null); idleLogout(); }
     else idleWarn(quiet > IDLE_OUT - IDLE_WARN ? IDLE_OUT - quiet : null);

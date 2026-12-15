@@ -557,7 +557,7 @@ function termBlock(c, done, title, withTotal) {
       if (!rows.some(s => of(e, s.id)[k] != null)) return '';
       const sub = e.subjects.find(s => /기본|심화/.test(s.name) && (/심화/.test(s.name) ? 1 : 0) === k);
       const cs = sub ? courseOf(sub.range) : '';
-      return `<span class="cs cs${k}">${k ? '심화' : '기본'}${cs ? ' ' + esc(cs) : ''}</span>`;
+      return `<span class="cs cs${k}">${cs ? esc(cs) + ' ' : ''}${k ? '심화' : '기본'}</span>`;
     }).join('');
   };
   /* 점수 칸: 기본은 파랑, 심화는 주황 알약으로 숫자만 보여 준다. 없는 칸은 아예 그리지 않는다('- / 70' 같은 표시 없음).
@@ -574,7 +574,7 @@ function termBlock(c, done, title, withTotal) {
     const t = paperTotals(c, e);
     return `<td>${t ? cellE(e, twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
   }).join('')}<td></td></tr>` : '';
-  return `<h3>${title}</h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}</th></tr>
+  return `<h3>${title}</h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}${done.some(isNamed) ? '<br><span class="cs cs0">기본</span><span class="cs cs1">심화</span>' : ''}</th></tr>
     ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cellE(e, of(e, s.id))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => of(e, s.id))))}</td></tr>`; }).join('')}
     <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}</table></div>`;
 }
