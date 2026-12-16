@@ -746,3 +746,7 @@ p.sturep button { margin-right: 4px; }
 .na-table small { color: #778; }
 .na-bar { min-width: 110px; text-align: left !important; }
 .na-bar i { display: block; height: 10px; background: #1968b3; border-radius: 4px; }
+.na-input { background: #eef5fc; border: 1px solid #b9d0e8; border-radius: 10px; padding: 6px 14px; margin: 8px 0 12px; }
+.na-input input, .na-input select { font-size: 16px; padding: 6px 8px; border: 1px solid #1968b3; border-radius: 8px; }
+.na-input details button, .na-input p.hint button { margin: 2px; }
+.na-pick button.primary { background: #1968b3; color: #fff; }
