@@ -67,6 +67,8 @@ function naSave(nm, sch, raw, g) {
   if (!nm || !sch || raw === '' || !(sc >= 0 && sc <= 100)) { NIN.msg = '점수는 0~100 숫자로 넣어 주세요.'; return false; }
   if (!sch.endsWith('중')) sch += '중';
   const all = naRows();
+  const twins = [...new Set(all.filter(r => r.sch === sch && r.nm.startsWith(nm + '(')).map(r => r.nm))];
+  if (twins.length) { NIN.msg = `${sch}에 ${nm} 학생이 여럿입니다. ${twins.join(' 또는 ')} 처럼 골라 넣어 주세요. 새 학생이면 ${nm}(13년생) 처럼 적어 주세요.`; return false; }
   const past = all.filter(r => r.nm === nm && r.sch === sch).sort((a, b) => b.y - a.y || b.sem - a.sem)[0];
   const grade = +g || (past ? Math.min(3, Math.max(1, past.g + (NIN.y - past.y))) : 0);
   if (!grade) { NIN.msg = `처음 입력하는 학생입니다. 학년을 골라 주세요. (${sch} ${nm})`; return false; }
