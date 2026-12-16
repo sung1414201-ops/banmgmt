@@ -67,7 +67,33 @@ const CHECK_VIEW = ['성우진'];   // 관리 탭은 실장만(간부까지 넓�
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
-const PAGES = [['home', '홈'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
+const PAGES = [['home', '홈'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['naesin', '내신 성적'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
+
+/* 뒤로가기(폰 뒤로가기·브라우저 ←·선생님 줄의 [‹ 뒤로]): 화면이 바뀔 때마다 기록에 남기고, 돌아오면 그 화면을 다시 그린다. 2026-12-16 */
+var navKey = null, navDepth = 0, navRestoring = false;
+function keepNav() {
+  const key = [view.page, view.prog, view.sel, view.cls, view.exam, view.student, view.grade, view.mtab, teacher].map(v => v == null ? '' : String(v)).join('|');
+  if (key === navKey) return;
+  const state = () => ({ v: JSON.parse(JSON.stringify(view)), t: teacher, n: navDepth });
+  if (navKey === null || navRestoring) history.replaceState(state(), '');
+  else { navDepth++; history.pushState(state(), ''); }
+  navKey = key;
+  const b = document.querySelector('[data-goback]');
+  if (b) b.disabled = !navDepth;
+}
+addEventListener('popstate', ev => {
+  const s = ev.state;
+  if (!s || !s.v) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // 치던 칸을 먼저 저장
+  view = JSON.parse(JSON.stringify(s.v));
+  teacher = s.t;
+  navDepth = s.n || 0;
+  if (view.exam && !db.exams.some(e => e.id === view.exam)) view.exam = null;
+  notes = [];
+  navRestoring = true;
+  try { render(); } finally { navRestoring = false; }
+});
+document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-goback]')) history.back(); });
 
 function nav() {
   const rp = window.ME && ROLE_PAGES[window.ME];
@@ -81,7 +107,7 @@ function nav() {
   const label = t => t ? (ROLE_PAGES[t] ? t : t + ' 선생님') : '전체';
   $('#teachers').innerHTML = '<span>선생님</span>' + (full
     ? `<details class="picker"><summary>${esc(label(teacher))}</summary><div>${['', ...ts].map(t => `<button data-teacher="${esc(t)}" class="${t === teacher ? 'on' : ''}">${esc(t || '전체')}</button>`).join('')}</div></details>`
-    : `<b>${esc(label(me))}</b>`);
+    : `<b>${esc(label(me))}</b>`) + `<button data-goback class="goback" ${navDepth ? '' : 'disabled'}>‹ 뒤로</button>`;
 }
 
 function render() {
@@ -94,6 +120,7 @@ function render() {
   else if (view.page === 'paper') h = viewPaper();
   else if (view.page === 'mf') h = viewMf();
   else if (view.page === 'students') h = viewStudents();
+  else if (view.page === 'naesin') h = viewNaesin();
   else if (view.page === 'backup') h = viewBackup();
   else if (view.page === 'msg') h = viewMsg();
   else if (view.page === 'att') h = viewAtt();
@@ -106,6 +133,7 @@ function render() {
   $('#app').innerHTML = banner + h;
   ansFrame(view.page === 'ans' && location.protocol !== 'file:');
   if (view.exam && view.page !== 'msg') refresh();
+  keepNav();
 }
 
 /* 정규 빠른정답(정규반 교재 답만, 선생님용): 같은 주소의 jq.html 을 한 번만 띄워 두고 탭을 오가도 다시 받지 않는다.

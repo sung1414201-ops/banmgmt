@@ -6,7 +6,7 @@
      score_tlog_* 복사한 문자 / score_tmsg_* 반·날짜별 문자 입력 / score_log_* 예전 문자 기록
    읽기 줄이기: 한 번 받은 것은 기기에 담아 두고, 다음부터는 서버 시각(st)이 그 뒤인 문서만 받는다. */
 const FB_CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const APP_SCRIPTS = ['fonts.js', 'logo.js', 'calc.js', 'report.js', 'card.js', 'plan.js', 'paperq.js', 'schedule.js', 'hist.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'mmpl.js', 'msg.js', 'att.js', 'check.js', 'export.js'];
+const APP_SCRIPTS = ['fonts.js', 'logo.js', 'calc.js', 'report.js', 'card.js', 'plan.js', 'paperq.js', 'schedule.js', 'hist.js', 'mf.js', 'app.js', 'paper.js', 'cho.js', 'mmpl.js', 'msg.js', 'att.js', 'check.js', 'export.js', 'naesin.js'];
 const CHUNK = 200000;
 const SYNC = { rev: 0, pending: false, busy: false, timer: null };
 let FB = null;
@@ -659,21 +659,33 @@ async function cloudInit() {
 
 let loginNote = sessionStorage.getItem('seochoScore.out') || '';   // 로그아웃 직후 다시 그려져도 안내가 남게
 sessionStorage.removeItem('seochoScore.out');
+const KEPT = 'seochoScore.kept';   // 이 컴퓨터에만 저장하는 이름·코드 (선생님이 체크했을 때만, 2026-12-16)
 function cloudLogin(msg = loginNote) {
   loginNote = '';
   gate(`<form id="tlogin" class="login"><p class="hint">선생님 이름과 받은 코드를 넣어 주세요.</p>
     <input id="lname" placeholder="이름" autocomplete="username" required>
     <input id="lcode" type="password" placeholder="코드" autocomplete="current-password" required>
+    <label class="hint"><input type="checkbox" id="lkeep"> 이 컴퓨터에 이름·코드 저장 (본인 컴퓨터만)</label>
     <button class="primary">로그인</button></form>
     ${msg ? `<p class="hint warnline">${msg}</p>` : ''}<p class="hint"><button id="signin">실장 · Google 로그인</button></p>`);
   document.getElementById('signin').onclick = () => (localStorage.setItem(USED, Date.now()), FB.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
     .catch(e => cloudLogin('로그인하지 못했습니다 (' + (e.code || '') + ')')));
+  const keep = document.getElementById('lkeep');
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEPT) || 'null');
+    if (saved) { document.getElementById('lname').value = saved.name; document.getElementById('lcode').value = saved.code; keep.checked = true; }
+  } catch (e) { localStorage.removeItem(KEPT); }
+  keep.onchange = () => { if (!keep.checked) localStorage.removeItem(KEPT); };   // 체크를 끄면 바로 지운다
   document.getElementById('tlogin').onsubmit = async ev => {
     ev.preventDefault();
     localStorage.setItem(USED, Date.now());
     localStorage.removeItem(AWAY);
     const name = document.getElementById('lname').value.replace(/\s/g, ''), code = document.getElementById('lcode').value.trim().toLowerCase();
-    try { await FB.auth.signInWithEmailAndPassword(await teacherLoginId(name, code), code); }
+    const want = keep.checked;
+    try {
+      await FB.auth.signInWithEmailAndPassword(await teacherLoginId(name, code), code);
+      if (want) localStorage.setItem(KEPT, JSON.stringify({ name, code })); else localStorage.removeItem(KEPT);
+    }
     catch (e) { cloudLogin(e.code === 'auth/too-many-requests' ? '여러 번 틀렸습니다. 잠시 뒤 다시 해 주세요.' : '이름이나 코드가 맞지 않습니다.'); }
   };
 }
@@ -752,7 +764,7 @@ async function startApp() {
   lastBlob = SYNC.migrate ? '' : blobText();
   const d = STATE.data;
   document.getElementById('made').textContent = d.made || '';
-  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.REPORTED = d.reported || null; window.PAPERS = d.papers || []; window.CHO = d.cho || []; window.PLAN = d.plan || null; window.HIST = d.hist || null; window.TIMETABLE = d.tt || null;
+  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.REPORTED = d.reported || null; window.PAPERS = d.papers || []; window.CHO = d.cho || []; window.PLAN = d.plan || null; window.HIST = d.hist || null; window.TIMETABLE = d.tt || null; window.NAESIN = d.naesin || null;
   for (const f of APP_SCRIPTS) {
     await loadScript(f + '?v=' + BUILD_ID);
     if (f === 'calc.js') {
