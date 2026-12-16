@@ -779,6 +779,7 @@ async function startApp() {
   }
   SYNC.ready = true;
   syncState('☁ 저장됨');
+  if (window.naRestore) naRestore();
   accountRow();
   watchIdle();
   /* 문자 바로가기: 주소 끝에 ?tab=msg */
@@ -891,6 +892,7 @@ async function push() {
       return cur + 1;
     });
     lastBlob = text;
+    if (window.naSaved) naSaved(text);
     CACHE.rev = SYNC.rev;
     CACHE.blob = JSON.stringify(Object.assign(JSON.parse(text), { log: Object.fromEntries(Object.entries(STATE.log).filter(([id]) => LEGACY.has(id))) }));
     cacheSave();

@@ -42,6 +42,40 @@ function naNow(d = new Date()) {
 }
 const NIN = { open: false, ...naNow(), msg: '', nm: '', sch: '', g: '' };
 const naOwner = () => !window.ME;
+const NPEND = 'seochoScore.naPending';
+const naPend = () => { try { return JSON.parse(localStorage.getItem(NPEND) || '{}'); } catch (e) { return {}; } };
+function naPut(key, value) {   // value: [학년, 점수] 또는 null(지움)
+  const n = db.naesin = db.naesin || {};
+  if (value) n[key] = value; else delete n[key];
+  if (window.firebase) localStorage.setItem(NPEND, JSON.stringify(Object.assign(naPend(), { [key]: value })));
+  save();
+}
+/* 서버에 올라간 것은 대기 목록에서 뺀다 */
+window.naSaved = text => {
+  const p = naPend();
+  let sent = {};
+  try { sent = (JSON.parse(text).db || {}).naesin || {}; } catch (e) { return; }
+  Object.keys(p).forEach(k => { if (JSON.stringify(sent[k] || null) === JSON.stringify(p[k])) delete p[k]; });
+  localStorage.setItem(NPEND, JSON.stringify(p));
+};
+/* 로그인해 자료를 받은 뒤: 못 올라간 입력이 있으면 다시 넣는다 */
+window.naRestore = () => {
+  if (window.ME) return;
+  const p = naPend(), now = db.naesin || {};
+  const lost = Object.keys(p).filter(k => JSON.stringify(now[k] || null) !== JSON.stringify(p[k]));
+  if (!lost.length) return localStorage.removeItem(NPEND);
+  lost.forEach(k => naPut(k, p[k]));
+  alert(`저장되지 못했던 내신 점수 ${lost.length}건을 다시 넣었습니다. '내신 성적'에서 확인해 주세요.`);
+};
+function naCsv(list) {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const body = [['학교', '이름', '학년', '년도', '학기', '시험', '점수'], ...list.slice().sort((a, b) => a.y - b.y || a.sem - b.sem || a.ex - b.ex || a.sch.localeCompare(b.sch, 'ko') || a.nm.localeCompare(b.nm, 'ko')).map(r => [r.sch, r.nm, r.g, r.y, r.sem, NEX[r.ex], r.sc])].map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + body], { type: 'text/csv;charset=utf-8' }));
+  a.download = `내신기록_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 function naForm(all, labels) {
   if (!naOwner()) return '';
   if (!NIN.open) return '<p><button class="primary" data-nin>✏️ 점수 직접 입력</button></p>';
@@ -75,8 +109,7 @@ function naSave(nm, sch, raw, g) {
   const k = [sch, nm, NIN.y, NIN.sem, NIN.ex].join('|');
   const old = all.find(r => naKey(r) === k);
   if (old && old.sc != null && old.sc !== sc && !confirm(`${sch} ${nm} 은(는) 이미 ${old.sc}점이 있습니다. ${sc}점으로 바꿀까요?\n(다른 학생이면 [취소] 하고 이름 뒤에 B 를 붙여 주세요)`)) return false;
-  (db.naesin = db.naesin || {})[k] = [grade, sc];
-  save();
+  naPut(k, [grade, sc]);
   NIN.msg = `저장: ${sch} ${nm} (중${grade}) ${sc}점`;
   return true;
 }
@@ -105,7 +138,7 @@ function viewNaesin() {
   const inSchool = NQ.sch ? all.filter(r => r.sch === NQ.sch) : all;
   const names = [...new Set(inSchool.map(r => r.nm + '|' + r.sch))].sort((a, b) => a.localeCompare(b, 'ko'));
   if (NQ.stu && !names.includes(NQ.stu)) NQ.stu = '';
-  const bar = `<div class="na-pick">${naSelect('y', '년도', [any, ...uniq(r => r.y).reverse().map(v => [v, v + '년'])])}${naSelect('sem', '학기', [any, [1, '1학기'], [2, '2학기']])}${naSelect('ex', '시험', [any, [0, '중간'], [1, '기말']])}${naSelect('g', '학년', [any, [1, '중1'], [2, '중2'], [3, '중3']])}${naSelect('sch', '학교', [any, ...uniq(r => r.sch).map(v => [v, v])])}${naSelect('by', '비교', [['sch', '학교별'], ['year', '년도별'], ['exam', '시험별(중간·기말)'], ['grade', '학년별'], ['all', '전체 합계']])}${naSelect('stu', '학생', [['', '선택 안 함'], ...names.map(v => [v, lab(v) + ' · ' + v.split('|')[1]])])}<button data-nreset>처음으로</button></div>`;
+  const bar = `<div class="na-pick">${naSelect('y', '년도', [any, ...uniq(r => r.y).reverse().map(v => [v, v + '년'])])}${naSelect('sem', '학기', [any, [1, '1학기'], [2, '2학기']])}${naSelect('ex', '시험', [any, [0, '중간'], [1, '기말']])}${naSelect('g', '학년', [any, [1, '중1'], [2, '중2'], [3, '중3']])}${naSelect('sch', '학교', [any, ...uniq(r => r.sch).map(v => [v, v])])}${naSelect('by', '비교', [['sch', '학교별'], ['year', '년도별'], ['exam', '시험별(중간·기말)'], ['grade', '학년별'], ['all', '전체 합계']])}${naSelect('stu', '학생', [['', '선택 안 함'], ...names.map(v => [v, lab(v) + ' · ' + v.split('|')[1]])])}<button data-nreset>처음으로</button>${naOwner() ? '<button data-ncsv>⬇ 전체 내려받기(엑셀)</button>' : ''}</div>`;
   if (NQ.stu) {
     const [nm, sch] = NQ.stu.split('|');
     const mine = all.filter(r => r.nm === nm && r.sch === sch).sort((a, b) => a.y - b.y || a.sem - b.sem || a.ex - b.ex);
@@ -156,12 +189,13 @@ document.addEventListener('change', ev => {
   }
 });
 document.addEventListener('click', ev => {
-  const t = ev.target.closest && ev.target.closest('[data-nin], [data-ndel], [data-nfill]');
+  const t = ev.target.closest && ev.target.closest('[data-nin], [data-ndel], [data-nfill], [data-ncsv]');
   if (!t) return;
+  if ('ncsv' in t.dataset) return naCsv(naRows());
   if ('nin' in t.dataset) { NIN.open = !NIN.open; NIN.msg = ''; }
   else if (t.dataset.ndel) {
     if (!confirm('직접 넣은 이 점수를 지울까요?')) return;
-    delete db.naesin[t.dataset.ndel]; save();
+    naPut(t.dataset.ndel, null);
   } else { const [n, c] = t.dataset.nfill.split('|'); Object.assign(NIN, { nm: n, sch: c, msg: '' }); }
   render();
   if (t.dataset.nfill) document.getElementById('nasc').focus();
