@@ -254,7 +254,10 @@ document.addEventListener('click', ev => {
   if (b.dataset.by !== undefined) localStorage.setItem('seochoScore.by', b.dataset.by);
   else if (b.dataset.wd !== undefined) view.wd = b.dataset.wd;
   else view.fp = b.dataset.fp;
+  /* 정렬·요일·과정을 바꿔도 보던 위치 그대로(목록 길이가 바뀌어 화면이 위로 튀어 보이던 것, 2026-12-17) */
+  const sy = window.scrollY;
   render();
+  window.scrollTo(0, sy);
 });
 const progOf = c => folded(c) ? 'fold' : trackOf(db, c).program;
 /* 프리미엄관 반은 GS·FIT·PL 에도 그대로 있고, 첫 화면 버튼으로 모아 볼 수도 있다 */
@@ -979,7 +982,12 @@ document.addEventListener('click', ev => {
   else if (d.tab) view.tab = d.tab;
   else if (d.teacher !== undefined) {
     teacher = d.teacher;
-    view.cls = null;
+    /* 전에 보던 반이 새로 고른 선생님(또는 전체)에서도 그대로 보이면 유지한다.
+       무조건 비우면 화면이 확 줄어 스크롤이 위로 튀어 보였다(2026-12-17 실장 지적). */
+    if (view.cls) {
+      const c = db.classes[view.cls];
+      if (!c || !(!teacher || teaches(db, c, teacher))) view.cls = null;
+    }
     localStorage.setItem('seochoScore.teacher', teacher);
     view.exam = null;
   }

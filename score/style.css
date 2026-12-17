@@ -828,23 +828,32 @@ p.sturep button { margin-right: 4px; }
 .note .ntext { line-height: 1.6; }
 .note .acts { margin: 8px 0 0; }
 
-/* 전체 성적(간부) */
-.aschips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 8px 0 14px; }
-.aschip { display: flex; flex-direction: column; align-items: flex-start; padding: 7px 10px; border-radius: 8px; background: #f4f6fa; border: 1px solid #d5dbe6; text-align: left; }
-.aschip small { color: #5b6b82; }
-.aschip.on { background: #14365c; color: #fff; border-color: #14365c; }
-.aschip.on small { color: #cfdcec; }
-.aschip.none { opacity: .6; }
-.aspanel { border: 1px solid #dfe3ea; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; background: #fff; }
-.aspanel h3 { margin: 0 0 6px; } .aspanel h5 { margin: 10px 0 4px; font-size: 14px; }
-.asblocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
-.asblock { border: 1px solid #e3e7ee; border-radius: 8px; padding: 8px 10px; background: #fcfcfe; }
-.asblock h4 { margin: 0; font-size: 14px; } .asblock h4 small { color: #5b6b82; font-weight: 400; }
-.asm { margin: 2px 0 6px; font-size: 13px; color: #3b4a60; }
-.asgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
-.ascell { display: flex; justify-content: space-between; gap: 4px; padding: 2px 6px; border-radius: 4px; background: #f1f4f9; font-size: 12px; }
-.ascell i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ascell.low { background: #fff0d9; color: #8a5200; }
+/* 전체 성적(간부, 2026-12-17 개편: 과정 탭 + 초중고 묶음 + 타일 아코디언) */
+.as-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 14px; }
+.as-tab { background: #f3f5f8; border: 1px solid transparent; border-radius: 999px; padding: 7px 16px; font-size: 13px; color: #5b6b82; cursor: pointer; font-family: inherit; }
+.as-tab:hover { background: #e9edf3; }
+.as-tab.on { background: #14365c; color: #fff; }
+.as-glabel { font-size: 12px; font-weight: 700; color: #7c8aa0; margin: 0 0 8px 2px; }
+.as-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.as-tile { background: #fff; border: 1px solid #e3e7ee; border-radius: 16px; padding: 14px 16px; }
+.as-top { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+.as-top b { font-size: 14.5px; color: #20283a; }
+.as-top small { display: block; font-size: 12px; color: #7c8aa0; margin-top: 3px; font-weight: 400; }
+.as-arrow { width: 24px; height: 24px; border-radius: 50%; background: #f3f5f8; display: flex; align-items: center; justify-content: center; color: #7c8aa0; font-size: 12px; flex: none; transition: transform .25s ease, background .2s; }
+.as-tile.open .as-arrow { transform: rotate(180deg); background: #eaf0f8; color: #14365c; }
+.as-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease; }
+.as-tile.open .as-wrap { grid-template-rows: 1fr; }
+.as-inner { overflow: hidden; }
+.as-body { padding-top: 10px; margin-top: 10px; border-top: 1px solid #f0f2f6; }
+.as-link { margin: 0 0 6px; }
+table.as-ct { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.as-ct th { font-weight: 400; color: #9aa5b5; font-size: 10.5px; padding: 4px 6px; text-align: center; }
+table.as-ct th:first-child { text-align: left; }
+table.as-ct td { padding: 5px 6px; border-top: 1px solid #f3f5f8; }
+table.as-ct td.sc { text-align: center; }
+table.as-ct td.low { background: #fff0d9; color: #8a5200; border-radius: 6px; }
+table.as-ct tr.avg td { background: #f3f6fa; font-weight: 700; }
+.as-rk { color: #aab4c2; font-size: 10.5px; margin-left: 4px; }
 
 /* 성적표 칸: 개별 성적표 크게, 합산 석차 */
 .pickbar.big { padding: 12px 14px; border-radius: 12px; background: #eef3fb; border: 2px solid #1d4f9c; font-size: 16px; }
