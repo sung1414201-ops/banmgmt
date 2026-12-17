@@ -70,14 +70,16 @@ const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
 const PAGES = [['home', '홈'], ['hub', '관리'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['naesin', '내신 성적'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
 
 /* 맨 위 탭 개편(2026-12-17): 큰 탭 5 + 부록(시험지·정규 빠른정답) + 실장 전용. 반 화면 칸·모의고사·일정공지·성적은 위 막대에서 고른다 */
-const TOPS = [['home', '홈', ['home', 'cls', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']], ['hub', '관리', ['hub', 'naesin', 'students', 'paper', 'ans']]];
+const TOPS = [['home', '홈', ['home', 'cls', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']]];
+const FAB_PAGES = ['hub', 'naesin', 'students', 'paper', 'ans'];
+const FAB_ITEMS = [['naesin', '📊', '내신 성적'], ['students', '🧑‍🎓', '학생별 기록'], ['paper', '📝', '시험지'], ['ans', '⚡', '정규 빠른정답']];
 const SIDE = [['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '간부 관리']];
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
   if (['cls', 'card', 'att'].includes(p)) return mk([['cls', '성적'], ['card', '성적표'], ['att', '출석부']]);
   if (['cho', 'jung'].includes(p)) return mk([['cho', '초등모의'], ['jung', '중등모의']]);
   if (['cal', 'board'].includes(p)) return mk([['cal', '월간 일정'], ['board', '공지']]);
-  if (['naesin', 'students', 'paper', 'ans'].includes(p)) return mk([['hub', '← 관리'], ['naesin', '내신 성적'], ['students', '학생별 기록'], ['paper', '시험지'], ['ans', '정규 빠른정답']]);
+  if (['naesin', 'students', 'paper', 'ans'].includes(p)) return mk([['naesin', '내신 성적'], ['students', '학생별 기록'], ['paper', '시험지'], ['ans', '정규 빠른정답']]);
   return '';
 }
 
@@ -115,6 +117,7 @@ function nav() {
   else {
     const side = SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf', 'backup'].includes(k) ? !window.ME : true);
     $('#nav').innerHTML = TOPS.map(([k, v, g]) => navBtn(k, v, g.includes(view.page))).join('')
+      + `<button class="fab${FAB_PAGES.includes(view.page) ? ' on' : ''}" data-fab="1" aria-label="메뉴 더 보기" title="성적 · 시험지 · 빠른정답">☰</button>`
       + `<span class="navside">${side.map(([k, v]) => navBtn(k, v, view.page === k)).join('')}</span>`;
   }
   const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c), ...basicTeachers(c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
@@ -1177,3 +1180,24 @@ function viewHub() {
   return `<h2>관리 <small>${teacher ? esc(teacher) + (ROLE_PAGES[teacher] ? '' : ' 선생님') : '전체'} · 아래 카드를 누르세요</small></h2>
     <div class="hubgrid">${cards.map(([k, ic, t, d], i) => `<button class="hubcard" data-page="${k}" data-hub="1" style="animation-delay:${i * 70}ms"><span class="hi">${ic}</span><b>${t}</b><small>${d}</small></button>`).join('')}</div>`;
 }
+
+
+/* 탭 줄의 동그라미 버튼 → 누르면 동그란 메뉴가 뾰로롱 펼쳐진다(화면 밖으로 안 잘리게 body 에 고정 위치로 둔다). 2026-12-17 */
+function fabClose() { const m = document.getElementById('fabmenu'); if (m) m.remove(); }
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-fab]');
+  const inMenu = ev.target.closest && ev.target.closest('#fabmenu');
+  if (t) {
+    if (document.getElementById('fabmenu')) { fabClose(); return; }
+    const m = document.createElement('div');
+    m.id = 'fabmenu';
+    m.innerHTML = FAB_ITEMS.map(([k, ic, name], i) => `<button data-page="${k}" data-hub="1" class="${view.page === k ? 'on' : ''}" style="animation-delay:${i * 60}ms"><span class="bub">${ic}</span><small>${name}</small></button>`).join('');
+    document.body.appendChild(m);
+    const r = t.getBoundingClientRect(), w = m.offsetWidth;
+    m.style.top = (r.bottom + 8) + 'px';
+    m.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+    return;
+  }
+  if (!inMenu) fabClose();
+  else setTimeout(fabClose, 0);
+});
