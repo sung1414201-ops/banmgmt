@@ -3,15 +3,42 @@
    체크한 반을 합쳐 합산 석차를 낸다. 다른 반 학생은 이름·점수만. (이례적인 반은 후보에 없어도 아래 [다른 시험 더 찾기]로 얹는다) */
 const CMP_KINDS = ['hl', 'bg'];
 
+/* 시험지 버전(V1·V2·V3): 시험에 직접 적은 값(e.ver)이 먼저, 없으면 같은 해·달 성적표 자료(PAPERS)에서 읽는다 */
+function examVer(e) {
+  if (e.ver) return { ver: e.ver, auto: false };
+  const c = db.classes[e.cls], m = c && c.name.match(/^(GSTOP|GS|G|FIT|MM|BM)/);
+  if (!m || (e.kind !== 'hl' && e.kind !== 'bg')) return { ver: 0, auto: true };
+  const fam = PFAM[m[1]], kind = e.kind === 'hl' ? '학평' : '분기', y = yearOf(e), mo = monthOf(e), flat = x => String(x).replace(/\s/g, '');
+  const by = {};
+  e.subjects.forEach(sub => {
+    [flat([sub.range || '', sub.name].join(' ')), flat(sub.range || '')].some(level => {
+      const rows = (window.PAPERS || []).filter(p => PFAM[p.fam] === fam && p.kind === kind && flat(p.level) === level && p.year === y && p.month === mo && p.ver);
+      rows.forEach(p => { by[p.ver] = (by[p.ver] || 0) + p.n; });
+      return rows.length;
+    });
+  });
+  const top = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
+  return { ver: top ? +top : 0, auto: true };
+}
+const verTag = e => { const v = examVer(e); return v.ver ? 'V' + v.ver : ''; };
+
+/* 이전 분기 비교의 버전 거르기: same(이 시험과 같은 버전, 기본) · 0(전체) · 1·2·3(그 버전만) */
+const verOk = (e, x) => {
+  const f = cmpState().verFilter;
+  if (f === 0) return true;
+  if (f === 1 || f === 2 || f === 3) return examVer(x).ver === f;
+  return !examVer(e).ver || examVer(x).ver === examVer(e).ver;
+};
 function sameExams(e, loose, past) {
   const months = e.months || 2, key = termInfo(e.date, months).key, course = courseOf([e]);
   const lab = x => { const c = db.classes[x.cls]; return c ? classLabel(c) : x.cls; };
   return db.exams.filter(x => x.id !== e.id && x.cls && x.kind === e.kind && scored(x)
     && (past ? x.date < e.date && termInfo(x.date, x.months || months).key !== key : termInfo(x.date, x.months || months).key === key)
-    && (loose || !course || courseOf([x]) === course))
+    && (loose || !course || courseOf([x]) === course)
+    && (!past || verOk(e, x)))
     .sort((a, b) => past ? (a.date < b.date ? 1 : -1) : lab(a).localeCompare(lab(b), 'ko', { numeric: true }));
 }
-const cmpState = () => view.cmp = view.cmp || { mode: 'self', picks: {}, loose: false };
+const cmpState = () => view.cmp = view.cmp || { mode: 'self', picks: {}, loose: false, verFilter: 'same' };
 
 function compareTable(e, picked) {
   const rows = [];
@@ -32,11 +59,14 @@ function compareHtml(e, c) {
   const st = cmpState(), mode = st.mode, past = mode === 'past';
   const cands = mode === 'self' ? [] : sameExams(e, st.loose, past);
   const picked = cands.filter(x => st.picks[x.id]);
-  const list = cands.map(x => { const cc = db.classes[x.cls]; return `<label class="cmppick"><input type="checkbox" data-cmppick="${esc(x.id)}" ${st.picks[x.id] ? 'checked' : ''}> ${esc(cc ? classLabel(cc) : x.cls)} <small>${past ? x.date.slice(0, 7) + ' · ' : ''}${x.date} · ${(cardMembers(x, x.cls).filter(s => stats(x).of(s.id).has)).length}명</small></label>`; }).join('');
+  const list = cands.map(x => { const cc = db.classes[x.cls]; return `<label class="cmppick"><input type="checkbox" data-cmppick="${esc(x.id)}" ${st.picks[x.id] ? 'checked' : ''}> ${esc(cc ? classLabel(cc) : x.cls)} <small>${verTag(x) ? verTag(x) + ' · ' : ''}${x.date} · ${(cardMembers(x, x.cls).filter(s => stats(x).of(s.id).has)).length}명</small></label>`; }).join('');
   const radio = (k, v) => `<label><input type="radio" name="cmpmode" data-cmpmode="${k}" ${mode === k ? 'checked' : ''}> ${v}</label>`;
   return `<div class="cmpbox"><h3>합산 석차 <small>같은 시험지 · 학력평가·분기고사</small></h3>
+    <p class="verrow">이 시험지 버전: <b>${verTag(e) || '모름'}</b>${examVer(e).auto && verTag(e) ? ' <small>(성적표 자료에서 읽음)</small>' : ''}
+      ${[1, 2, 3].map(v => `<button data-cmpver="${v}" class="${examVer(e).ver === v && !examVer(e).auto ? 'on' : ''}">V${v}</button>`).join(' ')} <button data-cmpver="0">자동</button></p>
     <p>${radio('self', '자기 반만 보기')} ${radio('pick', '이번 분기 겹치는 반 체크')} ${radio('past', '이전 분기들과 비교')}</p>
     ${mode !== 'self' ? `<div class="cmplist">${list || '<small class="empty">' + (past ? '이전 분기에 같은 시험지를 본 기록이 없습니다.' : '같은 시험지를 본 다른 반이 아직 없습니다.') + '</small>'}</div>
+      ${past ? `<p class="verrow">보기: ${[['same', '같은 버전'], [0, '전체'], [1, 'V1'], [2, 'V2'], [3, 'V3']].map(([k, v]) => `<button data-cmpvf="${k}" class="${st.verFilter === k ? 'on' : ''}">${v}</button>`).join(' ')} <small>시험지 버전을 누르면 그 버전의 이전 시험만 후보로 뜹니다</small></p>` : ''}
       <p><label><input type="checkbox" data-cmploose ${st.loose ? 'checked' : ''}> 다른 시험 더 찾기 <small>(종류가 같으면 범위가 달라도 후보에 넣기)</small></label></p>
       ${picked.length ? compareTable(e, picked) : '<small class="empty">비교할 반을 체크하세요.</small>'}` : ''}</div>`;
 }
@@ -49,4 +79,15 @@ document.addEventListener('change', ev => {
   else if (t.matches('[data-cmppick]')) st.picks[t.dataset.cmppick] = t.checked;
   else st.loose = t.checked;
   render();
+});
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-cmpver],[data-cmpvf]');
+  if (!t) return;
+  if (t.dataset.cmpvf !== undefined) { const st = cmpState(), k = t.dataset.cmpvf; st.verFilter = k === 'same' ? 'same' : +k; st.picks = {}; render(); return; }
+  const e = db.exams.find(x => x.id === view.cardExam);
+  if (!e) return;
+  const v = +t.dataset.cmpver;
+  if (v) e.ver = v; else delete e.ver;
+  save(); render();
 });

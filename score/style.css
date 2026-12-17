@@ -845,3 +845,4 @@ p.sturep button { margin-right: 4px; }
 .cmpbox { border: 1px solid #dfe3ea; border-radius: 12px; padding: 10px 14px; margin: 12px 0; background: #fff; }
 .cmplist { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
 .cmptable tr.mine td { background: #eef3fb; font-weight: 600; }
+.verrow { margin: 4px 0 8px; } .verrow button { padding: 3px 12px; border-radius: 999px; } .verrow button.on { background: #14365c; color: #fff; }
