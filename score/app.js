@@ -711,6 +711,7 @@ function viewEntry() {
   return `<p><button data-back>← 목록</button></p>
     <h2>${KINDS[e.kind].label} <small>${esc(where)}</small></h2>
     ${rangeBox(db.classes[e.cls] || Object.values(db.classes).find(x => e.gid && x.gid === e.gid && x.active), e.kind, e.date)}
+    ${typeof verRow === 'function' ? verRow(e) : ''}
     ${e.cls ? planFold(db.classes[e.cls]) : ''}
     <details class="fold setup"${view.openSetup ? ' open' : ''}><summary>시험일·과목·범위 <small>${e.date}${planDay(db, e.kind, e.cls) === e.date ? ' (일정표 기준)' : ''} · ${esc(e.subjects.map(s => `${s.name} ${s.max}점`).join(' / '))}</small></summary>
     <p><label>시험일 <input type="date" id="date" value="${e.date}"></label></p>

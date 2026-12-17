@@ -20,6 +20,8 @@ function examVer(e) {
   const top = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
   return { ver: top ? +top : 0, auto: true };
 }
+const verRow = e => (e.kind !== 'hl' && e.kind !== 'bg') ? '' : `<p class="verrow"><b>시험지 버전</b> ${[1, 2, 3].map(v => `<button data-cmpver="${v}" class="${examVer(e).ver === v ? 'on' : ''}">V${v}</button>`).join(' ')}
+  <small>${examVer(e).ver ? (examVer(e).auto ? 'V' + examVer(e).ver + ' 로 읽음(맞으면 그대로, 다르면 눌러 고치세요)' : '선택됨') : '이 시험지가 몇 버전인지 눌러 주세요'}</small></p>`;
 const verTag = e => { const v = examVer(e); return v.ver ? 'V' + v.ver : ''; };
 
 /* 이전 분기 비교의 버전 거르기: same(이 시험과 같은 버전, 기본) · 0(전체) · 1·2·3(그 버전만) */
@@ -62,8 +64,7 @@ function compareHtml(e, c) {
   const list = cands.map(x => { const cc = db.classes[x.cls]; return `<label class="cmppick"><input type="checkbox" data-cmppick="${esc(x.id)}" ${st.picks[x.id] ? 'checked' : ''}> ${esc(cc ? classLabel(cc) : x.cls)} <small>${verTag(x) ? verTag(x) + ' · ' : ''}${x.date} · ${(cardMembers(x, x.cls).filter(s => stats(x).of(s.id).has)).length}명</small></label>`; }).join('');
   const radio = (k, v) => `<label><input type="radio" name="cmpmode" data-cmpmode="${k}" ${mode === k ? 'checked' : ''}> ${v}</label>`;
   return `<div class="cmpbox"><h3>합산 석차 <small>같은 시험지 · 학력평가·분기고사</small></h3>
-    <p class="verrow">이 시험지 버전: <b>${verTag(e) || '모름'}</b>${examVer(e).auto && verTag(e) ? ' <small>(성적표 자료에서 읽음)</small>' : ''}
-      ${[1, 2, 3].map(v => `<button data-cmpver="${v}" class="${examVer(e).ver === v && !examVer(e).auto ? 'on' : ''}">V${v}</button>`).join(' ')} <button data-cmpver="0">자동</button></p>
+    ${verRow(e)}
     <p>${radio('self', '자기 반만 보기')} ${radio('pick', '이번 분기 겹치는 반 체크')} ${radio('past', '이전 분기들과 비교')}</p>
     ${mode !== 'self' ? `<div class="cmplist">${list || '<small class="empty">' + (past ? '이전 분기에 같은 시험지를 본 기록이 없습니다.' : '같은 시험지를 본 다른 반이 아직 없습니다.') + '</small>'}</div>
       ${past ? `<p class="verrow">보기: ${[['same', '같은 버전'], [0, '전체'], [1, 'V1'], [2, 'V2'], [3, 'V3']].map(([k, v]) => `<button data-cmpvf="${k}" class="${st.verFilter === k ? 'on' : ''}">${v}</button>`).join(' ')} <small>시험지 버전을 누르면 그 버전의 이전 시험만 후보로 뜹니다</small></p>` : ''}
@@ -85,7 +86,7 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest && ev.target.closest('[data-cmpver],[data-cmpvf]');
   if (!t) return;
   if (t.dataset.cmpvf !== undefined) { const st = cmpState(), k = t.dataset.cmpvf; st.verFilter = k === 'same' ? 'same' : +k; st.picks = {}; render(); return; }
-  const e = db.exams.find(x => x.id === view.cardExam);
+  const e = db.exams.find(x => x.id === (view.exam || view.cardExam));
   if (!e) return;
   const v = +t.dataset.cmpver;
   if (v) e.ver = v; else delete e.ver;

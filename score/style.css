@@ -846,3 +846,4 @@ p.sturep button { margin-right: 4px; }
 .cmplist { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
 .cmptable tr.mine td { background: #eef3fb; font-weight: 600; }
 .verrow { margin: 4px 0 8px; } .verrow button { padding: 3px 12px; border-radius: 999px; } .verrow button.on { background: #14365c; color: #fff; }
+.verrow b { margin-right: 4px; } .verrow button { min-width: 44px; }
