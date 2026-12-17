@@ -26,16 +26,16 @@ function viewCal() {
   for (let i = 0; i < w0; i++) cells.push('<div class="calday empty"></div>');
   for (let n = 1; n <= dim; n++) {
     const d = ym + '-' + String(n).padStart(2, '0');
-    const items = on(d).map(x => `<div class="ci ck-${x.k}" ${x.k === 'p' ? 'data-gopaper="1" title="누르면 시험지 범위표로 갑니다"' : ''}>${esc(x.n)}</div>`).join('');
+    const items = on(d).map(x => `<div class="ci ck-${x.k}" ${x.k === 'p' ? 'data-gopaper="1" title="누르면 시험범위로 갑니다"' : ''}>${esc(x.n)}</div>`).join('');
     cells.push(`<div class="calday${d === now ? ' today' : ''}"><b>${n}</b>${items}</div>`);
   }
   const month = all.filter(x => x.t >= ym + '-01' && x.f <= ym + '-' + String(dim).padStart(2, '0')).sort((a, b) => a.f.localeCompare(b.f) || CAL_ORDER.indexOf(a.k) - CAL_ORDER.indexOf(b.k));
-  const list = month.map(x => `<div class="trow"><span class="ci ck-${x.k}">${CAL_KIND[x.k]}</span> <b>${md(x.f)}${x.t !== x.f ? '~' + md(x.t) : ''}</b> ${x.k === 'p' ? `<a data-gopaper="1">${esc(x.n)}</a> <small>시험지 범위표 보기</small>` : esc(x.n)}</div>`).join('');
+  const list = month.map(x => `<div class="trow"><span class="ci ck-${x.k}">${CAL_KIND[x.k]}</span> <b>${md(x.f)}${x.t !== x.f ? '~' + md(x.t) : ''}</b> ${x.k === 'p' ? `<a data-gopaper="1">${esc(x.n)}</a> <small>시험범위 보기</small>` : esc(x.n)}</div>`).join('');
   return `<h2>월간 일정</h2>
     <p class="tabs">${CAL_FILTERS.map(([k, v]) => `<button data-cf="${k}" class="${(view.cf || 'all') === k ? 'on' : ''}">${v}</button>`).join('')}
       <span class="calnav"><button data-calmove="-1">◀</button> <b>${ym.slice(0, 4)}년 ${+ym.slice(5)}월</b> <button data-calmove="1">▶</button> <button data-calmove="0">오늘</button></span></p>
     <div class="calgrid">${'일월화수목금토'.split('').map(w => `<div class="calhead">${w}</div>`).join('')}${cells.join('')}</div>
-    <p class="hint">학력평가·분기고사 글자를 누르면 시험지 범위표로 갑니다. 일정은 실장님이 월간 일정표를 받을 때 갱신합니다.</p>
+    <p class="hint">학력평가·분기고사 글자를 누르면 시험범위로 갑니다. 일정은 실장님이 월간 일정표를 받을 때 갱신합니다.</p>
     <h3>이 달 일정 목록</h3>${list || '<p class="empty">이 달에 표시할 일정이 없습니다.</p>'}`;
 }
 
