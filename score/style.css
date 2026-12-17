@@ -854,3 +854,14 @@ p.sturep button { margin-right: 4px; }
 .cmptable tr.mine td { background: #eef3fb; font-weight: 600; }
 .verrow { margin: 4px 0 8px; } .verrow button { padding: 3px 12px; border-radius: 999px; } .verrow button.on { background: #14365c; color: #fff; }
 .verrow b { margin-right: 4px; } .verrow button { min-width: 44px; }
+
+/* 관리 탭 카드 + 뾰로롱 */
+.hubgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-top: 12px; }
+.hubcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 18px 18px 16px; border-radius: 16px; background: #fff; border: 1px solid #d5dbe6; text-align: left; box-shadow: 0 2px 8px #14365c14; animation: hubin .5s cubic-bezier(.34,1.56,.64,1) both; transition: transform .15s, box-shadow .15s; }
+.hubcard:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 8px 18px #14365c26; }
+.hubcard:active { transform: scale(.96); }
+.hubcard .hi { font-size: 30px; } .hubcard b { font-size: 17px; } .hubcard small { color: #5b6b82; line-height: 1.4; }
+@keyframes hubin { 0% { transform: scale(.7) translateY(18px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes popin { 0% { transform: scale(.9) translateY(20px); opacity: 0; } 55% { transform: scale(1.025) translateY(-4px); opacity: 1; } 80% { transform: scale(.99); } 100% { transform: none; } }
+#app.pop { animation: popin .5s cubic-bezier(.34,1.56,.64,1); transform-origin: 50% 20%; }
+@media (prefers-reduced-motion: reduce) { .hubcard, #app.pop { animation: none; } }

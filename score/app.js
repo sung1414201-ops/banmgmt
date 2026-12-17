@@ -67,17 +67,17 @@ const CHECK_VIEW = FULL_VIEW;   // 관리 탭: 실장·간부 5명(2026-12-17). 
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
-const PAGES = [['home', '홈'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['naesin', '내신 성적'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
+const PAGES = [['home', '홈'], ['hub', '관리'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['naesin', '내신 성적'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
 
 /* 맨 위 탭 개편(2026-12-17): 큰 탭 5 + 부록(시험지·정규 빠른정답) + 실장 전용. 반 화면 칸·모의고사·일정공지·성적은 위 막대에서 고른다 */
-const TOPS = [['home', '홈', ['home', 'cls', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']], ['naesin', '성적', ['naesin', 'students']]];
-const SIDE = [['paper', '시험지'], ['ans', '정규 빠른정답'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
+const TOPS = [['home', '홈', ['home', 'cls', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']], ['hub', '관리', ['hub', 'naesin', 'students', 'paper', 'ans']]];
+const SIDE = [['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '간부 관리']];
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
   if (['cls', 'card', 'att'].includes(p)) return mk([['cls', '성적'], ['card', '성적표'], ['att', '출석부']]);
   if (['cho', 'jung'].includes(p)) return mk([['cho', '초등모의'], ['jung', '중등모의']]);
   if (['cal', 'board'].includes(p)) return mk([['cal', '월간 일정'], ['board', '공지']]);
-  if (['naesin', 'students'].includes(p)) return mk([['naesin', '내신 성적'], ['students', '학생별 기록']]);
+  if (['naesin', 'students', 'paper', 'ans'].includes(p)) return mk([['hub', '← 관리'], ['naesin', '내신 성적'], ['students', '학생별 기록'], ['paper', '시험지'], ['ans', '정규 빠른정답']]);
   return '';
 }
 
@@ -138,6 +138,7 @@ function render() {
   else if (view.page === 'paper') h = viewPaper();
   else if (view.page === 'mf') h = viewMf();
   else if (view.page === 'students') h = viewStudents();
+  else if (view.page === 'hub') h = viewHub();
   else if (view.page === 'naesin') h = viewNaesin();
   else if (view.page === 'backup') h = viewBackup();
   else if (view.page === 'msg') h = viewMsg();
@@ -151,6 +152,10 @@ function render() {
   else if (['cho', 'jung'].includes(view.page)) h = viewGrade();
   else h = viewClass();
   $('#app').innerHTML = banner + subBar() + h;
+  if (view.pop) {   // 관리 카드를 눌러 열린 화면은 뾰로롱 하고 나타난다
+    const el = $('#app'); view.pop = false;
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  }
   ansFrame(view.page === 'ans' && location.protocol !== 'file:');
   if (view.exam && view.page !== 'msg') refresh();
   keepNav();
@@ -958,7 +963,7 @@ document.addEventListener('click', ev => {
   if (d.ttclose) return;
   if (d.page) {
     const prev = view.page;
-    view = { ...view, page: d.page, exam: null, student: null }; notes = [];
+    view = { ...view, page: d.page, exam: null, student: null, pop: prev === 'hub' || d.hub !== undefined }; notes = [];
     if (d.page === 'att' && view.cls) view.acls = view.cls;
     else if (prev === 'att' && ['cls', 'card'].includes(d.page) && view.acls) view.cls = view.acls;
   }
@@ -1159,3 +1164,16 @@ document.addEventListener('paste', ev => {
 });
 
 render();
+
+
+/* 관리 탭(선생님용): 카드를 누르면 그 화면이 뾰로롱 열린다. 2026-12-17 */
+function viewHub() {
+  const cards = [
+    ['naesin', '📊', '내신 성적', '학교 → 학년·학기 → 시험 순서로 봅니다'],
+    ['students', '🧑‍🎓', '학생별 기록', window.ME ? '내 반 학생과 같은 시험지 기록' : '학생 한 명의 시험 기록'],
+    ['paper', '📝', '시험지', '반별 시험 범위표 · 문항 분석 · 평균 비교'],
+    ['ans', '⚡', '정규 빠른정답', '교재 빠른정답을 바로 찾아봅니다']
+  ];
+  return `<h2>관리 <small>${teacher ? esc(teacher) + (ROLE_PAGES[teacher] ? '' : ' 선생님') : '전체'} · 아래 카드를 누르세요</small></h2>
+    <div class="hubgrid">${cards.map(([k, ic, t, d], i) => `<button class="hubcard" data-page="${k}" data-hub="1" style="animation-delay:${i * 70}ms"><span class="hi">${ic}</span><b>${t}</b><small>${d}</small></button>`).join('')}</div>`;
+}
