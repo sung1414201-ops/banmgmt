@@ -152,13 +152,14 @@ function cardClass(c) {
   }).join('');
   return `${head}
     <p><label>시험 <select id="cexam">${exams.slice(0, 40).map(x => `<option value="${x.id}"${x.id === e.id ? ' selected' : ''}>${x.date} ${KINDS[x.kind].label}</option>`).join('')}</select></label></p>
+    <div class="pickbar big"><b>학생 개별 성적표 <small>(보고서)</small></b> <span id="cpicked">${have.filter(s => (view.cpick || {})[s.id] !== false).length}명</span>
+      <button class="primary" data-cx="view">미리보기</button> <button data-cx="zip">이미지로 한 번에 받기</button> <button data-cx="print">PDF 저장·인쇄</button></div>
     ${noticeBox(e)}
     <div class="cardsum"><h3>${examName(e)} 반 그래프</h3>${scoreBars(e, have) || '<p class="empty">점수가 없습니다.</p>'}
       <p><button data-cx="sum">반 성적표 보기·인쇄</button> <button data-cx="sumpng">반 성적표 이미지 받기</button></p></div>
+    ${typeof compareHtml === 'function' ? compareHtml(e, c) : ''}
     <p class="hint">선생님 한마디는 필요한 학생만 직접 쓰고 [저장하기]를 누르세요.</p>
     <table class="list cardlist"><tr><th><input type="checkbox" id="cpickall" checked></th><th>이름</th><th>점수</th><th>선생님 한마디</th><th></th></tr>${rows}</table>
-    <div class="pickbar"><b>개인 성적표</b> <span id="cpicked">${have.filter(s => (view.cpick || {})[s.id] !== false).length}명</span>
-      <button class="primary" data-cx="view">미리보기</button> <button data-cx="zip">이미지로 한 번에 받기</button> <button data-cx="print">PDF 저장·인쇄</button></div>
     <div class="pickbar xl"><b>엑셀로 꺼내기</b> <span>사이트에 넣은 이 시험 점수·석차를 예전 엑셀 성적입력 양식 그대로 내려받습니다</span>
       <button class="primary" data-xlsx data-eid="${e.id}">엑셀 성적표 꺼내기 (.xlsx)</button></div>
     ${cardSettings(e)}`;

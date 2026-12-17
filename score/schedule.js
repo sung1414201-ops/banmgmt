@@ -8,6 +8,28 @@ const EXAM_PLAN = [
   { kind: 'bg', fam: ['GS', 'G'], from: '2026-12-14', to: '2026-12-17' }
 ];
 
+/* 휴강(실장이 정함): 이 날은 문자·성적 체크에서 뺀다. 학원 전체면 fam 을 비워 둔다. 2026-12-17 */
+const OFF_DAYS = [
+  { from: '2026-12-25', to: '2026-12-25', note: '크리스마스 휴강', fam: [] }
+];
+
+/* 선생님 홈에 앞뒤 일주일 알려 줄 일정(실장만 고침). fam 비움 = 모두. 월간 일정표에서 확정된 것만 넣는다. */
+const EVENTS = [
+  { from: '2026-12-30', to: '2027-01-01', label: 'GS 고등 개강', fam: ['GS'] }
+];
+
+const offDay = (date, fam) => OFF_DAYS.find(x => date >= x.from && date <= x.to && (!x.fam.length || !fam || x.fam.includes(fam))) || null;
+
+/* 홈에 띄울 일정: 시험 기간·행사·휴강을 한 목록으로. [{from,to,label,fam}] */
+function allEvents() {
+  const kinds = { hl: '학력평가', bg: '분기고사', clinic: '학력평가 클리닉' };
+  return [
+    ...EXAM_PLAN.map(x => ({ from: x.from, to: x.to, label: kinds[x.kind] + (x.fam.length ? ' (' + x.fam.join('·') + ')' : ''), fam: x.fam })),
+    ...EVENTS,
+    ...OFF_DAYS.map(x => ({ from: x.from, to: x.to, label: x.note, fam: x.fam, off: true }))
+  ];
+}
+
 const dayShift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
 /* 반이 따르는 일정. FIT3-2 는 GS 와 같은 일정(공용 폴더 성적표 기준) */

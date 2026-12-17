@@ -63,11 +63,23 @@ function saveBadge(text) {
 
 const FULL_VIEW = ['성우진', '한승희', '정예운', '김나연', '박수현'];
 /* 입력 확인(누가 넣었고 빈 칸이 있는지)은 실장·원장·부원장·팀장만. 지금은 실장 로그인뿐이라 ME 가 비어 있다 */
-const CHECK_VIEW = ['성우진'];   // 관리 탭은 실장만(간부까지 넓히려면 FULL_VIEW)
+const CHECK_VIEW = FULL_VIEW;   // 관리 탭: 실장·간부 5명(2026-12-17). 간부 범위는 allscore.js scopeOf
 const canCheck = () => !window.ME || CHECK_VIEW.includes(window.ME);
 /* 본인 반만 보는 선생님 */
 const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
 const PAGES = [['home', '홈'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험지'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['naesin', '내신 성적'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
+
+/* 맨 위 탭 개편(2026-12-17): 큰 탭 5 + 부록(시험지·정규 빠른정답) + 실장 전용. 반 화면 칸·모의고사·일정공지·성적은 위 막대에서 고른다 */
+const TOPS = [['home', '홈', ['home', 'cls', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']], ['naesin', '성적', ['naesin', 'students']]];
+const SIDE = [['paper', '시험지'], ['ans', '정규 빠른정답'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
+function subBar() {
+  const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
+  if (['cls', 'card', 'att'].includes(p)) return mk([['cls', '성적'], ['card', '성적표'], ['att', '출석부']]);
+  if (['cho', 'jung'].includes(p)) return mk([['cho', '초등모의'], ['jung', '중등모의']]);
+  if (['cal', 'board'].includes(p)) return mk([['cal', '월간 일정'], ['board', '공지']]);
+  if (['naesin', 'students'].includes(p)) return mk([['naesin', '내신 성적'], ['students', '학생별 기록']]);
+  return '';
+}
 
 /* 뒤로가기(폰 뒤로가기·브라우저 ←·선생님 줄의 [‹ 뒤로]): 화면이 바뀔 때마다 기록에 남기고, 돌아오면 그 화면을 다시 그린다. 2026-12-16 */
 var navKey = null, navDepth = 0, navRestoring = false;
@@ -98,7 +110,13 @@ document.addEventListener('click', ev => { if (ev.target.closest && ev.target.cl
 function nav() {
   const rp = window.ME && ROLE_PAGES[window.ME];
   if (rp && !rp.includes(view.page)) view.page = rp[0];
-  $('#nav').innerHTML = PAGES.filter(([k]) => rp ? rp.includes(k) : k === 'check' ? canCheck() : !window.ME || !['mf', 'backup'].includes(k)).map(([k, v]) => `<button data-page="${k}" class="${view.page === k ? 'on' : ''}">${v}</button>`).join('');
+  const navBtn = (k, v, on) => `<button data-page="${k}" class="${on ? 'on' : ''}">${v}</button>`;
+  if (rp) $('#nav').innerHTML = PAGES.filter(([k]) => rp.includes(k)).map(([k, v]) => navBtn(k, v, view.page === k)).join('');
+  else {
+    const side = SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf', 'backup'].includes(k) ? !window.ME : true);
+    $('#nav').innerHTML = TOPS.map(([k, v, g]) => navBtn(k, v, g.includes(view.page))).join('')
+      + `<span class="navside">${side.map(([k, v]) => navBtn(k, v, view.page === k)).join('')}</span>`;
+  }
   const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c), ...basicTeachers(c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   /* 선생님 로그인(window.ME)이 생기면: 본인 탭만, 전체는 아래 다섯 분만. 지금(실장 로그인)은 전부 보인다. */
   const me = window.ME || '';
@@ -111,7 +129,7 @@ function nav() {
 }
 
 function render() {
-  if (window.ME && ['mf', 'backup'].includes(view.page)) view.page = 'cls';
+  if (window.ME && ['mf', 'backup'].includes(view.page)) view.page = 'home';
   nav();
   $('#print').innerHTML = '';
   const banner = notes.map(n => `<div class="banner">${esc(n)}</div>`).join('');
@@ -127,10 +145,12 @@ function render() {
   else if (view.page === 'ans') h = viewAns();
   else if (view.page === 'card') h = viewCard();
   else if (view.page === 'check' && canCheck()) h = viewCheck();
+  else if (view.page === 'cal') h = viewCal();
+  else if (view.page === 'board') h = viewBoard();
   else if (view.exam) h = viewEntry();
   else if (['cho', 'jung'].includes(view.page)) h = viewGrade();
   else h = viewClass();
-  $('#app').innerHTML = banner + h;
+  $('#app').innerHTML = banner + subBar() + h;
   ansFrame(view.page === 'ans' && location.protocol !== 'file:');
   if (view.exam && view.page !== 'msg') refresh();
   keepNav();
@@ -357,7 +377,7 @@ function viewHome() {
   const tt = teacher && window.TIMETABLE && TIMETABLE.teachers && TIMETABLE.teachers[teacher] ? `<button data-mytt="${esc(teacher)}">🗓 내 시간표 보기</button>` : '';
   const tools = `<p class="others">${tt}${prem ? `<button data-quarter="premium:">⭐ 프리미엄관 ${prem}개 반</button>` : ''}<button data-page="msg">💬 문자 보내기</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button>${rare ? '<button data-quarter="fold:">중대기·단과</button>' : ''}</p>`;
   return `<div class="home wide"><div class="hhead"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>${tools}</div>
-    <h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
+    ${typeof homeTop === 'function' ? homeTop() : ''}<h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
     <h3 class="hsec">지난 분기 <small>그때 반 이름으로 · 더 지난 분기는 반 화면의 ◀ 이전 분기</small></h3><div class="qrow small">${homeQuarter(cls, 'gs', 2, 1, false)}${homeQuarter(cls, 'fit', 3, 1, false)}${homePL(cls, false)}</div>
     <h3 class="hsec">지금 ${teacher ? '내 ' : ''}반 <small>수업 요일별 · ${now.length}개 반 · 누르면 반 화면</small></h3>${homeDays(now)}
     ${typeof histTeacherHtml === 'function' ? histTeacherHtml(db, teacher) : ''}</div>`;
@@ -709,7 +729,7 @@ function viewEntry() {
     ${window.ME ? '<p class="hint">명단에 없는 학생은 실장에게 알려 주세요.</p>' : '<p><input id="newstu" placeholder="명단에 없는 학생: 이름+학년숫자 (예: 홍길동8)" class="range"> <button data-addstu>학생 추가</button></p>'}
     <h3>공지사항 ${e.kind === 'hl' || e.kind === 'bg' ? '' : '(비우면 표시 안 함)'}</h3>
     <textarea id="notice" rows="4">${esc(notice)}</textarea></details>
-    <p><button data-xlsx>엑셀 저장</button> ${canCheck() || !scored(e) ? '<button class="danger" data-delexam>시험 삭제</button>' : ''}</p>`;
+    <p><button data-xlsx>엑셀 저장</button> ${!window.ME || !scored(e) ? '<button class="danger" data-delexam>시험 삭제</button>' : ''}</p>`;
 }
 
 function refresh() {
@@ -852,7 +872,7 @@ function viewStudents() {
       ${moveHistory(s.id)}
       ${typeof histStudentHtml === 'function' ? histStudentHtml(db, s) : ''}
       ${studentReportButtons(s)}
-      ${hist.length ? [[false, '정규반 시험'], [true, '경시·중대기 <small>정규반과 따로</small>']].map(([side, title]) => {
+      ${hist.length ? [[false, '정규반 시험'], [true, '경시·중대기 <small>정규반과 따로</small>']].filter(([side]) => !side || !limited()).map(([side, title]) => {
         const list = hist.filter(e => sideExam(db, e) === side);
         return list.length ? `<h3>${title}</h3><table class="list"><tr><th>시험일</th><th>종류</th><th>반</th><th>점수</th><th>석차</th></tr>${list.map(e => {
           const me = stats(e).of(s.id), c = db.classes[e.cls];
@@ -935,7 +955,12 @@ document.addEventListener('click', ev => {
   const e = db.exams.find(x => x.id === view.exam);
   if (d.mytt) { showMyTimetable(d.mytt); return; }
   if (d.ttclose) return;
-  if (d.page) { view = { ...view, page: d.page, exam: null, student: null }; notes = []; }
+  if (d.page) {
+    const prev = view.page;
+    view = { ...view, page: d.page, exam: null, student: null }; notes = [];
+    if (d.page === 'att' && view.cls) view.acls = view.cls;
+    else if (prev === 'att' && ['cls', 'card'].includes(d.page) && view.acls) view.cls = view.acls;
+  }
   else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: d.pick || (t.classList.contains('qarrow') ? view.cls : null), exam: null, cg: '' }; notes = []; }   // 화살표로 옮기면 보던 반을 그대로(그 분기에도 있으면)
   else if (d.tomsg) { view = { ...view, page: 'msg', mtab: 'make', cls: d.tomsg, exam: null, back: 'cls' }; notes = []; }
   else if (d.danga) { const first = classList().find(c => /단과/.test(c.name)); view = { ...view, page: 'msg', mtab: 'make', cls: first.key, exam: null }; notes = []; }

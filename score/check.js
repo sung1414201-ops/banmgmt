@@ -35,17 +35,20 @@ function checkDay(date, rep) {
     if (!c.teacher) return;
     const members = Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(c.key));
     if (!members.length) return;
+    if (typeof offDay === 'function' && offDay(date, typeof planFam === 'function' ? planFam(c) : '')) return;   // 휴강
     const k = c.key + '||' + date, t = plainTeacher(c.teacher);
 
     const exams = db.exams.filter(e => e.date === date && e.cls && examInClass(db, e, c.key));
     const said = (window.LESSONS || []).some(l => l.cls === c.key && l.date === date && isTest(l.course + ' ' + l.progress));
     if (exams.length || said) {
-      const blank = members.filter(s => !isAbsent(k, s, members) && !exams.some(e => nums(e.scores[s.id] || []).length)).length;
-      row(t).score.push({ cls: classLabel(c), ok: !!exams.length && !blank, note: exams.length ? `빈 칸 ${blank}명` : '입력 없음' });
+      const blankList = members.filter(s => !isAbsent(k, s, members) && !exams.some(e => nums(e.scores[s.id] || []).length)), blank = blankList.length;
+      row(t).score.push({ cls: classLabel(c), ck: c.key, date, ok: !!exams.length && !blank, note: exams.length ? `빈 칸 ${blank}명` : '입력 없음', names: blankList.map(s => s.name) });
     }
     if (!folded(c)) {
-      const n = members.filter(s => MSG().copied[k + '||' + s.id]).length;
-      row(t).msg.push({ cls: classLabel(c), ok: msgKind(c) ? n > 0 : n >= members.length, note: `${n}/${members.length}명` });
+      const absent = members.filter(s => isAbsent(k, s, members)), targets = members.filter(s => !absent.includes(s));
+      const sent = targets.filter(s => MSG().copied[k + '||' + s.id]), left = targets.filter(s => !sent.includes(s)), n = sent.length;
+      row(t).msg.push({ cls: classLabel(c), ck: c.key, date, ok: msgKind(c) ? n > 0 : !left.length, n, all: targets.length, absent: absent.length,
+        note: `${n}/${targets.length}명${absent.length ? ` (결석 ${absent.length}명)` : ''}`, names: msgKind(c) ? [] : left.map(s => s.name) });
     }
   });
   return out;
@@ -74,10 +77,13 @@ function checkCell(r, isToday) {
 
 function viewCheck() {
   if (!canCheck()) return '';
+  const ckBar = `<p class="subbar">${[['now', '현황'], ['all', '전체 성적']].map(([k, v]) => `<button data-ck="${k}" class="${(view.ck || 'now') === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
+  if (view.ck === 'all') return ckBar + viewAllScores();
   const now = today(), yday = checkShift(now, -1), rep = reportedDays();
   const days = {};
   for (let d = CHECK_FROM; d <= now; d = checkShift(d, 1)) days[d] = checkDay(d, rep);
-  const names = [...new Set(Object.values(days).flatMap(x => Object.keys(x)))].filter(t => !teacher || t === plainTeacher(teacher));
+  const mineT = t => typeof scopeOf !== 'function' || scopeOf() === 'all' || Object.values(db.classes).some(c => c.active && c.teacher && plainTeacher(c.teacher) === t && inScope(c));
+  const names = [...new Set(Object.values(days).flatMap(x => Object.keys(x)))].filter(t => (!teacher || t === plainTeacher(teacher)) && mineT(t));
   const olderOf = t => Object.keys(days).filter(d => d < yday).sort().reverse()
     .map(d => ({ d, list: checkMisses(days[d][t]) })).filter(x => x.list.length);
   const count = t => checkMisses((days[yday] || {})[t]).length + olderOf(t).reduce((n, x) => n + x.list.length, 0);
@@ -92,12 +98,12 @@ function viewCheck() {
       <td>${old.map(x => `<div class="ck"><b>${md2(x.d)}</b> <small>${esc(x.list.join(', '))}</small></div>`).join('') || '-'}</td></tr>`;
   }).join('');
 
-  return `<h2>관리 <small>확인만 · 실장에게만 보임 · 시험 중</small></h2>${typeof usageHtml === 'function' ? usageHtml() : ''}
-    ${(window.REPORTED || {}).at ? '' : '<p class="hint"><b>업무보고를 아직 모으지 않았습니다.</b> 밤 루틴(평일 22:15) 뒤에 채워집니다.</p>'}
+  return `${ckBar}<h2>관리 <small>확인만 · 실장·간부에게만 보임</small></h2>${typeof usageHtml === 'function' ? usageHtml() : ''}
+    ${(window.REPORTED || {}).at ? '' : '<p class="hint"><b>업무보고를 아직 모으지 않았습니다.</b> 밤 루틴(평일 21:50~22:30) 뒤에 채워집니다.</p>'}
     <p class="hint">업무보고 모은 때: <b>${esc((window.REPORTED || {}).at || '없음')}</b> · 매쏠로지 가져온 때: <b>${esc(db.mfAt || '없음')}</b><br>
       문자는 이 사이트에서 [복사]·[카카오 발송]을 누른 기록 기준입니다. 성적과 문자는 담임 앞으로 셉니다.</p>
     <table class="list check"><tr><th>선생님</th><th>어제 ${md2(yday)}</th><th>오늘 ${md2(now)}</th><th>그 전 누락 <small>${md2(CHECK_FROM)}부터</small></th></tr>
-    ${rows || '<tr><td colspan="4">볼 기록이 없습니다.</td></tr>'}</table>${checkNotice()}`;
+    ${rows || '<tr><td colspan="4">볼 기록이 없습니다.</td></tr>'}</table>${checkNotice()}${typeof todoDoneLog === 'function' ? todoDoneLog() : ''}`;
 }
 
 /* 공지문자가 켜져 있을 때: 담임별로 몇 명에게 보냈는지 */

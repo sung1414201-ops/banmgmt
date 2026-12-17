@@ -757,3 +757,91 @@ p.sturep button { margin-right: 4px; }
   .na-bar { display: none; }
   .na-pick { gap: 6px 8px; }
 }
+
+/* 선생님 홈: 알림·오늘 할 일·특이사항 (2026-12-17) */
+.todo { margin: 6px 0 14px; }
+.evbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.evchip { display: inline-block; padding: 5px 10px; border-radius: 999px; background: #eef3fb; border: 1px solid #cfdcf2; font-size: 13px; }
+.evchip b { color: #1d4f9c; }
+.evchip small { color: #5b6b82; }
+.evchip.now { background: #e5f5e8; border-color: #b8dfc0; }
+.evchip.now b { color: #1c7a34; }
+.evchip.off { background: #fdecec; border-color: #f2c6c6; }
+.evchip.off b { color: #b3261e; }
+.evchip.past { opacity: .6; }
+.evchip.notice { background: #fff4d6; border-color: #eed58f; }
+.evchip.notice b { color: #7a5200; }
+.tgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.tcard { border: 1px solid #dfe3ea; border-radius: 12px; padding: 12px 14px; background: #fff; }
+.tcard h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tcard h4 { margin: 10px 0 4px; font-size: 14px; }
+.tcard .tbig { margin-left: auto; font-size: 16px; padding: 10px 16px; }
+.trow { padding: 6px 0; border-top: 1px solid #f0f2f5; font-size: 14px; line-height: 1.5; }
+.trow:first-of-type { border-top: 0; }
+.trow.ok { color: #3b6d4a; }
+.trow.note { background: #fffaf0; padding: 6px 8px; border-radius: 6px; margin-bottom: 4px; border-top: 0; }
+.tdone { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
+.tweek { display: flex; gap: 14px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #dfe3ea; font-size: 13px; color: #5b6b82; flex-wrap: wrap; }
+
+/* 2026-12-17 탭 개편: 부록(오른쪽)·하위 막대 */
+#nav .navside { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; padding-left: 14px; border-left: 1px solid #ffffff40; }
+#nav .navside button { font-size: 13px; opacity: .85; }
+@media (max-width: 760px) { #nav .navside { margin-left: 0; border-left: 0; padding-left: 0; } }
+.subbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid #e3e7ee; }
+.subbar button { border-radius: 999px; padding: 6px 16px; background: #f4f6fa; border: 1px solid #d5dbe6; }
+.subbar button.on { background: #14365c; color: #fff; border-color: #14365c; font-weight: 700; }
+
+/* 월간 일정 */
+.calnav { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 8px 0; }
+.calhead { text-align: center; font-weight: 700; padding: 4px 0; background: #eef1f6; border-radius: 4px; font-size: 13px; }
+.calday { min-height: 84px; border: 1px solid #e3e7ee; border-radius: 6px; padding: 3px 4px; background: #fff; overflow: hidden; }
+.calday.empty { background: transparent; border-color: transparent; }
+.calday.today { border: 2px solid #1d4f9c; }
+.calday > b { font-size: 12px; color: #5b6b82; }
+.ci { display: block; font-size: 11px; line-height: 1.3; padding: 1px 4px; margin-top: 2px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ci[data-gopaper], a[data-gopaper] { cursor: pointer; }
+.ck-o { background: #fdecec; color: #b3261e; }
+.ck-p { background: #ece8fb; color: #4a2fa6; }
+.ck-c { background: #e8f1fb; color: #1d4f9c; }
+.ck-a { background: #e5f5e8; color: #1c7a34; }
+.ck-w { background: #eef3fb; color: #2d4f86; }
+.ck-e { background: #fff0d9; color: #8a5200; }
+.ck-s { background: #eceff3; color: #4b5666; }
+@media (max-width: 760px) { .calday { min-height: 56px; } .ci { font-size: 10px; } }
+
+/* 공지 */
+.boardform { border: 1px solid #dfe3ea; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; background: #fafbfd; }
+.boardform input, .boardform textarea { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+.note { border: 1px solid #dfe3ea; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; background: #fff; }
+.note.pin { border-color: #eed58f; background: #fffaf0; }
+.note.fresh { border-left: 4px solid #1d4f9c; }
+.note h4 { margin: 0 0 2px; } .note em { color: #1d4f9c; font-size: 12px; font-style: normal; }
+.note .meta { margin: 0 0 6px; color: #5b6b82; font-size: 12px; }
+.note .ntext { line-height: 1.6; }
+.note .acts { margin: 8px 0 0; }
+
+/* 전체 성적(간부) */
+.aschips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 8px 0 14px; }
+.aschip { display: flex; flex-direction: column; align-items: flex-start; padding: 7px 10px; border-radius: 8px; background: #f4f6fa; border: 1px solid #d5dbe6; text-align: left; }
+.aschip small { color: #5b6b82; }
+.aschip.on { background: #14365c; color: #fff; border-color: #14365c; }
+.aschip.on small { color: #cfdcec; }
+.aschip.none { opacity: .6; }
+.aspanel { border: 1px solid #dfe3ea; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; background: #fff; }
+.aspanel h3 { margin: 0 0 6px; } .aspanel h5 { margin: 10px 0 4px; font-size: 14px; }
+.asblocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.asblock { border: 1px solid #e3e7ee; border-radius: 8px; padding: 8px 10px; background: #fcfcfe; }
+.asblock h4 { margin: 0; font-size: 14px; } .asblock h4 small { color: #5b6b82; font-weight: 400; }
+.asm { margin: 2px 0 6px; font-size: 13px; color: #3b4a60; }
+.asgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
+.ascell { display: flex; justify-content: space-between; gap: 4px; padding: 2px 6px; border-radius: 4px; background: #f1f4f9; font-size: 12px; }
+.ascell i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ascell.low { background: #fff0d9; color: #8a5200; }
+
+/* 성적표 칸: 개별 성적표 크게, 합산 석차 */
+.pickbar.big { padding: 12px 14px; border-radius: 12px; background: #eef3fb; border: 2px solid #1d4f9c; font-size: 16px; }
+.pickbar.big button { font-size: 15px; padding: 9px 16px; }
+.cmpbox { border: 1px solid #dfe3ea; border-radius: 12px; padding: 10px 14px; margin: 12px 0; background: #fff; }
+.cmplist { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
+.cmptable tr.mine td { background: #eef3fb; font-weight: 600; }

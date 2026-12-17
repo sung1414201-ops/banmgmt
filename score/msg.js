@@ -455,6 +455,11 @@ function copyOne(after) {
     const n = noticeNow();
     if (n && noticeOn(id)) slot('ntcSent')[k + '||' + id] = n.id;
     MSG().copied[k + '||' + id] = true;
+    /* 결석생 문자에 영상이 붙은 채로 보냈으면 출석부에 '영상 보강'으로 남긴다(2026-12-17) */
+    if (typeof ATT === 'function' && isAbsent(k, s, membersOf(view.cls)) && videosOf(k).some(v => v.on) && /\* 결석 보강 영상/.test(text)) {
+      const ak = attKey(view.cls, date, id), old = ATT()[ak] || {};
+      if (!old.v) ATT()[ak] = Object.assign({}, old, { v: 1 });
+    }
     save();
     return Log.put([{ id: k + '||' + id, date, gid: cls.gid, cls: classLabel(cls), teacher: cls.teacher, sid: id, name: s.name, text, at: stamp() }])
       .then(render, () => alert('복사는 됐지만 기록 저장에 실패했습니다.'));
