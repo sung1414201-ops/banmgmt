@@ -850,6 +850,8 @@ table.as-ct td { padding: 5px 6px; border-top: 1px solid #f3f5f8; }
 table.as-ct td.sc { text-align: center; }
 table.as-ct td.low { background: #fff0d9; color: #8a5200; border-radius: 6px; }
 table.as-ct tr.avg td { background: #f3f6fa; font-weight: 700; }
+table.as-ct tr.hist td { color: #6b7686; font-size: 11.5px; }
+table.as-ct tr.hist td:first-child small { display: block; color: #aab4c2; font-size: 9.5px; }
 .as-rk { color: #aab4c2; font-size: 10.5px; margin-left: 4px; }
 
 /* 성적표 칸: 개별 성적표 크게, 합산 석차 */

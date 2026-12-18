@@ -679,10 +679,13 @@ function roundBox(k, gs) {
     const state = !e ? '<td class="none">아직 안 만듦</td>' : `<td class="${done >= n ? 'done' : done ? 'part' : 'none'}">${done} / ${n}명${done >= n ? ' ✓' : ''}</td>`;
     return `<tr${e ? ` data-exam="${e.id}"` : ''}><td>${gradeLabel(g)}</td><td>${n}명</td>${state}<td>${e ? openButton(e) : `<button class="todo" data-newone="${g}">✏️ 점수 입력하기</button>`}</td></tr>`;
   }).join('');
+  const [yy, mm] = month.split('-').map(Number);
+  const choHere = k === 'cho' && (window.CHO || []).some(g => g.y === yy && g.m === mm);
   return `<p class="stepper"><label>시험 보는 달 <input type="month" id="gm" value="${month}"></label>
-      <button class="primary" data-newall="${k}">전 학년 시험 만들기</button></p>
+      <button class="primary" data-newall="${k}">전 학년 시험 만들기</button>${choHere ? '<button data-fillcho="1">📥 지난 기록으로 채우기</button>' : ''}</p>
     <table class="list check round"><tr><th>학년</th><th>재원</th><th>입력</th><th></th></tr>${rows}</table>
-    <p class="hint">노란 [입력하기] 버튼을 누르면 반별 순서로 입력 화면이 열립니다. 이미 만든 학년은 다시 만들지 않습니다.</p>`;
+    <p class="hint">노란 [입력하기] 버튼을 누르면 반별 순서로 입력 화면이 열립니다. 이미 만든 학년은 다시 만들지 않습니다.</p>
+    ${choHere ? '<p class="hint">[📥 지난 기록으로 채우기]는 엑셀로 모은 지난 기록(지난 기록 보기 탭)을 이 시험에 옮겨, 학생별 그래프 성적표가 나오게 합니다. 이미 입력된 칸은 안 건드리고 빈 칸만 채웁니다.</p>' : ''}`;
 }
 
 function viewEntry() {
@@ -1022,6 +1025,15 @@ document.addEventListener('click', ev => {
     });
     if (made) save();
     else alert('이 달 시험은 이미 모두 만들어져 있습니다.');
+  }
+  else if (d.fillcho) {
+    const month = view.gm || today().slice(0, 7);
+    const [yy, mm] = month.split('-').map(Number);
+    const groups = (window.CHO || []).filter(g => g.y === yy && g.m === mm);
+    if (!groups.length) { alert('이 달 CHO 자료가 없습니다.'); return; }
+    const report = fillChoExams(db, groups, month);
+    save();
+    alert(report);
   }
   else if (d.new) {
     const byClass = KINDS[d.new].by === 'class';

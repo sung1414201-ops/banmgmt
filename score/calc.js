@@ -390,6 +390,38 @@ function newExam(db, kind, init) {
   return e;
 }
 
+/* CHO(엑셀로 모은 초등모의 지난 기록, window.CHO) 점수를 '시험 입력'(db.exams)에 채워 넣는다.
+   이미 있는 시험·이미 채워진 칸은 건드리지 않고 빈 칸만 채운다. 이름이 명단에 없거나 동명이인이면 건너뛰고 보고한다(사람이 확인). */
+function fillChoExams(db, groups, month) {
+  const date = month + '-15';
+  let made = 0, filled = 0, already = 0;
+  const unmatched = [], ambiguous = [], subjMiss = new Set();
+  groups.forEach(g => {
+    let e = db.exams.find(x => x.kind === 'cho' && x.grade === g.grade && x.date.slice(0, 7) === month);
+    if (!e) { e = newExam(db, 'cho', { grade: g.grade, date }); e.subjects = g.subjects.map(s => ({ name: s.name, range: s.range || '', max: s.max })); made++; }
+    const subIdx = g.subjects.map(s => e.subjects.findIndex(x => x.name === s.name));
+    g.rows.forEach(row => {
+      const name = row[0];
+      const cand = Object.values(db.students).filter(s => s.name === name && s.grade - yearsSince(db, date) === g.grade);
+      if (!cand.length) { unmatched.push(name); return; }
+      if (cand.length > 1) { ambiguous.push(name); return; }
+      const arr = e.scores[cand[0].id] = e.scores[cand[0].id] || [];
+      subIdx.forEach((k, j) => {
+        if (k < 0) { subjMiss.add(`${g.subjects[j].name}(${gradeLabel(g.grade)})`); return; }
+        const v = row[j + 1];
+        if (v == null) return;
+        if (arr[k] == null) { arr[k] = v; filled++; } else already++;
+      });
+    });
+  });
+  const parts = [`시험 ${made}개 새로 만듦`, `점수 ${filled}칸 채움`];
+  if (already) parts.push(`이미 있던 점수 ${already}칸은 그대로 둠`);
+  if (unmatched.length) parts.push(`명단에 없는 이름 ${[...new Set(unmatched)].length}명: ${[...new Set(unmatched)].slice(0, 15).join(', ')}${unmatched.length > 15 ? ' 외' : ''}`);
+  if (ambiguous.length) parts.push(`동명이인이라 건너뜀: ${[...new Set(ambiguous)].join(', ')}`);
+  if (subjMiss.size) parts.push(`과목 이름이 안 맞아 못 채움: ${[...subjMiss].join(', ')}`);
+  return parts.join('\n');
+}
+
 /* ── 반 묶음·과정·분기 ──
    GS 는 두 달(1~2, 3~4 …), FIT·MM 은 석 달(12~2, 3~5, 6~8, 9~11). 과정은 반 이름에서 추측하고 반 화면에서 고칠 수 있다. */
 const GROUPS = ['GS 고등', 'GS 중등', 'GS 초등', 'FIT 중등', 'FIT 초등', '매쓰마일', '단과·개별·PL', '중대기·경시', '프리미엄관'];

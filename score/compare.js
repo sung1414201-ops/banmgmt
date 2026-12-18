@@ -24,6 +24,18 @@ const verRow = e => (e.kind !== 'hl' && e.kind !== 'bg') ? '' : `<p class="verro
   <small>${examVer(e).ver ? (examVer(e).auto ? 'V' + examVer(e).ver + ' 로 읽음(맞으면 그대로, 다르면 눌러 고치세요)' : '선택됨') : '이 시험지가 몇 버전인지 눌러 주세요'}</small></p>`;
 const verTag = e => { const v = examVer(e); return v.ver ? 'V' + v.ver : ''; };
 
+/* 같은 시험지 버전(V1·V2·V3)의 역대 평균: 분기·연도 가리지 않고 지금까지 본 같은 버전 시험 전부를 모아 평균한다.
+   같은 버전은 보통 해마다 그대로 돌아오므로(연간 반복) 작년 이맘때 본 시험도 그대로 섞인다 */
+function verHistAvg(e) {
+  if (!e) return null;
+  const v = examVer(e).ver;
+  if (!v) return null;
+  const same = db.exams.filter(x => x.id !== e.id && x.cls && x.kind === e.kind && x.date < e.date && scored(x) && examVer(x).ver === v);
+  if (!same.length) return null;
+  const vals = same.flatMap(x => cardMembers(x, x.cls).map(s => stats(x).of(s.id)).filter(m => m.has && m.value != null).map(m => m.value));
+  return vals.length ? { avg: mean(vals), n: same.length } : null;
+}
+
 /* 이전 분기 비교의 버전 거르기: same(이 시험과 같은 버전, 기본) · 0(전체) · 1·2·3(그 버전만) */
 const verOk = (e, x) => {
   const f = cmpState().verFilter;
