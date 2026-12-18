@@ -73,7 +73,8 @@ const PAGES = [['home', '홈'], ['hub', '관리'], ['cls', '반별 성적'], ['c
 const TOPS = [['home', '홈', ['home', 'cls', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']]];
 const FAB_PAGES = ['hub', 'naesin', 'students', 'paper', 'ans'];
 const FAB_ITEMS = [['naesin', '📊', '내신 성적'], ['students', '🧑‍🎓', '학생별 기록'], ['paper', '📝', '시험범위'], ['ans', '⚡', '정규 빠른정답']];
-const SIDE = [['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '간부 관리']];
+const SIDE = [['mf', '📥', '매쏠로지 가져오기'], ['backup', '💾', '백업'], ['check', '👑', '간부 관리']];
+const sideItems = () => SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf', 'backup'].includes(k) ? !window.ME : true);
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
   if (['cls', 'card', 'att'].includes(p)) return mk([['cls', '성적'], ['card', '성적표'], ['att', '출석부']]);
@@ -115,10 +116,10 @@ function nav() {
   const navBtn = (k, v, on) => `<button data-page="${k}" class="${on ? 'on' : ''}">${v}</button>`;
   if (rp) $('#nav').innerHTML = PAGES.filter(([k]) => rp.includes(k)).map(([k, v]) => navBtn(k, v, view.page === k)).join('');
   else {
-    const side = SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf', 'backup'].includes(k) ? !window.ME : true);
+    const side = sideItems();
     $('#nav').innerHTML = TOPS.map(([k, v, g]) => navBtn(k, v, g.includes(view.page))).join('')
       + `<button class="fab${FAB_PAGES.includes(view.page) ? ' on' : ''}" data-fab="1" aria-label="메뉴 더 보기" title="성적 · 시험지 · 빠른정답">☰</button>`
-      + `<span class="navside">${side.map(([k, v]) => navBtn(k, v, view.page === k)).join('')}</span>`;
+      + (side.length ? `<button class="fab navfab${side.some(([k]) => view.page === k) ? ' on' : ''}" data-sidefab="1" aria-label="관리" title="${side.map(([, , v]) => v).join(' · ')}">관리</button>` : '');
   }
   const ts = [...new Set(Object.values(db.classes).filter(c => c.active).flatMap(c => [c.teacher, ...deepTeachers(db, c), ...basicTeachers(c)]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   /* 선생님 로그인(window.ME)이 생기면: 본인 탭만, 전체는 아래 다섯 분만. 지금(실장 로그인)은 전부 보인다. */
@@ -1209,4 +1210,24 @@ document.addEventListener('click', ev => {
   }
   if (!inMenu) fabClose();
   else setTimeout(fabClose, 0);
+});
+
+/* 오른쪽 끝 '관리' 버튼(매쏠로지 가져오기·백업·간부 관리를 한데 모음, 2026-12-18 실장 지시) — ☰ 메뉴와 같은 뾰로롱 방식 */
+function sideClose() { const m = document.getElementById('sidemenu'); if (m) m.remove(); }
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-sidefab]');
+  const inMenu = ev.target.closest && ev.target.closest('#sidemenu');
+  if (t) {
+    if (document.getElementById('sidemenu')) { sideClose(); return; }
+    const m = document.createElement('div');
+    m.id = 'sidemenu';
+    m.innerHTML = sideItems().map(([k, ic, name], i) => `<button data-page="${k}" data-hub="1" class="${view.page === k ? 'on' : ''}" style="animation-delay:${i * 60}ms"><span class="bub">${ic}</span><small>${name}</small></button>`).join('');
+    document.body.appendChild(m);
+    const r = t.getBoundingClientRect(), w = m.offsetWidth;
+    m.style.top = (r.bottom + 8) + 'px';
+    m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+    return;
+  }
+  if (!inMenu) sideClose();
+  else setTimeout(sideClose, 0);
 });

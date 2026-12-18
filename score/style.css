@@ -783,16 +783,13 @@ p.sturep button { margin-right: 4px; }
 .tdone { margin-left: 6px; font-size: 12px; padding: 2px 8px; }
 .tweek { display: flex; gap: 14px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #dfe3ea; font-size: 13px; color: #5b6b82; flex-wrap: wrap; }
 
-/* 2026-12-17 탭 개편: 부록(오른쪽)·하위 막대 */
-#nav .navside { margin-left: auto; display: flex; gap: 4px; padding-left: 14px; border-left: 1px solid #ffffff40; }
-#nav .navside button { font-size: 13px; opacity: .85; }
-/* 좁은 화면(폰·태블릿): 탭을 한 줄로 두고 옆으로 밀어 넘긴다. 부록·실장 탭도 같은 줄 */
+/* 2026-12-17 탭 개편: 부록(오른쪽)·하위 막대. 2026-12-18: 매쏠로지·백업·간부 관리 3개 탭을 '관리' 동그라미 하나로 통합 */
+/* 좁은 화면(폰·태블릿): 탭을 한 줄로 두고 옆으로 밀어 넘긴다. '관리' 탭도 같은 줄 */
 @media screen and (max-width: 1100px) {
   #nav { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 0 10px; }
   #nav::-webkit-scrollbar { display: none; }
   #nav button { flex: none; white-space: nowrap; }
-  #nav .navside { display: contents; }
-  #nav .navside button:first-child { margin-left: 12px; }
+  #nav .fab.navfab { margin-left: 6px; }
 }
 .subbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid #e3e7ee; }
 .subbar button { border-radius: 999px; padding: 6px 16px; background: #f4f6fa; border: 1px solid #d5dbe6; }
@@ -879,12 +876,14 @@ table.as-ct tr.avg td { background: #f3f6fa; font-weight: 700; }
 #nav .fab { width: 38px; height: 38px; padding: 0; border-radius: 50%; margin-left: 6px; background: #ffffff26; border: 1px solid #ffffff55; color: #fff; font-size: 18px; line-height: 1; flex: none; transition: transform .2s; }
 #nav .fab:hover { background: #ffffff40; transform: rotate(90deg) scale(1.08); }
 #nav .fab.on { background: #fff; color: #14365c; }
-#fabmenu { position: fixed; z-index: 60; display: flex; gap: 10px; padding: 12px 14px 8px; background: #fff; border-radius: 22px; box-shadow: 0 10px 30px #14365c40; border: 1px solid #d5dbe6; transform-origin: 20px -8px; animation: fabbox .3s cubic-bezier(.34,1.56,.64,1); }
-#fabmenu button { display: flex; flex-direction: column; align-items: center; gap: 4px; background: transparent; border: 0; padding: 0; width: 66px; animation: fabin .45s cubic-bezier(.34,1.8,.64,1) both; }
-#fabmenu .bub { width: 56px; height: 56px; border-radius: 50%; background: #eef3fb; border: 2px solid #d5dbe6; display: grid; place-items: center; font-size: 26px; transition: transform .15s, background .15s; }
-#fabmenu button:hover .bub, #fabmenu button:active .bub { transform: scale(1.12); background: #dbe8fb; }
-#fabmenu button.on .bub { background: #14365c; border-color: #14365c; }
-#fabmenu small { font-size: 12px; color: #3b4a60; white-space: normal; text-align: center; line-height: 1.2; word-break: keep-all; }
+#nav .fab.navfab { font-size: 12px; margin-left: auto; }
+#nav .fab.navfab:hover { transform: scale(1.08); }
+#fabmenu, #sidemenu { position: fixed; z-index: 60; display: flex; gap: 10px; padding: 12px 14px 8px; background: #fff; border-radius: 22px; box-shadow: 0 10px 30px #14365c40; border: 1px solid #d5dbe6; transform-origin: 20px -8px; animation: fabbox .3s cubic-bezier(.34,1.56,.64,1); }
+#fabmenu button, #sidemenu button { display: flex; flex-direction: column; align-items: center; gap: 4px; background: transparent; border: 0; padding: 0; width: 66px; animation: fabin .45s cubic-bezier(.34,1.8,.64,1) both; }
+#fabmenu .bub, #sidemenu .bub { width: 56px; height: 56px; border-radius: 50%; background: #eef3fb; border: 2px solid #d5dbe6; display: grid; place-items: center; font-size: 26px; transition: transform .15s, background .15s; }
+#fabmenu button:hover .bub, #fabmenu button:active .bub, #sidemenu button:hover .bub, #sidemenu button:active .bub { transform: scale(1.12); background: #dbe8fb; }
+#fabmenu button.on .bub, #sidemenu button.on .bub { background: #14365c; border-color: #14365c; }
+#fabmenu small, #sidemenu small { font-size: 12px; color: #3b4a60; white-space: normal; text-align: center; line-height: 1.2; word-break: keep-all; }
 @keyframes fabbox { 0% { transform: scale(.3); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes fabin { 0% { transform: scale(0) translateY(-14px); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #fabmenu, #fabmenu button { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #fabmenu, #fabmenu button, #sidemenu, #sidemenu button { animation: none; } }
