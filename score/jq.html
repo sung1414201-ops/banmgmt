@@ -64,7 +64,8 @@ sup,sub{font-size:.7em;line-height:0}
 .fold{display:block;position:relative;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--pt);border-radius:12px;padding:14px 30px 14px 14px;cursor:pointer;min-height:64px}
 .fold:hover{border-color:var(--pt)}
 .bandt{display:block;margin:4px 0 8px;padding:8px 14px 8px 12px;border-left:5px solid #1968B3;border-radius:4px;background:#EEF2FA;color:#1e283c;font-family:"Know Bold","아는체 Bold","Know","Pretendard","Malgun Gothic",sans-serif;font-size:calc(16px*var(--fs,1));line-height:1.5;letter-spacing:.01em;white-space:normal}
-.cls-g{margin:12px 0 6px;font-size:14px;font-weight:700;color:var(--sub)}
+.cls-g{margin:18px 0 6px;font-size:16px;font-weight:700;color:var(--pt);border-left:5px solid var(--pt);padding-left:9px}
+.cls-sub{margin:10px 0 4px;font-size:13px;font-weight:600;color:var(--sub)}
 .fold:after{content:'›';position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:24px;color:var(--sub)}
 .fold b{display:block;font-size:calc(16px*var(--fs,1));line-height:1.3}
 .fold small{display:block;margin-top:5px;color:var(--sub)}
@@ -122,20 +123,28 @@ function folderView(k){const L=BOOKS.filter(b=>foldOf(b)===k);if(!L.length){loca
   crumb.textContent='› CMS 제작교재 › '+foldName(k);app.innerHTML=gradeSections(L,plainCards)}
 /*GRP-END*/
 /*CLS*/
-// 반별로 찾기: [묶음, [[반 이름, 설명, [책 id...]], ...]]  (2026-12-11, 경시·중대기 답지는 넣지 않음)
-const CLS=[['초등 GS',[['G5-2','디딤돌 기본+응용 · 최상위수학',['ed52','ec52']],['G6-1','디딤돌 기본+응용 · 최상위수학',['ed61','ec61']]]],
- ['초등 FIT',[['FIT5-1','케이블 코어 · 최상위S',['ek51','es51']],['FIT5-2','케이블 코어(이전 판) · 최상위S',['ek52','es52']],['FIT6-2','케이블 코어 · 최상위S',['ek62','es62']]]],
- ['초등 매쓰마일',[['MM3-2기','케이블 코어',['ek32']],['MM4-1기','케이블 코어',['ek41']],['MM4-1심','케이블 코어 · 케이블 챌린지',['ek41','eh41']]]],
- ['중등 GS',[['GS1-1','원리해설 · 챌린지',['b022','b054']],['GS1-2','원리해설 · 챌린지',['b023','b055']],['GS2-1','원리해설 · 챌린지',['b024','b056']],['GS2-2','원리해설 · 챌린지',['b025','b057']],['GS3-1','원리해설 · 챌린지',['b026','b058']],['GS3-2 · GSTOP3-2','원리해설 · 챌린지',['b027','b059']]]],
- ['중등 FIT',[['FIT1-1','케이블 코어 · 케이블 챌린지',['b067','b061']],['FIT1-2','케이블 코어 · 케이블 챌린지',['b068','b062']],['FIT2-1','케이블 코어 · 케이블 챌린지',['b069','b063']],['FIT2-2','케이블 코어 · 케이블 챌린지',['b070','b064']],['FIT3-1','케이블 코어 · 케이블 챌린지',['b071','b065']],['FIT3-2','케이블 코어 · 케이블 챌린지',['b072','b066']]]],
- ['고등 GS · FIT',[['공통수학1','코어 · 챌린지 (본책·LEVEL UP)',['b091','b092','b042','b043','b073','b074','b028','b029']],['공통수학2','코어 · 챌린지 (본책·LEVEL UP)',['b093','b094','b044','b045','b075','b076','b030','b031']],['대수','코어 · 챌린지 (본책·LEVEL UP)',['b097','b098','b046','b047','b085','b086','b038','b039']],['미적분1','코어 · 챌린지 (본책·LEVEL UP)',['b099','b100','b048','b049','b087','b088','b040','b041']]]]];
-const clsList=()=>CLS.flatMap(g=>g[1].map((c,i)=>[g[0],c,g[0]+'|'+i]));
-function clsTiles(){return CLS.map(g=>'<div class="cls-g">'+esc(g[0])+'</div><div class="cards">'+g[1].map((c,i)=>{const L=c[2].filter(id=>BOOKS.some(b=>b.id==id));
-  return '<a class="fold" href="#c/'+encodeURIComponent(g[0]+'|'+i)+'"><b>'+esc(c[0])+'</b><small>'+esc(c[1])+' · '+L.length+'권</small></a>'}).join('')+'</div>').join('')}
-function classView(k){const x=clsList().find(z=>z[2]===k);if(!x){location.hash='';return}
-  crumb.textContent='› 반별 › '+x[0]+' › '+x[1][0];
-  const L=x[1][2].map(id=>BOOKS.find(b=>b.id==id)).filter(Boolean);
-  app.innerHTML='<div class="ser">'+esc(x[0]+' '+x[1][0])+'<small class="cnt">'+L.length+'권</small></div><p class="note">'+esc(x[1][1])+'</p><div class="cards">'+L.map(b=>'<a class="card" href="#'+b.id+'"><b>'+esc(label(b))+'</b><small>'+b.units.length+'개 단원 · '+b.n+'문항</small></a>').join('')+'</div>'}
+// 반별로 찾기: [대묶음(GS/FIT/매쓰마일), [학년대(초등/중등/고등), [[반 이름, 설명, [책 id...]], ...]]]  (2026-12-17 GS·FIT·MM별로 묶고 그 안에서 초중고 나눔, 2026-12-11 경시·중대기 답지는 넣지 않음)
+const CLS=[['GS',[
+   ['초등',[['G5-2','디딤돌 기본+응용 · 최상위수학',['ed52','ec52']],['G6-1','디딤돌 기본+응용 · 최상위수학',['ed61','ec61']]]],
+   ['중등',[['GS1-1','원리해설 · 챌린지',['b022','b054']],['GS1-2','원리해설 · 챌린지',['b023','b055']],['GS2-1','원리해설 · 챌린지',['b024','b056']],['GS2-2','원리해설 · 챌린지',['b025','b057']],['GS3-1','원리해설 · 챌린지',['b026','b058']],['GS3-2 · GSTOP3-2','원리해설 · 챌린지',['b027','b059']]]],
+   ['고등',[['공통수학1','코어 · 챌린지 (본책·LEVEL UP) · GS·FIT 공통',['b091','b092','b042','b043','b073','b074','b028','b029']],['공통수학2','코어 · 챌린지 (본책·LEVEL UP) · GS·FIT 공통',['b093','b094','b044','b045','b075','b076','b030','b031']],['대수','코어 · 챌린지 (본책·LEVEL UP) · GS·FIT 공통',['b097','b098','b046','b047','b085','b086','b038','b039']],['미적분1','코어 · 챌린지 (본책·LEVEL UP) · GS·FIT 공통',['b099','b100','b048','b049','b087','b088','b040','b041']]]]
+ ]],
+ ['FIT',[
+   ['초등',[['FIT5-1','케이블 코어 · 최상위S',['ek51','es51']],['FIT5-2','케이블 코어(이전 판) · 최상위S',['ek52','es52']],['FIT6-2','케이블 코어 · 최상위S',['ek62','es62']]]],
+   ['중등',[['FIT1-1','케이블 코어 · 케이블 챌린지',['b067','b061']],['FIT1-2','케이블 코어 · 케이블 챌린지',['b068','b062']],['FIT2-1','케이블 코어 · 케이블 챌린지',['b069','b063']],['FIT2-2','케이블 코어 · 케이블 챌린지',['b070','b064']],['FIT3-1','케이블 코어 · 케이블 챌린지',['b071','b065']],['FIT3-2','케이블 코어 · 케이블 챌린지',['b072','b066']]]]
+ ]],
+ ['매쓰마일',[
+   ['초등',[['MM3-2기','케이블 코어',['ek32']],['MM4-1기','케이블 코어',['ek41']],['MM4-1심','케이블 코어 · 케이블 챌린지',['ek41','eh41']]]]
+ ]],
+ ['기타',[]]];
+const clsList=()=>CLS.flatMap(([top,subs])=>subs.flatMap(([sub,items])=>items.map((c,i)=>[top,sub,c,top+'|'+sub+'|'+i])));
+function clsTiles(){return CLS.filter(([,subs])=>subs.some(([,items])=>items.length)).map(([top,subs])=>'<div class="cls-g">'+esc(top)+'</div>'+subs.filter(([,items])=>items.length).map(([sub,items])=>'<div class="cls-sub">'+esc(sub)+'</div><div class="cards">'+items.map((c,i)=>{const L=c[2].filter(id=>BOOKS.some(b=>b.id==id));
+  return '<a class="fold" href="#c/'+encodeURIComponent(top+'|'+sub+'|'+i)+'"><b>'+esc(c[0])+'</b><small>'+esc(c[1])+' · '+L.length+'권</small></a>'}).join('')+'</div>').join('')).join('')}
+function classView(k){const x=clsList().find(z=>z[3]===k);if(!x){location.hash='';return}
+  const [top,sub,c]=x;
+  crumb.textContent='› 반별 › '+top+' '+sub+' › '+c[0];
+  const L=c[2].map(id=>BOOKS.find(b=>b.id==id)).filter(Boolean);
+  app.innerHTML='<div class="ser">'+esc(top+' '+sub+' '+c[0])+'<small class="cnt">'+L.length+'권</small></div><p class="note">'+esc(c[1])+'</p><div class="cards">'+L.map(b=>'<a class="card" href="#'+b.id+'"><b>'+esc(label(b))+'</b><small>'+b.units.length+'개 단원 · '+b.n+'문항</small></a>').join('')+'</div>'}
 /*CLS-END*/
 function home(f){
   crumb.textContent='';let h='';const by={};
@@ -175,7 +184,7 @@ const backBtns=[document.getElementById('back'),document.getElementById('fab')];
 function goHome(){location.hash='';}
 let lastCls='';
 function goBack(){const id=location.hash.slice(1).split('/')[0];if(id==='c'){location.hash='';return}const b=BOOKS.find(x=>x.id==id);const k=b&&foldOf(b);
-  if(lastCls&&b&&clsList().some(z=>z[2]===lastCls&&z[1][2].includes(b.id))){location.hash='c/'+encodeURIComponent(lastCls);return}location.hash=k?'f/'+k:'';}
+  if(lastCls&&b&&clsList().some(z=>z[3]===lastCls&&z[2][2].includes(b.id))){location.hash='c/'+encodeURIComponent(lastCls);return}location.hash=k?'f/'+k:'';}
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h.startsWith('c/'))lastCls=decodeURIComponent(h.slice(2));else if(!h)lastCls='';});
 backBtns.forEach(b=>b.onclick=goBack);
 function route(){
