@@ -346,13 +346,13 @@ function msgBody() {
     : `<p class="hint">자동으로 붙일 영상이 없습니다. (공수1·2 또는 중등 심화 단원 이름이 진도에 있을 때만 붙습니다. 중등 기본·초등은 영상이 없습니다)</p>`;
 
   const exams = examChoices();
-  const examBox = `<div class="videos"><h3>문자에 넣을 성적 <small>고른 시험만 들어갑니다</small></h3>
+  const examBox = `<details class="fold videos" id="examfold"${view.examOpen ? ' open' : ''}><summary>문자에 넣을 성적 <small>고른 시험만 들어갑니다 · ${chosen().length}개 선택됨</small></summary>
     ${exams.map(e => `<label><input type="checkbox" data-me="${e.id}" ${chosen().includes(e.id) ? 'checked' : ''}> ${+e.date.slice(5, 7)}/${+e.date.slice(8)} ${KINDS[e.kind].label}
       <small>${esc(e.subjects.map(x => x.name + (x.range ? ' ' + x.range : '')).join(' · '))}</small>${e.date === view.date ? ' <em class="b ok">수업일 시험</em>' : ''}
       <small>· 기록 ${room.filter(x => nums(e.scores[x.id] || []).length).length}/${room.length}명</small></label>`).join('')
       || '<p class="hint">이 반에 점수를 넣은 시험이 아직 없습니다.</p>'}
     <label class="hand">직접 입력할 시험 이름 <input id="mhname" class="range" placeholder="예: 12/2 누적모의고사 (반 공통)" value="${esc(slot('handName')[k] || '')}"></label>
-    <p class="hint">점수는 아래에서 학생을 고르고 '점수 직접 입력' 칸에 쓰세요.</p></div>`;
+    <p class="hint">점수는 아래에서 학생을 고르고 '점수 직접 입력' 칸에 쓰세요.</p></details>`;
   const kept = s && Log.all[k + '||' + s.id];
 
   return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)}</small></h2>${rangeBox(cls)}${planFold(cls)}
@@ -580,7 +580,10 @@ function noticeTop() {
 document.addEventListener('input', ev => {
   if (['ntext', 'nfrom', 'nto'].includes(ev.target.id)) view['n' + ev.target.id.slice(1)] = ev.target.value;
 });
-document.addEventListener('toggle', ev => { if (ev.target.id === 'ntcfold') view.nopen = ev.target.open; }, true);
+document.addEventListener('toggle', ev => {
+  if (ev.target.id === 'ntcfold') view.nopen = ev.target.open;
+  else if (ev.target.id === 'examfold') view.examOpen = ev.target.open;
+}, true);
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-ntc]');
   if (!b) return;

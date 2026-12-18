@@ -695,9 +695,10 @@ function viewEntry() {
   let classTabs = '';
   const classOf = s => mainClass(db, s);
   const label = c => c ? classLabel(c) : '반 없음';
+  let keys = [];
   if (!e.cls) {
     room.sort((a, b) => compareClass(db, classOf(a), classOf(b)) || a.name.localeCompare(b.name, 'ko'));
-    const keys = [...new Set(room.map(s => (classOf(s) || {}).key || '-'))];
+    keys = [...new Set(room.map(s => (classOf(s) || {}).key || '-'))];
     if (!keys.includes(view.ec)) view.ec = '';
     if (keys.length > 1) {
       /* 반이 많으므로 ‹ › 로 한 반씩 넘기거나 목록에서 고른다 */
@@ -708,13 +709,18 @@ function viewEntry() {
     }
     if (view.ec) room = room.filter(s => ((classOf(s) || {}).key || '-') === view.ec);
   }
+  const foldable = !e.cls && !view.ec && keys.length > 1;
+  if (foldable) classTabs += `<p class="foldall"><button data-foldall="open">모두 펼치기</button> <button data-foldall="close">모두 접기</button></p>`;
   let last = null;
   const head = s => {
     if (e.cls) return '';
     const c = classOf(s), name = label(c);
     if (name === last) return '';
     last = name;
-    return `<tr class="classrow"><td colspan="${e.subjects.length + 4}"><label><input type="checkbox" data-pickclass="${esc((c || {}).key || '-')}"> <span>${esc(name)}${c ? ` · ${esc(c.teacher)}` : ''}</span> <small>이 반 모두 고르기</small></label></td></tr>`;
+    const key = (c || {}).key || '-';
+    const collapsed = foldable && (view.efold || {})[key];
+    const cnt = room.filter(x => ((classOf(x) || {}).key || '-') === key).length;
+    return `<tr class="classrow"><td colspan="${e.subjects.length + 4}"><label><input type="checkbox" data-pickclass="${esc(key)}"> <span>${esc(name)}${c ? ` · ${esc(c.teacher)}` : ''}</span> <small>이 반 모두 고르기</small></label>${foldable ? ` <button class="foldbtn" data-foldcls="${esc(key)}">${collapsed ? `▶ 펼치기 (${cnt}명)` : '▼ 접기'}</button>` : ''}</td></tr>`;
   };
   const where = e.cls ? classLabel(db.classes[e.cls]) + ' · ' + db.classes[e.cls].teacher : gradeLabel(e.grade);
   const subs = e.subjects.map((s, i) => `<div class="subedit">
@@ -734,10 +740,10 @@ function viewEntry() {
     ${classTabs}<p class="blankbar"><button class="todo" data-blank></button></p>
     <p class="hint">${window.firebase ? '노란 칸에 점수를 쓰고 아래 <b>[저장하기]</b>를 누르세요. 다른 화면으로 가도 저장됩니다.' : '노란 칸에 점수를 쓰면 바로 저장됩니다.'} Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
     <table class="list entry"><tr><th><label><input type="checkbox" id="pickall"> 이름</label></th>${e.cls ? '<th>학년</th>' : ''}${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${stats(e).useSum ? '총점' : '평균'}</th><th>석차</th><th></th></tr>
-    ${room.map((s, r) => `${head(s)}<tr data-sid="${s.id}" data-g="${esc((classOf(s) || {}).key || '-')}"${isOutIn(e, s.id) ? ' class="outrow"' : ''}><td><label><input type="checkbox" class="pick" ${(view.pick || {})[s.id] ? 'checked' : ''}> ${esc(s.name)}</label>${isOutIn(e, s.id) ? ' <em class="out">퇴원</em>' : s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : isNewIn(s, e) ? ' <em class="new">신입</em>' : ''}</td>
+    ${room.map((s, r) => { const gkey = (classOf(s) || {}).key || '-'; const hidden = foldable && (view.efold || {})[gkey]; return `${head(s)}<tr data-sid="${s.id}" data-g="${esc(gkey)}"${hidden ? ' style="display:none"' : ''}${isOutIn(e, s.id) ? ' class="outrow"' : ''}><td><label><input type="checkbox" class="pick" ${(view.pick || {})[s.id] ? 'checked' : ''}> ${esc(s.name)}</label>${isOutIn(e, s.id) ? ' <em class="out">퇴원</em>' : s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : isNewIn(s, e) ? ' <em class="new">신입</em>' : ''}</td>
       ${e.cls ? `<td>${gradeLabel(s.grade)}</td>` : ''}
       ${e.subjects.map((_, i) => `<td><input class="score num" inputmode="decimal" data-r="${r}" data-i="${i}" value="${(e.scores[s.id] || [])[i] ?? ''}" placeholder="입력"></td>`).join('')}
-      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-show="${s.id}">미리보기</button> <button data-png="${s.id}">받기</button> ${e.cls ? `<button data-out="${s.id}" class="${isOutIn(e, s.id) ? 'undo' : 'outbtn'}">${isOutIn(e, s.id) ? '퇴원 취소' : '퇴원'}</button>` : ''}</td></tr>`).join('')}
+      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-show="${s.id}">미리보기</button> <button data-png="${s.id}">받기</button> ${e.cls ? `<button data-out="${s.id}" class="${isOutIn(e, s.id) ? 'undo' : 'outbtn'}">${isOutIn(e, s.id) ? '퇴원 취소' : '퇴원'}</button>` : ''}</td></tr>`; }).join('')}
     <tr class="foot"><td colspan="${e.cls ? 2 : 1}">${e.cls ? '반' : '학년'} 평균</td>${e.subjects.map((_, i) => `<td class="avg" data-i="${i}"></td>`).join('')}<td colspan="3" class="n"></td></tr></table>
     <div class="pickbar"><b>성적표</b> <span id="picked"></span>
       <button class="primary" data-rep="view">미리보기</button> <button data-rep="png">이미지로 한 번에 받기</button> <button data-rep="print">PDF 저장·인쇄</button></div>
@@ -1013,6 +1019,13 @@ document.addEventListener('click', ev => {
   }
   else if (d.sub2 !== undefined) view.sub = d.sub2;
   else if (d.ec !== undefined) view.ec = d.ec;
+  else if (d.foldcls !== undefined) { view.efold = view.efold || {}; view.efold[d.foldcls] = !view.efold[d.foldcls]; }
+  else if (d.foldall) {
+    const classOf = s => mainClass(db, s);
+    const keys = [...new Set(roomOf(db, e, true).map(s => (classOf(s) || {}).key || '-'))];
+    view.efold = {};
+    if (d.foldall === 'close') keys.forEach(k => view.efold[k] = true);
+  }
   else if (d.newall) {
     const k = d.newall, month = view.gm || today().slice(0, 7);
     const date = month === today().slice(0, 7) ? today() : month + '-15';

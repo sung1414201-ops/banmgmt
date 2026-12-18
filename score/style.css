@@ -309,6 +309,9 @@ body.previewing #badge { display: none; }
 .entry label, .classrow label { cursor: pointer; }
 .entry input[type=checkbox] { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
 .classrow small { margin-left: 8px; color: #778; font-weight: 400; }
+.entry tr.classrow .foldbtn { float: right; background: none; border: none; color: #1968b3; font-weight: 700; cursor: pointer; padding: 0 4px; }
+.foldall { display: flex; gap: 8px; margin: 2px 0 8px; }
+.foldall button { font-size: 13px; color: #556; }
 .pickbar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 12px; background: #eef4fc; border: 1px solid #c5d8f0; border-radius: 10px; }
 .peers h3 { margin-top: 14px; }
 #app table.list.slots { display: table; width: 100%; }
