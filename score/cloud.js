@@ -581,9 +581,11 @@ async function ownerPlace() {
   }
 }
 
+/* async=false: 동적으로 만든 <script>는 기본이 비동기라 실행 순서가 안 보장되는데, 이걸 끄면
+   "받기는 다 같이(병렬), 실행은 넣은 순서대로"가 된다 — 순서를 바꾸지 않고 느린 줄섬 로딩만 없앤다 */
 const loadScript = src => new Promise((ok, no) => {
   const s = document.createElement('script');
-  s.src = src; s.onload = ok; s.onerror = () => no(new Error('load ' + src));
+  s.src = src; s.async = false; s.onload = ok; s.onerror = () => no(new Error('load ' + src));
   document.body.appendChild(s);
 });
 
@@ -645,7 +647,7 @@ window.usageHtml = () => USE.html();
 async function cloudInit() {
   gate('<p class="hint">불러오는 중…</p>');
   try {
-    if (!window.firebase) for (const f of ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js']) await loadScript(FB_CDN + f);
+    if (!window.firebase) await Promise.all(['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'].map(f => loadScript(FB_CDN + f)));
     firebase.initializeApp(FIREBASE_CONFIG);
     const store = firebase.firestore();
     USE.start();
@@ -765,8 +767,11 @@ async function startApp() {
   const d = STATE.data;
   document.getElementById('made').textContent = d.made || '';
   window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.REPORTED = d.reported || null; window.PAPERS = d.papers || []; window.CHO = d.cho || []; window.PLAN = d.plan || null; window.HIST = d.hist || null; window.TIMETABLE = d.tt || null; window.NAESIN = d.naesin || null; window.CAL = d.cal || [];
-  for (const f of APP_SCRIPTS) {
-    await loadScript(f + '?v=' + BUILD_ID);
+  /* 받기는 한꺼번에(병렬), 실행 확인만 순서대로 기다린다 — 23개 파일을 하나씩 줄서서 받던 것을 없애 첫 화면을 더 빨리 띄운다 */
+  const appScriptLoads = APP_SCRIPTS.map(f => loadScript(f + '?v=' + BUILD_ID));
+  for (let si = 0; si < APP_SCRIPTS.length; si++) {
+    const f = APP_SCRIPTS[si];
+    await appScriptLoads[si];
     if (f === 'calc.js') {
       Store.load = () => STATE.db;
       Store.save = db => {
