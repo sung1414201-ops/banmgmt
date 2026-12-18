@@ -333,7 +333,8 @@ body:has(.pickbar) #badge { bottom: 96px; }
 /* 저장 버튼: 늘 화면 아래 가운데(자판이 올라오면 그 위), 다른 것보다 앞에 */
 #badge { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(14px + var(--kb, 0px) + env(safe-area-inset-bottom)); z-index: 60; white-space: nowrap; }
 #badge[hidden] { display: none; }
-#badge.todo { min-width: 0; text-align: center; font-size: 13px; padding: 7px 14px; border: 1px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+#badge.todo { min-width: 0; text-align: center; border: 1px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.25); animation: badgepop 1.6s ease-in-out infinite; }
+@keyframes badgepop { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.05); } }
 body:has(.pickbar) #badge { bottom: calc(96px + var(--kb, 0px)); }
 body:has(#badge.todo:not([hidden])) { padding-bottom: 60px; }
 #clash { bottom: calc(90px + var(--kb, 0px)); }
@@ -432,6 +433,7 @@ aside h4 { margin: 10px 0 4px; font-size: 12.5px; color: #1968b3; }
 #app .home .qcard:hover { border-color: #1968b3; }
 .qcard small, .qcard em { font-style: normal; color: #667; font-size: 12px; }
 .qcard b { color: #14365c; line-height: 1.15; }
+.qrow.big .qcard small { font-weight: 700; color: #1968b3; font-size: 13.5px; letter-spacing: .2px; }
 .qcard p { margin: 4px 0 0; display: flex; gap: 10px; flex-wrap: wrap; }
 .qcard p span { font-size: 12px; color: #1968b3; }
 .qcard.off { opacity: .5; }
@@ -761,7 +763,7 @@ p.sturep button { margin-right: 4px; }
 /* 선생님 홈: 알림·오늘 할 일·특이사항 (2026-12-17) */
 .todo { margin: 6px 0 14px; }
 .evbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.evchip { display: inline-block; padding: 5px 10px; border-radius: 999px; background: #eef3fb; border: 1px solid #cfdcf2; font-size: 13px; }
+.evchip { display: inline-block; flex: none; white-space: nowrap; padding: 5px 10px; border-radius: 999px; background: #eef3fb; border: 1px solid #cfdcf2; font-size: 13px; }
 .evchip b { color: #1d4f9c; }
 .evchip small { color: #5b6b82; }
 .evchip.now { background: #e5f5e8; border-color: #b8dfc0; }
