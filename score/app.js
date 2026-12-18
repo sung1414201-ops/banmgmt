@@ -688,6 +688,9 @@ function roundBox(k, gs) {
     ${choHere ? '<p class="hint">[📥 지난 기록으로 채우기]는 엑셀로 모은 지난 기록(지난 기록 보기 탭)을 이 시험에 옮겨, 학생별 그래프 성적표가 나오게 합니다. 이미 입력된 칸은 안 건드리고 빈 칸만 채웁니다.</p>' : ''}`;
 }
 
+const pickBar = () => `<div class="pickbar"><b>성적표</b> <span class="pickedinfo"></span>
+  <button class="primary" data-rep="view">미리보기</button> <button data-rep="png">이미지로 받기</button> <button data-rep="pdf">PDF로 받기</button> <button data-rep="print">미리보기+인쇄</button></div>`;
+
 function viewEntry() {
   const e = db.exams.find(x => x.id === view.exam);
   let room = roomOf(db, e, true);
@@ -739,14 +742,14 @@ function viewEntry() {
     ${subs}${e.subjects.length < 3 ? '<button data-addsub>+ 과목</button>' : ''}</details>
     ${classTabs}<p class="blankbar"><button class="todo" data-blank></button></p>
     <p class="hint">${window.firebase ? '노란 칸에 점수를 쓰고 아래 <b>[저장하기]</b>를 누르세요. 다른 화면으로 가도 저장됩니다.' : '노란 칸에 점수를 쓰면 바로 저장됩니다.'} Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
+    ${pickBar()}
     <table class="list entry"><tr><th><label><input type="checkbox" id="pickall"> 이름</label></th>${e.cls ? '<th>학년</th>' : ''}${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${stats(e).useSum ? '총점' : '평균'}</th><th>석차</th><th></th></tr>
     ${room.map((s, r) => { const gkey = (classOf(s) || {}).key || '-'; const hidden = foldable && (view.efold || {})[gkey]; return `${head(s)}<tr data-sid="${s.id}" data-g="${esc(gkey)}"${hidden ? ' style="display:none"' : ''}${isOutIn(e, s.id) ? ' class="outrow"' : ''}><td><label><input type="checkbox" class="pick" ${(view.pick || {})[s.id] ? 'checked' : ''}> ${esc(s.name)}</label>${isOutIn(e, s.id) ? ' <em class="out">퇴원</em>' : s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : isNewIn(s, e) ? ' <em class="new">신입</em>' : ''}</td>
       ${e.cls ? `<td>${gradeLabel(s.grade)}</td>` : ''}
       ${e.subjects.map((_, i) => `<td><input class="score num" inputmode="decimal" data-r="${r}" data-i="${i}" value="${(e.scores[s.id] || [])[i] ?? ''}" placeholder="입력"></td>`).join('')}
-      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-show="${s.id}">미리보기</button> <button data-png="${s.id}">받기</button> ${e.cls ? `<button data-out="${s.id}" class="${isOutIn(e, s.id) ? 'undo' : 'outbtn'}">${isOutIn(e, s.id) ? '퇴원 취소' : '퇴원'}</button>` : ''}</td></tr>`; }).join('')}
+      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-show="${s.id}">미리보기</button> <button data-png="${s.id}">이미지</button> <button data-pdf="${s.id}">PDF</button> ${e.cls ? `<button data-out="${s.id}" class="${isOutIn(e, s.id) ? 'undo' : 'outbtn'}">${isOutIn(e, s.id) ? '퇴원 취소' : '퇴원'}</button>` : ''}</td></tr>`; }).join('')}
     <tr class="foot"><td colspan="${e.cls ? 2 : 1}">${e.cls ? '반' : '학년'} 평균</td>${e.subjects.map((_, i) => `<td class="avg" data-i="${i}"></td>`).join('')}<td colspan="3" class="n"></td></tr></table>
-    <div class="pickbar"><b>성적표</b> <span id="picked"></span>
-      <button class="primary" data-rep="view">미리보기</button> <button data-rep="png">이미지로 한 번에 받기</button> <button data-rep="print">PDF 저장·인쇄</button></div>
+    ${pickBar()}
     <details class="fold"><summary>${window.ME ? '공지사항' : '학생 추가 · 공지사항'}</summary>
     ${window.ME ? '<p class="hint">명단에 없는 학생은 실장에게 알려 주세요.</p>' : '<p><input id="newstu" placeholder="명단에 없는 학생: 이름+학년숫자 (예: 홍길동8)" class="range"> <button data-addstu>학생 추가</button></p>'}
     <h3>공지사항 ${e.kind === 'hl' || e.kind === 'bg' ? '' : '(비우면 표시 안 함)'}</h3>
@@ -783,12 +786,13 @@ function targets() {
 }
 
 function picked() {
-  const out = document.getElementById('picked');
-  if (!out) return;
+  const outs = document.querySelectorAll('.pickedinfo');
+  if (!outs.length) return;
   const e = db.exams.find(x => x.id === view.exam), st = stats(e);
   const ids = targets(), n = ids.filter(id => st.of(id).has).length;
   const some = Object.values(view.pick || {}).some(Boolean);
-  out.textContent = `${some ? '체크한 학생' : '전체'} ${ids.length}명${n < ids.length ? ` · 점수 있는 ${n}명` : ''}`;
+  const text = `${some ? '체크한 학생' : '전체'} ${ids.length}명${n < ids.length ? ` · 점수 있는 ${n}명` : ''}`;
+  outs.forEach(out => { out.textContent = text; });
   const rows = [...document.querySelectorAll('.entry tr[data-sid]')];
   const on = tr => tr.querySelector('.pick').checked;
   const all = document.getElementById('pickall');
@@ -1013,10 +1017,12 @@ document.addEventListener('click', ev => {
   else if (d.rep) {
     const ids = targets();
     if (d.rep === 'png') return examImages(e, ids, t);
+    if (d.rep === 'pdf') return examPdfs(e, ids, t);
     showReports(ids);
     if (d.rep === 'print' && document.body.classList.contains('previewing')) window.print();
     return;
   }
+  else if (d.pdf) return examPdfs(e, [d.pdf], t);
   else if (d.sub2 !== undefined) view.sub = d.sub2;
   else if (d.ec !== undefined) view.ec = d.ec;
   else if (d.foldcls !== undefined) { view.efold = view.efold || {}; view.efold[d.foldcls] = !view.efold[d.foldcls]; }

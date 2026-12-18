@@ -127,7 +127,7 @@ const KEEP = ('display position top left right bottom width height box-sizing ma
   + 'font-family font-size font-weight font-style color background-color fill stroke stroke-width stroke-dasharray text-anchor dominant-baseline '
   + 'flex-direction flex-wrap flex-grow flex-shrink flex-basis align-items align-self justify-content gap grid-template-columns overflow opacity z-index min-height border-radius').split(' ');
 
-async function pagePng(html) {
+async function renderCanvas(html) {
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm';
   box.innerHTML = html;
@@ -156,8 +156,57 @@ async function pagePng(html) {
   g.fillStyle = '#fff';
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+async function pagePng(html) {
+  const canvas = await renderCanvas(html);
   const blob = await new Promise(ok => canvas.toBlob(ok, 'image/png'));
   return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function pageJpeg(html) {
+  const canvas = await renderCanvas(html);
+  const blob = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.92));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height };
+}
+
+/* ---------- 성적표 그림을 그대로 담은 A4 PDF(장마다 한 장), 외부 라이브러리 없이 ---------- */
+function pdfFromJpegPages(pages) {
+  const enc = new TextEncoder();
+  const chunks = []; let at = 0;
+  const push = part => { const b = typeof part === 'string' ? enc.encode(part) : part; chunks.push(b); at += b.length; };
+  const offsets = [0];   // offsets[n] = object n 의 시작 위치(1부터 씀)
+  const obj = (n, body) => { offsets[n] = at; push(`${n} 0 obj\n${body}\nendobj\n`); };
+  const PW = 595.28, PH = 841.89;
+  push('%PDF-1.4\n');
+  push(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));   // 이진 파일 표시용 줄(값 자체는 의미 없음)
+  const n = pages.length;
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] /Count ${n} >>`);
+  pages.forEach((p, i) => {
+    const pg = 3 + 3 * i, im = 4 + 3 * i, ct = 5 + 3 * i;
+    obj(pg, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>`);
+    offsets[im] = at;
+    push(`${im} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);
+    push(p.bytes);
+    push('\nendstream\nendobj\n');
+    const stream = `${PW.toFixed(2)} 0 0 ${PH.toFixed(2)} 0 0 cm /Im0 Do`;
+    obj(ct, `<< /Length ${enc.encode(stream).length} >>\nstream\n${stream}\nendstream`);
+  });
+  const xrefAt = at;
+  const total = 3 + 3 * n;
+  push(`xref\n0 ${total}\n0000000000 65535 f \n`);
+  for (let i = 1; i < total; i++) push(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+/* 반이름 학생이름(동명이인은 뒤에 번호) — 학년별 모의고사처럼 여러 반이 섞인 목록에서도 구분되게 */
+function reportFileName(e, s, seen) {
+  seen[s.name] = (seen[s.name] || 0) + 1;
+  const cls = studentClass(db, s, e);
+  return `${cls ? cls + ' ' : ''}${s.name}${seen[s.name] > 1 ? seen[s.name] : ''}`;
 }
 
 async function examImages(e, ids, button) {
@@ -170,13 +219,39 @@ async function examImages(e, ids, button) {
     for (let i = 0; i < list.length; i++) {
       button.textContent = `그림 만드는 중 ${i + 1}/${list.length}`;
       const s = list[i];
-      seen[s.name] = (seen[s.name] || 0) + 1;
-      files.push([`${s.name}${seen[s.name] > 1 ? seen[s.name] : ''}.png`, await pagePng(reportFor(db, e, s))]);
+      files.push([`${reportFileName(e, s, seen)}.png`, await pagePng(reportFor(db, e, s))]);
     }
     if (files.length === 1) saveBlob(`${examTitle(e)} 성적표 ${files[0][0]}`, new Blob([files[0][1]], { type: 'image/png' }));
     else saveBlob(`${examTitle(e)} 성적표 ${files.length}명.zip`, zip(files, 'application/zip'));
   } catch (err) {
     alert('그림을 만들지 못했습니다. ' + err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = was;
+  }
+}
+
+async function examPdfs(e, ids, button) {
+  const st = stats(e);
+  const list = ids.map(id => db.students[id]).filter(s => s && st.of(s.id).has);
+  if (!list.length) { alert('점수가 입력된 학생이 없습니다.'); return; }
+  const was = button.textContent, seen = {};
+  button.disabled = true;
+  try {
+    if (list.length === 1) {
+      button.textContent = 'PDF 만드는 중...';
+      const page = await pageJpeg(reportFor(db, e, list[0]));
+      saveBlob(`${examTitle(e)} 성적표 ${reportFileName(e, list[0], seen)}.pdf`, pdfFromJpegPages([page]));
+    } else {
+      const pages = [];
+      for (let i = 0; i < list.length; i++) {
+        button.textContent = `PDF 만드는 중 ${i + 1}/${list.length}`;
+        pages.push(await pageJpeg(reportFor(db, e, list[i])));
+      }
+      saveBlob(`${examTitle(e)} 성적표 ${list.length}명.pdf`, pdfFromJpegPages(pages));
+    }
+  } catch (err) {
+    alert('PDF를 만들지 못했습니다. ' + err.message);
   } finally {
     button.disabled = false;
     button.textContent = was;
