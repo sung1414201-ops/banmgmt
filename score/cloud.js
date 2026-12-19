@@ -29,7 +29,9 @@ const copy = x => JSON.parse(JSON.stringify(x));
 const same = (a, b) => canon(a) === canon(b);
 const canon = x => Array.isArray(x) ? '[' + x.map(canon).join(',') + ']'
   : x && typeof x === 'object' ? '{' + Object.keys(x).sort().map(k => k + ':' + canon(x[k])).join(',') + '}' : JSON.stringify(x === undefined ? null : x);
-const plainExam = d => { const e = copy(d); delete e.t; delete e.st; delete e.log; delete e.updatedAt; delete e.deleted; delete e.w; e.scores = e.scores || {}; e.extra = e.extra || []; return e; };
+/* 시험 문서에서 학생마다 따로 저장하는 칸(미응시 표시·퇴원 표시). 통째로 덮으면 두 사람이 동시에 표시할 때 한쪽이 사라진다. 2026-12-19 */
+const EXAM_MAPS = ['na', 'out'];
+const plainExam = d => { const e = copy(d); EXAM_MAPS.forEach(k => { if (e[k] && !Object.keys(e[k]).length) delete e[k]; }); delete e.t; delete e.st; delete e.log; delete e.updatedAt; delete e.deleted; delete e.w; e.scores = e.scores || {}; e.extra = e.extra || []; return e; };
 const col = () => FB.store.collection(FB.col);
 const examDoc = id => col().doc('score_exam_' + id);
 const examQuery = () => col().where('t', '==', 'scoreExam');
@@ -149,7 +151,13 @@ function syncExams() {
     SENT[e.id] = now;
     if (!old) { track(createExam(examDoc(e.id), now)); return; }
     const change = {}, log = [], cells = [];
-    Object.keys(now).forEach(k => { if (k !== 'scores' && !same(now[k], old[k])) change[k] = now[k]; });
+    Object.keys(now).forEach(k => { if (k !== 'scores' && !EXAM_MAPS.includes(k) && !same(now[k], old[k])) change[k] = now[k]; });
+    EXAM_MAPS.forEach(k => {
+      const a = now[k] || {}, b = old[k] || {};
+      new Set([...Object.keys(a), ...Object.keys(b)]).forEach(id => {
+        if (!same(a[id], b[id])) change[k + '.' + id] = a[id] === undefined ? firebase.firestore.FieldValue.delete() : a[id];
+      });
+    });
     new Set([...Object.keys(now.scores), ...Object.keys(old.scores)]).forEach(id => {
       if (same(now.scores[id], old.scores[id])) return;
       change['scores.' + id] = now.scores[id] === undefined ? firebase.firestore.FieldValue.delete() : now.scores[id];
@@ -192,11 +200,19 @@ function applyExam(d) {
   const mine = list[i];
   if (!old) {
     /* 내가 아직 안 보낸 새 시험을 다른 사람이 먼저 만든 경우: 설정은 그쪽, 내가 친 점수는 남긴다 */
-    Object.keys(remote).forEach(k => { if (k !== 'scores') mine[k] = remote[k]; });
+    Object.keys(remote).forEach(k => { if (k !== 'scores') mine[k] = EXAM_MAPS.includes(k) ? { ...remote[k], ...mine[k] } : remote[k]; });
     Object.entries(remote.scores).forEach(([sid, v]) => { mine.scores[sid] = mine.scores[sid] ? mergeCells([], mine.scores[sid], v) : v.slice(); });
     return true;
   }
-  Object.keys(remote).forEach(k => { if (k !== 'scores' && same(mine[k], old[k])) mine[k] = remote[k]; });
+  Object.keys(remote).forEach(k => { if (k !== 'scores' && !EXAM_MAPS.includes(k) && same(mine[k], old[k])) mine[k] = remote[k]; });
+  EXAM_MAPS.forEach(k => {
+    const a = mine[k] || {}, b = old[k] || {}, c = remote[k] || {}, out = {};
+    new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(c)]).forEach(id => {
+      const v = same(a[id], b[id]) ? c[id] : a[id];   // 내가 안 바꾼 학생은 저장소 값, 바꾼 학생은 내 값
+      if (v !== undefined) out[id] = v;
+    });
+    if (Object.keys(out).length) mine[k] = out; else delete mine[k];
+  });
   new Set([...Object.keys(remote.scores), ...Object.keys(mine.scores)]).forEach(sid => {
     if (FLY[id + '|' + sid]) {
       /* 보내는 중: 들어온 내용에는 아직 내 저장이 없다. 화면은 그대로, 기준은 내가 마지막에 보낸 값
