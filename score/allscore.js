@@ -35,9 +35,18 @@ function scoreExamsOf(c) {
 }
 
 /* ---- 공통 타일·표 ---- */
-function asTile(key, headHtml, subHtml, bodyHtml) {
+/* 담임 색: 담임 이름 가나다순으로 고정 배정 */
+const TCOLORS = [['#2f9c95', '#e5f3f2'], ['#8b6fc7', '#efeafa'], ['#d0607a', '#fbeaee'], ['#7d8c35', '#f0f3e0'], ['#3d8fd1', '#e6f1fb'], ['#e08a54', '#fceee4'], ['#8d4f7d', '#f4e8f1'],
+  ['#3f7d52', '#e6f1e9'], ['#9a7357', '#f3ece6'], ['#3f4f99', '#e8eaf6'], ['#d9669f', '#fbe9f2'], ['#3fae86', '#e4f6ef'], ['#b9952a', '#f8f1d9'], ['#66788a', '#ebeef2']];
+function teacherColor(t) {
+  const all = [...new Set(Object.values(db.classes).filter(c => c.active && !c.hist && c.teacher).map(c => c.teacher))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const i = all.indexOf(t);
+  return i < 0 ? null : TCOLORS[i % TCOLORS.length];
+}
+
+function asTile(key, headHtml, subHtml, bodyHtml, color) {
   const open = (view.asOpen = view.asOpen || {})[key];
-  return `<div class="as-tile${open ? ' open' : ''}">
+  return `<div class="as-tile${open ? ' open' : ''}"${color ? ` style="border-left:6px solid ${color[0]}"` : ''}>
     <div class="as-top" data-astop="${esc(key)}"><span><b>${headHtml}</b><small>${subHtml}</small></span><span class="as-arrow">⌄</span></div>
     <div class="as-wrap"><div class="as-inner"><div class="as-body">${bodyHtml}</div></div></div></div>`;
 }
@@ -73,9 +82,10 @@ function classTile(c) {
   }).filter(r => r.cols.some(v => v != null));
   const hHist = paperAvg(hl, c), bHist = paperAvg(bg, c);
   const verSub = [hl && verTag(hl) ? `학평${verTag(hl)}` : '', bg && verTag(bg) ? `분기${verTag(bg)}` : ''].filter(Boolean).join('·');
-  const sub = `${esc(c.teacher)} · ${countIn(c.key)}명${nmAvg != null ? ` · 누적 ${f1(nmAvg)}` : ''}${verSub ? ` · ${verSub}` : ''}`;
+  const col = teacherColor(c.teacher);
+  const sub = `<span class="as-tch"${col ? ` style="background:${col[1]};color:${col[0]}"` : ''}>${esc(c.teacher)}</span> ${countIn(c.key)}명${nmAvg != null ? ` · 누적 ${f1(nmAvg)}` : ''}${verSub ? ` · ${verSub}` : ''}`;
   const body = `<p class="as-link"><button data-ascard="${esc(c.key)}">성적표 화면 →</button></p>${asTable(['학력평가', '분기고사'], rows, [hHist, bHist], [paperAvg(hl, c, true), paperAvg(bg, c, true)])}`;
-  return asTile('c:' + c.key, esc(classLabel(c)) + daysTag(c.key), sub, body);
+  return asTile('c:' + c.key, esc(classLabel(c)) + daysTag(c.key), sub, body, col);
 }
 
 /* ---- 초등모의고사 타일: 학년 하나가 타일, 최근 두 회차는 표로 그 전은 평균 한 줄 ----
@@ -114,15 +124,18 @@ function viewAllScores() {
     const grades = CHO_GRADES.filter(g => db.exams.some(e => e.kind === 'cho' && e.grade === g && scored(e)));
     body = `<div class="as-grid">${grades.map(choTile).join('')}</div>`;
   } else {
-    const mine = cls.filter(c => progGradeOf(c)[0] === view.asTab).sort((a, b) => classLabel(a).localeCompare(classLabel(b), 'ko', { numeric: true }));
+    const mine = cls.filter(c => progGradeOf(c)[0] === view.asTab).sort((a, b) => String(a.teacher).localeCompare(String(b.teacher), 'ko') || classLabel(a).localeCompare(classLabel(b), 'ko', { numeric: true }));
+    const special = view.asTab === 'GS' ? mine.filter(c => SPECIAL[c.name]) : [];
+    const normal = mine.filter(c => !special.includes(c));
     body = (view.asTab === '기타' || view.asTab === '매쓰마일') ? `<div class="as-grid">${mine.map(classTile).join('') || '<p class="empty">볼 반이 없습니다.</p>'}</div>`
       : AS_GRADES.map(gr => {
-        const list = mine.filter(c => progGradeOf(c)[1] === gr);
+        const list = normal.filter(c => progGradeOf(c)[1] === gr);
         return list.length ? `<div class="as-glabel">${gr}</div><div class="as-grid">${list.map(classTile).join('')}</div>` : '';
-      }).join('') || '<p class="empty">볼 반이 없습니다.</p>';
+      }).join('') || (special.length ? '' : '<p class="empty">볼 반이 없습니다.</p>');
+    if (special.length) body += `<div class="as-glabel">중1 특별반</div><div class="as-grid">${special.map(classTile).join('')}</div>`;
   }
   return `<h2>전체 성적 <small>${who} · 이번 분기</small></h2>
-    <div class="as-tabs">${tabBtns}</div>${body}`;
+    <div class="as-tabs">${tabBtns}<button class="as-all" data-asall>전체 열기 / 닫기</button></div>${body}`;
 }
 
 document.addEventListener('click', ev => {
@@ -131,6 +144,12 @@ document.addEventListener('click', ev => {
   if (ck) { view.ck = ck.dataset.ck; render(); return; }
   const tab = ev.target.closest('[data-astab]');
   if (tab) { view.asTab = tab.dataset.astab; view.pop = true; render(); return; }
+  if (ev.target.closest('[data-asall]')) {
+    const tops = [...document.querySelectorAll('[data-astop]')], o = view.asOpen = view.asOpen || {};
+    const open = tops.some(x => !o[x.dataset.astop]);
+    tops.forEach(x => { o[x.dataset.astop] = open; });
+    view.pop = true; render(); return;
+  }
   const top = ev.target.closest('[data-astop]');
   if (top) { const o = view.asOpen = view.asOpen || {}, k = top.dataset.astop; o[k] = !o[k]; render(); return; }
   const card = ev.target.closest('[data-ascard]');

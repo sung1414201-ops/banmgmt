@@ -765,17 +765,21 @@ p.sturep button { margin-right: 4px; }
 
 /* 선생님 홈: 알림·오늘 할 일·특이사항 (2026-12-17) */
 .todo { margin: 6px 0 14px; }
-.evbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.evchip { display: inline-block; flex: none; white-space: nowrap; padding: 5px 10px; border-radius: 999px; background: #eef3fb; border: 1px solid #cfdcf2; font-size: 13px; }
-.evchip b { color: #1d4f9c; }
-.evchip small { color: #5b6b82; }
-.evchip.now { background: #e5f5e8; border-color: #b8dfc0; }
-.evchip.now b { color: #1c7a34; }
-.evchip.off { background: #fdecec; border-color: #f2c6c6; }
-.evchip.off b { color: #b3261e; }
-.evchip.past { opacity: .6; }
-.evchip.notice { background: #fff4d6; border-color: #eed58f; }
-.evchip.notice b { color: #7a5200; }
+.evbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.evchip { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 34px; box-sizing: border-box; max-width: 100%; padding: 3px 14px 3px 4px; border-radius: 999px; background: #fff; border: 1px solid #cfdcf2; font-size: 13px; line-height: 1.3; box-shadow: 0 1px 4px rgba(20,54,92,.08); }
+.evchip b { flex: none; background: #1d4f9c; color: #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.evchip small { color: #5b6b82; white-space: nowrap; }
+.evchip.now { background: #f1faf3; border-color: #b8dfc0; }
+.evchip.now b { background: #1c7a34; }
+.evchip.off { background: #fff6f6; border-color: #f2c6c6; }
+.evchip.off b { background: #c0392b; }
+.evchip.past { opacity: .6; margin: 0; }
+.evchip.notice { background: #fffaec; border-color: #eed58f; flex-wrap: wrap; }
+.evchip.notice b { background: #b7791f; }
+.evchip.notice small { white-space: normal; }
+/* 접기 화살표: 연한 글자 대신 색 삼각형 */
+details > summary::marker { color: #1d4f9c; font-size: 1.15em; }
+.as-arrow { color: #1d4f9c; font-size: 22px; font-weight: 700; line-height: 1; }
 .tgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .tcard { border: 1px solid #dfe3ea; border-radius: 12px; padding: 12px 14px; background: #fff; }
 .tcard h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -841,7 +845,7 @@ p.sturep button { margin-right: 4px; }
 .as-top { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
 .as-top b { font-size: 14.5px; color: #20283a; }
 .as-top small { display: block; font-size: 12px; color: #7c8aa0; margin-top: 3px; font-weight: 400; }
-.as-arrow { width: 24px; height: 24px; border-radius: 50%; background: #f3f5f8; display: flex; align-items: center; justify-content: center; color: #7c8aa0; font-size: 12px; flex: none; transition: transform .25s ease, background .2s; }
+.as-arrow { width: 24px; height: 24px; border-radius: 50%; background: #e6eefb; display: flex; align-items: center; justify-content: center; color: #1d4f9c; font-size: 17px; font-weight: 900; flex: none; transition: transform .25s ease, background .2s; }
 .as-tile.open .as-arrow { transform: rotate(180deg); background: #eaf0f8; color: #14365c; }
 .as-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease; }
 .as-tile.open .as-wrap { grid-template-rows: 1fr; }
@@ -894,3 +898,6 @@ table.as-ct tr.hist td:first-child small { display: block; color: #aab4c2; font-
 @keyframes fabbox { 0% { transform: scale(.3); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes fabin { 0% { transform: scale(0) translateY(-14px); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #fabmenu, #fabmenu button, #sidemenu, #sidemenu button { animation: none; } }
+
+.as-tch { display: inline-block; border-radius: 999px; padding: 1px 9px; font-weight: 700; }
+.as-all { margin-left: auto; }

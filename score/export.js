@@ -221,8 +221,12 @@ async function examImages(e, ids, button) {
       const s = list[i];
       files.push([`${reportFileName(e, s, seen)}.png`, await pagePng(reportFor(db, e, s))]);
     }
-    if (files.length === 1) saveBlob(`${examTitle(e)} 성적표 ${files[0][0]}`, new Blob([files[0][1]], { type: 'image/png' }));
-    else saveBlob(`${examTitle(e)} 성적표 ${files.length}명.zip`, zip(files, 'application/zip'));
+    /* 압축하지 않고 '반명 이름.png' 를 하나씩 받는다. 브라우저가 여러 파일 받기를 물으면 '허용' */
+    for (let i = 0; i < files.length; i++) {
+      button.textContent = `받는 중 ${i + 1}/${files.length}`;
+      saveBlob(files[i][0], new Blob([files[i][1]], { type: 'image/png' }));
+      await new Promise(ok => setTimeout(ok, 700));
+    }
   } catch (err) {
     alert('그림을 만들지 못했습니다. ' + err.message);
   } finally {

@@ -69,7 +69,7 @@ function todoHtml() {
   if (!t) return '';
   const now = today(), s = todoScan(t), evs = todoEvents(t), nt = typeof noticeNow === 'function' ? noticeNow() : null;
   const bar = [
-    nt ? `<span class="evchip notice"><b>📢 공지문자가 있습니다</b> <small>${md(nt.to)}까지 · 문자 화면에서 체크된 학생에게 같이 보내세요</small></span>` : '',
+    nt ? `<span class="evchip notice"><b>📢 공지사항이 있습니다</b> <small>${md(nt.to)}까지 · 문자에 함께 나갑니다</small></span>` : '',
     ...evs.map(evChip)
   ].filter(Boolean).join('');
 
