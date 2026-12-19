@@ -41,7 +41,7 @@ function checkDay(date, rep) {
     const exams = db.exams.filter(e => e.date === date && e.cls && examInClass(db, e, c.key));
     const said = (window.LESSONS || []).some(l => l.cls === c.key && l.date === date && isTest(l.course + ' ' + l.progress));
     if (exams.length || said) {
-      const blankList = members.filter(s => !isAbsent(k, s, members) && !exams.some(e => nums(e.scores[s.id] || []).length)), blank = blankList.length;
+      const blankList = members.filter(s => !isAbsent(k, s, members) && !exams.some(e => nums(e.scores[s.id] || []).length || (typeof naOf === 'function' && naOf(e, s)) || isOutIn(e, s.id))), blank = blankList.length;
       row(t).score.push({ cls: classLabel(c), ck: c.key, date, ok: !!exams.length && !blank, note: exams.length ? `빈 칸 ${blank}명` : '입력 없음', names: blankList.map(s => s.name) });
     }
     if (!folded(c)) {

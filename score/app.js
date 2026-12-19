@@ -625,6 +625,12 @@ function termBlock(c, done, title, withTotal) {
   const isNamed = e => e.subjects.some(s => /기본|심화/.test(s.name));
   const pill = v => v.some(x => x != null) ? v.map((x, i) => x == null ? '' : `<span class="sv sv${i}">${f0(x)}</span>`).join('') : '';
   const cellE = (e, v) => isNamed(e) ? pill(v) : cell(v);
+  const editing = view.tedit === title;
+  /* 편집 칸: 기본·심화 자리에 해당하는 과목 번호를 찾아 그 칸만 만든다 */
+  const editCell = (e, id) => [0, 1].map(k => {
+    const i = isNamed(e) ? e.subjects.findIndex(x => /기본|심화/.test(x.name) && (/심화/.test(x.name) ? 1 : 0) === k) : (k < e.subjects.length ? k : -1);
+    return i < 0 ? '' : `<input class="tedit num sv${k}" inputmode="decimal" data-te="${e.id}|${id}|${i}" value="${(e.scores[id] || [])[i] ?? ''}" placeholder="${isNamed(e) ? (k ? '심화' : '기본') : i + 1}">`;
+  }).join('');
   const cellA = v => done.some(isNamed) ? pill(v) : cell(v);
   const count = {};
   const head = done.map(e => { count[e.kind] = (count[e.kind] || 0) + 1; const tag = slotTag(e); return `<th>${KINDS[e.kind].label.replace('누적모의고사', '누적')}${e.kind === 'nm' ? ' ' + count[e.kind] + '회' : ''}<br><small>${md(e.date)}</small>${tag ? '<br>' + tag : ''}</th>`; }).join('');
@@ -634,8 +640,8 @@ function termBlock(c, done, title, withTotal) {
     const t = paperTotals(c, e);
     return `<td>${t ? cellE(e, twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
   }).join('')}<td></td></tr>` : '';
-  return `<h3>${title}</h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}${done.some(isNamed) ? '<br><span class="cs cs0">기본</span><span class="cs cs1">심화</span>' : ''}</th></tr>
-    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${cellE(e, of(e, s.id))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => of(e, s.id))))}</td></tr>`; }).join('')}
+  return `<h3>${title} <button class="teditbtn" data-tedit="${esc(title)}">${editing ? '편집 끝' : '✎ 편집'}</button></h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}${done.some(isNamed) ? '<br><span class="cs cs0">기본</span><span class="cs cs1">심화</span>' : ''}</th></tr>
+    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${editing ? editCell(e, s.id) : cellE(e, of(e, s.id))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => of(e, s.id))))}</td></tr>`; }).join('')}
     <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}</table></div>`;
 }
 
@@ -657,7 +663,7 @@ function viewGrade() {
   const n = Object.values(db.students).filter(s => s.status === '재원' && s.grade === view.grade).length;
   const past = k === 'cho' && (window.CHO || []).length;
   if (!past) view.sub = '';
-  const subTabs = past ? `<p class="tabs">${[['', '시험 입력'], ['past', '지난 기록 보기']].map(([v, t]) => `<button data-sub2="${v}" class="${(view.sub || '') === v ? 'on' : ''}">${t}</button>`).join('')}</p>` : '';
+  const subTabs = past ? `<p class="tabs">${[['', '시험 입력'], ['past', '성적 보기']].map(([v, t]) => `<button data-sub2="${v}" class="${(view.sub || '') === v ? 'on' : ''}">${t}</button>`).join('')}</p>` : '';
   if (view.sub === 'past') return `<h2>${KINDS[k].label}</h2>${subTabs}${viewChoPast()}`;
   return `<h2>${KINDS[k].label}</h2>${subTabs}
     ${roundBox(k, gs)}
@@ -740,14 +746,14 @@ function viewEntry() {
     <details class="fold setup"${view.openSetup ? ' open' : ''}><summary>시험일·과목·범위 <small>${e.date}${planDay(db, e.kind, e.cls) === e.date ? ' (일정표 기준)' : ''} · ${esc(e.subjects.map(s => `${s.name} ${s.max}점`).join(' / '))}</small></summary>
     <p><label>시험일 <input type="date" id="date" value="${e.date}"></label></p>
     ${subs}${e.subjects.length < 3 ? '<button data-addsub>+ 과목</button>' : ''}</details>
-    ${classTabs}<p class="blankbar"><button class="todo" data-blank></button></p>
+    ${classTabs}<p class="blankbar"><button class="todo" data-blank></button> <button data-naall>남은 빈칸은 미응시로 마감</button></p>
     <p class="hint">${window.firebase ? '노란 칸에 점수를 쓰고 아래 <b>[저장하기]</b>를 누르세요. 다른 화면으로 가도 저장됩니다.' : '노란 칸에 점수를 쓰면 바로 저장됩니다.'} Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
     ${pickBar()}
     <table class="list entry"><tr><th><label><input type="checkbox" id="pickall"> 이름</label></th>${e.cls ? '<th>학년</th>' : ''}${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${stats(e).useSum ? '총점' : '평균'}</th><th>석차</th><th></th></tr>
     ${room.map((s, r) => { const gkey = (classOf(s) || {}).key || '-'; const hidden = foldable && (view.efold || {})[gkey]; return `${head(s)}<tr data-sid="${s.id}" data-g="${esc(gkey)}"${hidden ? ' style="display:none"' : ''}${isOutIn(e, s.id) ? ' class="outrow"' : ''}><td><label><input type="checkbox" class="pick" ${(view.pick || {})[s.id] ? 'checked' : ''}> ${esc(s.name)}</label>${isOutIn(e, s.id) ? ' <em class="out">퇴원</em>' : s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : isNewIn(s, e) ? ' <em class="new">신입</em>' : ''}</td>
       ${e.cls ? `<td>${gradeLabel(s.grade)}</td>` : ''}
-      ${e.subjects.map((_, i) => `<td><input class="score num" inputmode="decimal" data-r="${r}" data-i="${i}" value="${(e.scores[s.id] || [])[i] ?? ''}" placeholder="입력"></td>`).join('')}
-      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-show="${s.id}">미리보기</button> <button data-png="${s.id}">이미지</button> <button data-pdf="${s.id}">PDF</button> ${e.cls ? `<button data-out="${s.id}" class="${isOutIn(e, s.id) ? 'undo' : 'outbtn'}">${isOutIn(e, s.id) ? '퇴원 취소' : '퇴원'}</button>` : ''}</td></tr>`; }).join('')}
+      ${e.subjects.map((_, i) => `<td><input class="score num" inputmode="decimal" data-r="${r}" data-i="${i}" value="${(e.scores[s.id] || [])[i] ?? ''}" placeholder="${naOf(e, s) || '입력'}"></td>`).join('')}
+      <td class="v"></td><td class="rk"></td><td style="white-space:nowrap"><button data-na="${s.id}" class="nabtn${naOf(e, s) ? ' on' : ''}">${naOf(e, s) || '미응시 표시'}</button> <button data-show="${s.id}">미리보기</button> <button data-png="${s.id}">이미지</button> <button data-pdf="${s.id}">PDF</button> ${e.cls ? `<button data-out="${s.id}" class="${isOutIn(e, s.id) ? 'undo' : 'outbtn'}">${isOutIn(e, s.id) ? '퇴원 취소' : '퇴원'}</button>` : ''}</td></tr>`; }).join('')}
     <tr class="foot"><td colspan="${e.cls ? 2 : 1}">${e.cls ? '반' : '학년'} 평균</td>${e.subjects.map((_, i) => `<td class="avg" data-i="${i}"></td>`).join('')}<td colspan="3" class="n"></td></tr></table>
     ${pickBar()}
     <details class="fold"><summary>${window.ME ? '공지사항' : '학생 추가 · 공지사항'}</summary>
@@ -776,7 +782,26 @@ function refresh() {
   picked();
 }
 
-const emptyBoxes = () => [...document.querySelectorAll('.entry input.score')].filter(x => x.value.trim() === '');
+const emptyBoxes = () => [...document.querySelectorAll('.entry input.score')].filter(x => x.value.trim() === '' && !x.closest('tr').querySelector('.nabtn.on'));
+/* 점수가 없는 까닭: 결석·합류 전·미응시. 시험 뒤에 온 학생은 저절로 '합류 전'. 손으로 지우면 '' 로 남아 다시 붙지 않는다 */
+const naOf = (e, s) => e.na && e.na[s.id] !== undefined ? e.na[s.id] : s.joined && s.joined > e.date && !nums(e.scores[s.id] || []).length ? '합류 전' : '';
+document.addEventListener('click', ev => {
+  const one = ev.target.closest && ev.target.closest('[data-na]'), all = ev.target.closest && ev.target.closest('[data-naall]');
+  if (!one && !all) return;
+  const e = db.exams.find(x => x.id === view.exam);
+  if (!e) return;
+  e.na = { ...(e.na || {}) };
+  if (one) {
+    const s = db.students[one.dataset.na], steps = ['', '결석', '합류 전', '미응시'];
+    e.na[s.id] = steps[(steps.indexOf(naOf(e, s)) + 1) % steps.length];
+  } else {
+    const ids = [...new Set(emptyBoxes().map(x => x.closest('tr').dataset.sid))].filter(id => !nums(e.scores[id] || []).length);
+    if (!ids.length || !confirm(`점수가 하나도 없는 ${ids.length}명을 '미응시'로 표시할까요? 점수를 넣으면 그대로 저장됩니다.`)) return;
+    ids.forEach(id => { e.na[id] = '미응시'; });
+  }
+  save();
+  render();
+});
 
 /* 성적표를 받을 학생: 체크한 사람, 없으면 지금 화면에 보이는 전체 */
 function targets() {
@@ -814,6 +839,26 @@ function setScore(input) {
   save();
   refresh();
 }
+
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('[data-tedit]');
+  if (!b) return;
+  view.tedit = view.tedit === b.dataset.tedit ? null : b.dataset.tedit;
+  render();
+});
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (!t.dataset || !t.dataset.te) return;
+  const [id, sid, i] = t.dataset.te.split('|'), e = db.exams.find(x => x.id === id);
+  const v = t.value.trim() === '' ? null : Number(t.value);
+  const bad = v != null && (!isFinite(v) || v < 0 || v > e.subjects[+i].max);
+  t.classList.toggle('bad', bad);
+  if (bad) return;
+  const cur = e.scores[sid] || e.subjects.map(() => null);
+  cur[+i] = v;
+  e.scores[sid] = cur;
+  save();
+});
 
 function showReports(ids, e = db.exams.find(x => x.id === view.exam)) {
   const st = stats(e);

@@ -901,3 +901,10 @@ table.as-ct tr.hist td:first-child small { display: block; color: #aab4c2; font-
 
 .as-tch { display: inline-block; border-radius: 999px; padding: 1px 9px; font-weight: 700; }
 .as-all { margin-left: auto; }
+
+table.list.term tr:first-child th, table.as-ct th, table.list.entry tr:first-child th { cursor: pointer; }
+.sortmark { color: #1d4f9c; font-weight: 800; white-space: nowrap; }
+.sortrank { display: inline-block; min-width: 18px; margin-right: 6px; border-radius: 6px; background: #1d4f9c; color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
+input.tedit { width: 54px; margin: 0 2px; padding: 4px; text-align: center; }
+.teditbtn { font-size: 13px; }
+.nabtn.on { background: #fdf0d9; border-color: #e8c583; color: #8f5600; }
