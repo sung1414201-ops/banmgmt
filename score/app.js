@@ -651,10 +651,8 @@ function viewGrade() {
   const k = view.page, gs = KINDS[k].grades;
   if (!gs.includes(view.grade)) view.grade = gs[gs.length - 1];
   const n = Object.values(db.students).filter(s => s.status === '재원' && s.grade === view.grade).length;
-  const past = k === 'cho' && (window.CHO || []).length;
-  if (!past) view.sub = '';
-  const subTabs = past ? `<p class="tabs">${[['', '시험 입력'], ['past', '성적 보기']].map(([v, t]) => `<button data-sub2="${v}" class="${(view.sub || '') === v ? 'on' : ''}">${t}</button>`).join('')}</p>` : '';
-  if (view.sub === 'past') return `<h2>${KINDS[k].label}</h2>${subTabs}${viewChoPast()}`;
+  const subTabs = true ? `<p class="tabs">${[['', '시험 입력'], ['past', '성적 보기']].map(([v, t]) => `<button data-sub2="${v}" class="${(view.sub || '') === v ? 'on' : ''}">${t}</button>`).join('')}</p>` : '';
+  if (view.sub === 'past') return `<h2>${KINDS[k].label}</h2>${subTabs}${viewScores(k, gs)}${k === 'cho' ? viewChoPast() : ''}`;
   return `<h2>${KINDS[k].label}</h2>${subTabs}
     ${roundBox(k, gs)}
     <details class="fold"><summary>지난 시험 목록 (학년별)</summary>
@@ -678,10 +676,10 @@ function roundBox(k, gs) {
   const [yy, mm] = month.split('-').map(Number);
   const choHere = k === 'cho' && (window.CHO || []).some(g => g.y === yy && g.m === mm);
   return `<p class="stepper"><label>시험 보는 달 <input type="month" id="gm" value="${month}"></label>
-      <button class="primary" data-newall="${k}">전 학년 시험 만들기</button>${choHere ? '<button data-fillcho="1">📥 지난 기록으로 채우기</button>' : ''}</p>
+      ${window.ME ? '' : `<button class="primary" data-newall="${k}">전 학년 시험 만들기</button>${choHere ? '<button data-fillcho="1">📥 지난 기록으로 채우기</button>' : ''}`}</p>
     <table class="list check round"><tr><th>학년</th><th>재원</th><th>입력</th><th></th></tr>${rows}</table>
     <p class="hint">노란 [입력하기] 버튼을 누르면 반별 순서로 입력 화면이 열립니다. 이미 만든 학년은 다시 만들지 않습니다.</p>
-    ${choHere ? '<p class="hint">[📥 지난 기록으로 채우기]는 엑셀로 모은 지난 기록(지난 기록 보기 탭)을 이 시험에 옮겨, 학생별 그래프 성적표가 나오게 합니다. 이미 입력된 칸은 안 건드리고 빈 칸만 채웁니다.</p>' : ''}`;
+    ${choHere && !window.ME ? '<p class="hint">[📥 지난 기록으로 채우기]는 엑셀로 모은 지난 기록(지난 기록 보기 탭)을 이 시험에 옮겨, 학생별 그래프 성적표가 나오게 합니다. 이미 입력된 칸은 안 건드리고 빈 칸만 채웁니다.</p>' : ''}`;
 }
 
 const pickBar = () => `<div class="pickbar"><b>성적표</b> <span class="pickedinfo"></span>

@@ -23,6 +23,25 @@ function viewChoPast() {
     <div class="pastgrid">${mine.filter(g => g.y * 100 + g.m === view.om).map(choTable).join('')}</div></div>`;
 }
 
+/* 성적 보기: 이 사이트에 입력된 모의고사 점수(초등·중등). 내 반 학생이 위, 그다음 합계순. 2026-12-19 */
+function viewScores(k, gs) {
+  const me = teacher || window.ME || '';
+  const list = db.exams.filter(e => e.kind === k && e.grade === view.grade && scored(e)).sort((a, b) => b.date.localeCompare(a.date));
+  const tabs = `<p class="tabs">${gs.map(g => `<button data-grade="${g}" class="${g === view.grade ? 'on' : ''}">${gradeLabel(g)}</button>`).join('')}</p>`;
+  const table = e => {
+    const rows = Object.entries(e.scores).filter(([, v]) => nums(v).length).map(([id, v]) => {
+      const s = db.students[id], c = s && mainClass(db, s);
+      return { s, c, v, sum: nums(v).reduce((a, x) => a + +x, 0), mine: !!(me && c && teaches(db, c, me)) };
+    }).filter(r => r.s).sort((a, b) => (b.mine - a.mine) || (b.sum - a.sum));
+    const avg = i => { const x = rows.map(r => r.v[i]).filter(n => n != null && n !== '').map(Number); return x.length ? f1(x.reduce((a, b) => a + b, 0) / x.length) : ''; };
+    const many = e.subjects.length > 1;
+    return `<table class="list term"><tr><th>이름</th><th>반</th>${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}${many ? '<th>합계</th>' : ''}</tr>
+      ${rows.map(r => `<tr${r.mine ? ' class="mine"' : ''}><td>${esc(r.s.name)}</td><td>${r.c ? esc(classLabel(r.c)) : ''}</td>${e.subjects.map((s, i) => `<td>${r.v[i] == null || r.v[i] === '' ? '' : f0(+r.v[i])}</td>`).join('')}${many ? `<td>${f0(r.sum)}</td>` : ''}</tr>`).join('')}
+      <tr class="foot"><td>평균</td><td></td>${e.subjects.map((s, i) => `<td>${avg(i)}</td>`).join('')}${many ? '<td></td>' : ''}</tr></table>`;
+  };
+  return `${tabs}${list.length ? list.map((e, i) => `<details class="fold"${i ? '' : ' open'}><summary>${esc(e.date)} <small>${scored(e)}명</small></summary>${table(e)}</details>`).join('') : '<p class="empty">이 학년에 입력된 점수가 아직 없습니다.</p>'}`;
+}
+
 const choSum = row => row.slice(1).reduce((a, x) => a + (x || 0), 0);
 const choAvg = (g, i) => {
   const v = g.rows.map(r => r[i + 1]).filter(x => x != null);

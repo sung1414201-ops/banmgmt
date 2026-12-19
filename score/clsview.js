@@ -245,3 +245,42 @@ document.addEventListener('toggle', ev => {
 }, true);
 /* 반 설정을 고치면 창 안의 값도 새로 그린다 */
 document.addEventListener('change', ev => { if (ev.target.closest && ev.target.closest('#popwin [data-course]')) setTimeout(paintPop, 50); });
+
+/* 휴대폰(600px 미만): 반을 고른 뒤에는 반 목록을 [반 고르기] 버튼으로 접는다. 넓은 화면은 그대로. 2026-12-19 */
+function foldClassList() {
+  document.querySelectorAll('#app .cols').forEach(cols => {
+    if (cols.previousElementSibling && cols.previousElementSibling.classList.contains('pickcls')) return;
+    const on = cols.querySelector('aside button.on[data-cls], aside button.cls.on');
+    if (!on) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pickcls'; b.textContent = '☰ 반 고르기 ▾';
+    b.onclick = ev => { ev.stopPropagation(); const open = cols.classList.toggle('listopen'); cols.classList.toggle('listfold', !open); b.textContent = open ? '☰ 반 목록 닫기 ▴' : '☰ 반 고르기 ▾'; };
+    cols.classList.add('listfold');
+    cols.before(b);
+  });
+}
+/* 옆으로 넘치는 성적표에는 ◀ ▶ (마우스만 쓰는 컴퓨터에서 회차 넘기기) */
+function tableArrows() {
+  document.querySelectorAll('#app table.list.term').forEach(t => {
+    const has = t.previousElementSibling && t.previousElementSibling.classList.contains('tarrows');
+    const box = t.scrollWidth > t.clientWidth + 2 ? t : t.parentElement;
+    const over = t.clientWidth > 0 && box.scrollWidth > box.clientWidth + 2;
+    if (!over || has) return;
+    const p = document.createElement('p');
+    p.className = 'tarrows';
+    [['◀ 앞 회차', -1], ['다음 회차 ▶', 1]].forEach(([label, dir]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.onclick = ev => { ev.stopPropagation(); box.scrollBy({ left: dir * Math.max(160, box.clientWidth * .6), behavior: 'smooth' }); };
+      p.append(b);
+    });
+    t.before(p);
+  });
+}
+if (typeof document !== 'undefined') {
+  let timer = 0;
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { foldClassList(); tableArrows(); }, 30); };
+  new MutationObserver(later).observe(document.getElementById('app'), { childList: true, subtree: true });
+  document.addEventListener('toggle', later, true);
+  addEventListener('resize', later);
+}

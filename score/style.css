@@ -963,3 +963,13 @@ body.popped { overflow: hidden; }
 @media print { #popwin { display: none; } }
 em.days { display: inline-block; width: auto; }
 #app h2 button[data-pop] { font-size: 13px; font-weight: 400; min-height: 40px; vertical-align: middle; }
+/* 휴대폰 반 목록 접기 · 표 좌우 이동(2026-12-19) */
+#app .pickcls { display: none; }
+.tarrows { display: flex; justify-content: flex-end; gap: 6px; margin: 4px 0; }
+#app .tarrows button { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+#app tr.mine td:first-child { font-weight: bold; box-shadow: inset 3px 0 #1968b3; }
+@media screen and (max-width: 599px) {
+  #app .pickcls { display: block; width: 100%; min-height: 44px; margin: 0 0 8px; text-align: left; font-weight: bold; }
+  #app .cols.listfold aside { display: none; }
+  #app .cols.listopen aside { max-height: 60vh; }
+}
