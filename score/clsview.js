@@ -148,17 +148,20 @@ function historyTab(c, field, name) {
 }
 
 /* 범위의 마지막 단원이 진도(업무보고)·계획에 나오는지. 낱말 대조라 확실하지 않으면 '확인 필요' */
-function rangeMark(c, range, deep) {
+const flatUnit = t => squash(t).replace(/[,·ㆍ]/g, '');
+function rangeMark(c, range, subject) {
+  const deep = /심화/.test(subject), course = String(subject).replace(/심화|기본|\s/g, '');
   const tail = String(range).replace(/\([^)]*\)/g, ' ').split(/[~∼〜]/).pop().replace(/^\s*\d+\s*[.．]\s*/, '');
   const unit = squash(tail);
   if (unit.length < 2) return ['ask', '확인 필요'];
-  const words = UNIT_WORDS[unit] || [unit];
-  const hit = text => words.some(w => squash(text).includes(w));
+  const words = (UNIT_WORDS[unit] || [unit]).map(flatUnit);
+  const hit = text => words.some(w => flatUnit(text).includes(w));
   const done = datesOf(c.key).some(d => d <= today() && PARTS.some(([part]) => (part === 'adv') === deep && hit(lessonOf(c.key + '||' + d, part).progress)))
     || (window.LESSONS || []).some(l => db.classes[l.cls] && db.classes[l.cls].gid === c.gid && l.date <= today() && (l.part === 'adv') === deep && hit(l.progress));
   if (done) return ['ok', '✓ 수업함'];
   if (!planData) return ['ask', '확인 필요'];
-  const plans = plansOf(c);
+  /* 그 과정의 계획서가 있을 때만 '안 보임'을 말한다. 다른 과정 계획서로 판단하지 않는다 */
+  const plans = plansOf(c).filter(p => course && planCourse(p.course).includes(course));
   if (plans.some(p => p.rows.some(r => hit(r[1])))) return ['due', '△ 계획에 있음'];
   return plans.length && UNIT_WORDS[unit] ? ['no', '✕ 계획에 안 보임'] : ['ask', '확인 필요'];
 }
@@ -168,7 +171,7 @@ function markRanges(box, c) {
   if (!table) return;
   [...table.rows].forEach(tr => {
     if (tr.querySelector('.rmark') || tr.cells.length < 3) return;
-    const [kind, mark] = rangeMark(c, tr.cells[2].textContent, /심화/.test(tr.cells[1].textContent));
+    const [kind, mark] = rangeMark(c, tr.cells[2].textContent, tr.cells[1].textContent);
     tr.insertAdjacentHTML('beforeend', `<td><em class="rmark ${kind}">${mark}</em></td>`);
   });
 }
