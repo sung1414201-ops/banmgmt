@@ -43,7 +43,7 @@ function asTile(key, headHtml, subHtml, bodyHtml) {
 }
 /* rows: [{name, rank, n, cols:[점수|null, ...]}], cols: 그 열들의 제목
    hist: 같은 시험지 버전의 역대 평균 한 줄을 평균 아래 덧붙일 때 [{avg,n}|null, ...] (열 순서는 cols와 같음) */
-function asTable(cols, rows, hist) {
+function asTable(cols, rows, hist, daechi) {
   if (!rows.length) return '<p class="empty">점수가 없습니다.</p>';
   const avgCols = cols.map((_, i) => mean(rows.map(r => r.cols[i]).filter(v => v != null)));
   const cell = (v, i) => `<td class="sc${v != null && avgCols[i] != null && v < avgCols[i] ? ' low' : ''}">${v == null ? '-' : f1(v)}</td>`;
@@ -52,7 +52,8 @@ function asTable(cols, rows, hist) {
   return `<table class="as-ct"><tr><th>이름</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr>
     ${rows.map(r => `<tr><td>${esc(r.name)}${r.rank ? `<span class="as-rk">${r.rank}/${r.n}</span>` : ''}</td>${r.cols.map(cell).join('')}</tr>`).join('')}
     <tr class="avg"><td>평균</td>${avgCols.map(cell).join('')}</tr>
-    ${showHist ? `<tr class="hist"><td>역대평균<small>(같은 버전)</small></td>${hist.map(histCell).join('')}</tr>` : ''}</table>`;
+    ${showHist ? `<tr class="hist"><td>역대평균<small>(서초+대치)</small></td>${hist.map(histCell).join('')}</tr>` : ''}
+    ${daechi && daechi.some(Boolean) ? `<tr class="hist"><td>대치평균<small>(같은 달)</small></td>${daechi.map(histCell).join('')}</tr>` : ''}</table>`;
 }
 
 /* ---- 과정 반 타일: 학력평가·분기고사 표 + 누적모의고사는 평균만 ---- */
@@ -70,10 +71,10 @@ function classTile(c) {
     const main = vb.has ? vb : vh;
     return { name: s.name, rank: main.has ? main.rank : null, n: main.n, cols: [vh.has ? vh.value : null, vb.has ? vb.value : null] };
   }).filter(r => r.cols.some(v => v != null));
-  const hHist = hl ? verHistAvg(hl) : null, bHist = bg ? verHistAvg(bg) : null;
+  const hHist = paperAvg(hl, c), bHist = paperAvg(bg, c);
   const verSub = [hl && verTag(hl) ? `학평${verTag(hl)}` : '', bg && verTag(bg) ? `분기${verTag(bg)}` : ''].filter(Boolean).join('·');
   const sub = `${esc(c.teacher)} · ${countIn(c.key)}명${nmAvg != null ? ` · 누적 ${f1(nmAvg)}` : ''}${verSub ? ` · ${verSub}` : ''}`;
-  const body = `<p class="as-link"><button data-ascard="${esc(c.key)}">성적표 화면 →</button></p>${asTable(['학력평가', '분기고사'], rows, [hHist, bHist])}`;
+  const body = `<p class="as-link"><button data-ascard="${esc(c.key)}">성적표 화면 →</button></p>${asTable(['학력평가', '분기고사'], rows, [hHist, bHist], [paperAvg(hl, c, true), paperAvg(bg, c, true)])}`;
   return asTile('c:' + c.key, esc(classLabel(c)) + daysTag(c.key), sub, body);
 }
 
