@@ -85,7 +85,7 @@ function classCalendar(c, t) {
     cells += `<button class="${cls}" data-cday="${d}"><b>${n}</b>${num ? `<small>${num}회</small>` : ''}${tags.map(x => `<em>${esc(x)}</em>`).join('')}</button>`;
   }
   const open = view.calClosed !== c.key;
-  return `<details class="fold ccal" data-cf="cal"${open ? ' open' : ''}><summary>📅 진도 달력 <small>총 ${model.total}회</small></summary>
+  return `<details class="fold ccal" data-fold="cal"${open ? ' open' : ''}><summary>📅 진도 달력 <small>총 ${model.total}회</small></summary>
     <div class="calwrap"><div class="calbox">
       <p class="calnav"><button data-calm="${months[i - 1] || ''}"${i ? '' : ' disabled'}>◀</button><b>${y}년 ${m}월</b><button data-calm="${months[i + 1] || ''}"${i < months.length - 1 ? '' : ' disabled'}>▶</button></p>
       <div class="calgrid">${[...'월화수목금토일'].map(w => `<span class="wh">${w}</span>`).join('')}${cells}</div></div>
@@ -101,7 +101,7 @@ function scoreFold(c, t, key, title, kinds, list) {
     <td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '회차' : '새 시험'}</button></td></tr>`).join('');
   const table = done.length ? termBlock(c, done, key === 'nm' ? '누적모의고사 <small>기본 / 심화</small>' : '학력평가·분기고사 <small>기본 / 심화</small>', key !== 'nm') : '';
   const open = (view.cfold || {})[key] || (table && view.tedit && table.includes(`data-tedit="${esc(view.tedit)}"`));
-  return `<details class="fold cscore" data-cf="${key}"${open ? ' open' : ''}><summary>${title} <small>${done.length ? done.length + '회 입력' : '아직 없음'}</small></summary>
+  return `<details class="fold cscore" data-fold="${key}"${open ? ' open' : ''}><summary>${title} <small>${done.length ? done.length + '회 입력' : '아직 없음'}</small></summary>
     <table class="list slots">${rows}</table>${table}</details>`;
 }
 
@@ -239,9 +239,9 @@ addEventListener('popstate', ev => {
 addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.getElementById('popwin')) closePop(); });
 document.addEventListener('toggle', ev => {
   const box = ev.target;
-  if (!box.dataset || !box.dataset.cf) return;
-  if (box.dataset.cf === 'cal') view.calClosed = box.open ? null : view.cls;
-  else (view.cfold = view.cfold || {})[box.dataset.cf] = box.open;
+  if (!box.dataset || !box.dataset.fold) return;
+  if (box.dataset.fold === 'cal') view.calClosed = box.open ? null : view.cls;
+  else (view.cfold = view.cfold || {})[box.dataset.fold] = box.open;
 }, true);
 /* 반 설정을 고치면 창 안의 값도 새로 그린다 */
 document.addEventListener('change', ev => { if (ev.target.closest && ev.target.closest('#popwin [data-course]')) setTimeout(paintPop, 50); });

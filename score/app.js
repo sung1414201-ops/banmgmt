@@ -70,14 +70,17 @@ const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
 const PAGES = [['home', '홈'], ['hub', '관리'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험범위'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['naesin', '내신 성적'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
 
 /* 맨 위 탭 개편(2026-12-17): 큰 탭 5 + 부록(시험지·정규 빠른정답) + 실장 전용. 반 화면 칸·모의고사·일정공지·성적은 위 막대에서 고른다 */
-const TOPS = [['home', '홈', ['home', 'cls', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']]];
+const TOPS = [['home', '홈', ['home']], ['cls', '담임반', ['cls', 'grow', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']]];
 const FAB_PAGES = ['hub', 'naesin', 'students', 'paper', 'ans'];
 const FAB_ITEMS = [['naesin', '📊', '내신 성적'], ['students', '🧑‍🎓', '학생별 기록'], ['paper', '📝', '시험범위'], ['ans', '⚡', '정규 빠른정답']];
 const SIDE = [['mf', '📥', '매쏠로지 가져오기'], ['backup', '💾', '백업'], ['check', '👑', '간부 관리']];
 const sideItems = () => SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf', 'backup'].includes(k) ? !window.ME : true);
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
-  if (['cls', 'card', 'att'].includes(p)) return mk([['cls', '성적'], ['card', '성적표'], ['att', '출석부']]);
+  if (['cls', 'grow', 'card', 'att'].includes(p)) {   // 담임반: 고른 반의 성적·성적표·출석부, 반이 골라져 있으면 그 반 문자로 바로
+    const bar = mk([['cls', '성적·기록'], ['grow', '📈 성장 그래프'], ['card', '성적표'], ['att', '출석부']]);
+    return view.cls ? bar.replace('</p>', `<button data-tomsg="${esc(view.cls)}">💬 문자</button></p>`) : bar;
+  }
   if (['cho', 'jung'].includes(p)) return mk([['cho', '초등모의'], ['jung', '중등모의']]);
   if (['cal', 'board'].includes(p)) return mk([['cal', '월간 일정'], ['board', '공지']]);
   if (['naesin', 'students', 'paper', 'ans'].includes(p)) return mk([['naesin', '내신 성적'], ['students', '학생별 기록'], ['paper', '시험범위'], ['ans', '정규 빠른정답']]);
@@ -87,7 +90,7 @@ function subBar() {
 /* 뒤로가기(폰 뒤로가기·브라우저 ←·선생님 줄의 [‹ 뒤로]): 화면이 바뀔 때마다 기록에 남기고, 돌아오면 그 화면을 다시 그린다. 2026-12-16 */
 var navKey = null, navDepth = 0, navRestoring = false;
 function keepNav() {
-  const key = [view.page, view.prog, view.sel, view.cls, view.exam, view.student, view.grade, view.mtab, teacher].map(v => v == null ? '' : String(v)).join('|');
+  const key = [view.page, view.prog, view.sel, view.cls, view.exam, view.student, view.grade, view.mtab, view.gstu, teacher].map(v => v == null ? '' : String(v)).join('|');
   if (key === navKey) return;
   const state = () => ({ v: JSON.parse(JSON.stringify(view)), t: teacher, n: navDepth });
   if (navKey === null || navRestoring) history.replaceState(state(), '');
@@ -132,6 +135,7 @@ function nav() {
     : `<b>${esc(label(me))}</b>`) + `<button data-goback class="goback" ${navDepth ? '' : 'disabled'}>‹ 뒤로</button>`;
 }
 
+let lastPopKey = '';
 function render() {
   if (window.ME && ['mf', 'backup'].includes(view.page)) view.page = 'home';
   nav();
@@ -149,6 +153,7 @@ function render() {
   else if (view.page === 'att') h = viewAtt();
   else if (view.page === 'ans') h = viewAns();
   else if (view.page === 'card') h = viewCard();
+  else if (view.page === 'grow') h = viewGrow();
   else if (view.page === 'check' && canCheck()) h = viewCheck();
   else if (view.page === 'cal') h = viewCal();
   else if (view.page === 'board') h = viewBoard();
@@ -156,6 +161,10 @@ function render() {
   else if (['cho', 'jung'].includes(view.page)) h = viewGrade();
   else h = viewClass();
   $('#app').innerHTML = banner + subBar() + h;
+  /* 문자·담임반 화면은 다른 화면이나 다른 반으로 바뀔 때 뾰로롱 (같은 화면에서 누르는 것은 그대로). 2026-12-19 */
+  const popKey = ['cls', 'grow', 'card', 'att', 'msg'].includes(view.page) && !view.exam ? view.page + '|' + (view.cls || '') : '';
+  if (popKey && popKey !== lastPopKey) view.pop = true;
+  lastPopKey = popKey;
   if (view.pop) {   // 관리 카드를 눌러 열린 화면은 뾰로롱 하고 나타난다
     const el = $('#app'); view.pop = false;
     el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
@@ -622,6 +631,14 @@ function termBlock(c, done, title, withTotal) {
     return i < 0 ? '' : `<input class="tedit num sv${k}" inputmode="decimal" data-te="${e.id}|${id}|${i}" value="${(e.scores[id] || [])[i] ?? ''}" placeholder="${isNamed(e) ? (k ? '심화' : '기본') : i + 1}">`;
   }).join('');
   const cellA = v => done.some(isNamed) ? pill(v) : cell(v);
+  /* 지난 분기를 볼 때는 점수 아래에 기본·심화 등수(상담용) */
+  const past = view.term && trackOf(db, c).months && view.term < termInfo(today(), trackOf(db, c).months).key;
+  const ranks = (e, id) => {
+    if (!past) return '';
+    const me = stats(e).of(id);
+    const t = me.sub.map((v, i) => v.rank && v.n > 1 ? `<span class="crk">${/심화/.test(e.subjects[i].name) ? '심' : /기본/.test(e.subjects[i].name) ? '기' : ''} ${v.rank}/${v.n}</span>` : '').join('');
+    return t ? `<small class="crks">${t}</small>` : '';
+  };
   const count = {};
   const head = done.map(e => { count[e.kind] = (count[e.kind] || 0) + 1; const tag = slotTag(e); return `<th>${KINDS[e.kind].label.replace('누적모의고사', '누적')}${e.kind === 'nm' ? ' ' + count[e.kind] + '회' : ''}<br><small>${md(e.date)}</small>${tag ? '<br>' + tag : ''}</th>`; }).join('');
   const width = Math.max(2, ...done.map(e => twoSlots(e, []).length));
@@ -631,7 +648,7 @@ function termBlock(c, done, title, withTotal) {
     return `<td>${t ? cellE(e, twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
   }).join('')}<td></td></tr>` : '';
   return `<h3>${title} <button class="teditbtn" data-tedit="${esc(title)}">${editing ? '편집 끝' : '✎ 편집'}</button></h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}${done.some(isNamed) ? '<br><span class="cs cs0">기본</span><span class="cs cs1">심화</span>' : ''}</th></tr>
-    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${editing ? editCell(e, s.id) : cellE(e, of(e, s.id))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => of(e, s.id))))}</td></tr>`; }).join('')}
+    ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${editing ? editCell(e, s.id) : cellE(e, of(e, s.id)) + ranks(e, s.id)}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => of(e, s.id))))}</td></tr>`; }).join('')}
     <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}${withTotal && typeof histRows === 'function' ? histRows(c, done) : ''}</table></div>`;
 }
 
@@ -867,7 +884,7 @@ function stuTermKey(s, ckey) {
   const mine = db.exams.filter(e => KINDS[e.kind] && tookExam(e, s.id) && !sideExam(db, e) && (!ckey || examInClass(db, e, ckey))).sort((a, b) => a.date < b.date ? -1 : 1);
   return mine.length ? termOf(mine[mine.length - 1]) : termInfo(today(), 2).key;
 }
-const studentReportButtons = s => `<p class="sturep"><button data-srep="term:${s.id}:">📄 이번 분기 성적표</button> <button data-srep="all:${s.id}:">📈 전체 분기 누적 성적표</button></p>`;
+const studentReportButtons = s => `<p class="sturep"><button data-srep="term:${s.id}:">📄 이번 분기 성적표</button> <button data-srep="all:${s.id}:">📈 전체 분기 누적 성적표</button> <button data-grow="${s.id}:">📊 성장 그래프</button></p>`;
 function showStu(mode, sid, ckey) {
   const s = db.students[sid];
   if (!s) return;
@@ -875,7 +892,7 @@ function showStu(mode, sid, ckey) {
   const html = mode === 'all' ? stuAllReport(db, s) : stuTermReport(db, s, term);
   const tab = (m, t) => `<button data-srep="${m}:${sid}:${esc(ckey || '')}" class="${m === mode ? 'primary' : ''}">${t}</button>`;
   $('#print').innerHTML = `<div class="printbar"><b>${esc(s.name)}</b> ${tab('term', '이번 분기')} ${tab('all', '전체 분기 누적')}
-    <button data-doprint>인쇄 / PDF 저장</button> <button data-sreppng="${mode}:${sid}:${esc(ckey || '')}">이미지 저장</button> <button data-closeprint>닫기</button>
+    <button data-doprint>인쇄 / PDF 저장</button> <button data-sreppng="${mode}:${sid}:${esc(ckey || '')}">이미지 저장</button> <button data-grow="${sid}:${esc(ckey || '')}">📊 성장 그래프</button> <button data-closeprint>닫기</button>
     <span>인쇄 창에서 '대상: PDF로 저장', '배경 그래픽' 켜기</span></div>` + html;
   document.title = `${s.name} ${mode === 'all' ? '전체 분기 누적' : '분기'} 성적표`;
   document.body.classList.add('previewing');
@@ -1009,7 +1026,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('click', ev => {
   if (ev.target.closest('label, input')) return;
   const t = ev.target.closest('button, tr[data-exam], tr[data-cls]');
-  if (!t || t.closest('[data-srep], [data-sreppng]')) return;   // 학생 개인 성적표 버튼은 위(showStu)에서 처리
+  if (!t || t.closest('[data-srep], [data-sreppng], [data-grow]')) return;   // 학생 개인 성적표 버튼은 위(showStu)에서 처리
   const d = t.dataset;
   const e = db.exams.find(x => x.id === view.exam);
   if (d.mytt) { showMyTimetable(d.mytt); return; }
@@ -1017,9 +1034,10 @@ document.addEventListener('click', ev => {
   if (d.page) {
     const prev = view.page;
     view = { ...view, page: d.page, exam: null, student: null, pop: prev === 'hub' || d.hub !== undefined }; notes = [];
+    if (d.page === 'cls' && t.closest('#nav')) Object.assign(view, { prog: '', sel: '', term: '' });   // 위 [담임반] 탭은 늘 이번 분기
     if (d.page === 'paper' && d.hub !== undefined) view.ps = 'range';   // 메뉴에서 열면 항상 시험범위 화면부터
     if (d.page === 'att' && view.cls) view.acls = view.cls;
-    else if (prev === 'att' && ['cls', 'card'].includes(d.page) && view.acls) view.cls = view.acls;
+    else if (prev === 'att' && ['cls', 'grow', 'card'].includes(d.page) && view.acls) view.cls = view.acls;
   }
   else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: d.pick || (t.classList.contains('qarrow') ? view.cls : null), exam: null, cg: '' }; notes = []; }   // 화살표로 옮기면 보던 반을 그대로(그 분기에도 있으면)
   else if (d.tomsg) { view = { ...view, page: 'msg', mtab: 'make', cls: d.tomsg, exam: null, back: 'cls' }; notes = []; }
@@ -1275,6 +1293,24 @@ document.addEventListener('click', ev => {
   if (!inMenu) fabClose();
   else setTimeout(fabClose, 0);
 });
+
+/* ☰·관리 메뉴는 화면에 붙어 따라오므로, 휠·손가락으로 조금 내리면 부드럽게 접는다(살짝 움직인 것은 그대로). 2026-12-19 */
+let menuY = null, menuWheel = 0;
+function menuFade() {
+  document.querySelectorAll('#fabmenu:not(.bye), #sidemenu:not(.bye)').forEach(m => { m.classList.add('bye'); setTimeout(() => m.remove(), 380); });
+  menuY = null; menuWheel = 0;
+}
+function menuMoved(wheel) {
+  if (!document.querySelector('#fabmenu:not(.bye), #sidemenu:not(.bye)')) { menuY = null; menuWheel = 0; return; }
+  if (menuY === null) menuY = scrollY;
+  menuWheel += wheel;
+  if (Math.abs(scrollY - menuY) > 90 || Math.abs(menuWheel) > 240) menuFade();
+}
+if (typeof addEventListener === 'function') {
+  addEventListener('scroll', () => menuMoved(0), { passive: true });
+  addEventListener('wheel', ev => menuMoved(ev.deltaY), { passive: true });
+  addEventListener('click', () => { menuY = document.querySelector('#fabmenu, #sidemenu') ? scrollY : null; menuWheel = 0; });
+}
 
 /* 오른쪽 끝 '관리' 버튼(매쏠로지 가져오기·백업·간부 관리를 한데 모음, 2026-12-18 실장 지시) — ☰ 메뉴와 같은 뾰로롱 방식 */
 function sideClose() { const m = document.getElementById('sidemenu'); if (m) m.remove(); }

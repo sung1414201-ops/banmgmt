@@ -51,7 +51,7 @@ function viewAvg() {
 }
 
 document.addEventListener('click', ev => {
-  const b = ev.target.closest('[data-pf],[data-pc],[data-pk]');
+  const b = ev.target.closest('button[data-pf],button[data-pc],button[data-pk]');
   if (!b) return;
   Object.assign(view, b.dataset);
   render();

@@ -19,6 +19,10 @@ function histExams(db, s, key) {
     .sort((a, b) => a.date < b.date ? -1 : 1);
 }
 
+/* 상담용 등수: 그 시험(반 시험이면 반, 학년 시험이면 학년)을 본 사람 중 몇 등. 혼자 본 시험은 적지 않는다. 2026-12-19 */
+const rankTag = v => v.rank && v.n > 1 ? ` <em class="rk2">${v.rank}/${v.n}등</em>` : '';
+const scoreWithRank = (e, me) => me.sub.map((v, i) => v.score == null ? '' : `${esc(e.subjects[i].name)} <b>${f0(v.score)}</b>${rankTag(v)}${v.avg != null ? ` <small>(평균 ${f0(v.avg)})</small>` : ''}`).filter(Boolean).join(' · ');
+
 /* 학생 화면: 분기별로 반 이름(그 분기 이름)과 그때 본 시험 */
 function histStudentHtml(db, s) {
   const rows = histStudent(s.key);
@@ -28,10 +32,9 @@ function histStudentHtml(db, s) {
     const names = r.classes.map(c => `${esc(c.name)} <small>${esc(c.teacher)}</small>`).join(' · ');
     const moved = prev && prev.classes.map(c => c.name).join() !== r.classes.map(c => c.name).join() ? ' <span class="moved">반 변경</span>' : '';
     const ex = histExams(db, s, r.key).map(e => {
-      const me = stats(e).of(s.id);
-      return `${e.date.slice(5)} ${KINDS[e.kind].label} ${f1(me.value)}`;
+      return `${esc(e.date.slice(5))} ${esc(KINDS[e.kind].label)} — ${scoreWithRank(e, stats(e).of(s.id))}`;
     });
-    return `<tr><td>${r.label}</td><td>${names}${moved}</td><td>${ex.length ? ex.map(esc).join('<br>') : '<small>기록 없음</small>'}</td></tr>`;
+    return `<tr><td>${r.label}</td><td>${names}${moved}</td><td>${ex.length ? ex.join('<br>') : '<small>기록 없음</small>'}</td></tr>`;
   }).join('');
   return `<h3>분기별 반·기록 <small>개강명단 기준(서초)</small></h3><table class="list hist"><tr><th>분기</th><th>그때 반(담임)</th><th>그 분기 시험</th></tr>${body}</table>`;
 }
@@ -283,7 +286,7 @@ function histKidsHtml(db, c) {
       const t = terms[k], label = histTermLabel(k).replace(/^\d{4}년 /, '');
       const list = t.exams.sort((a, b) => (a.date < b.date ? -1 : 1)).map(e => {
         const me = stats(e).of(s.id), x = db.classes[e.cls];
-        const sc = me.sub.map((v, i) => v.score == null ? '' : `${esc(e.subjects[i].name)} <b>${f0(v.score)}</b>${v.avg != null ? `<small>(평균 ${f0(v.avg)})</small>` : ''}`).filter(Boolean).join(' · ');
+        const sc = scoreWithRank(e, me);
         return `<li>${md(e.date)} ${esc(KINDS[e.kind].label)}${x ? ` <small>(${esc(classLabel(x))}${x.teacher ? ' ' + esc(x.teacher) : ''})</small>` : ''} — ${sc}</li>`;
       }).join('');
       const names = t.names.length ? t.names.join(' · ') : (t.extra || []).join(' · ') + ' <small>(시험 기준)</small>';
@@ -291,7 +294,7 @@ function histKidsHtml(db, c) {
     }).join('');
     return `<details class="kid"><summary><b>${esc(s.name)}</b>${isNew ? ' <span class="moved">새로 옴</span>' : ''} <small>${chain.length ? chain.slice(0, 4).join(' ← ') + (chain.length > 4 ? ' …' : '') : '지난 기록 없음'}</small></summary>${body ? `<table class="list hist"><tr><th>분기</th><th>그때 반(담임)</th><th>그 분기 시험·점수</th></tr>${body}</table>` : '<p class="empty">지난 분기 기록이 없습니다.</p>'}</details>`;
   }).join('');
-  return `<details class="fold kids"${view.kidsOpen ? ' open' : ''} data-kids="1"><summary>👥 우리 반 학생 지난 기록 <small>${kids.length}명${fresh ? ` · 새로 온 학생 ${fresh}명` : ''} · 이름을 누르면 분기별 그때 반·시험 점수</small></summary>${rows}</details>`;
+  return `<details class="fold kids"${view.kidsOpen ? ' open' : ''} data-kids="1"><summary>👥 우리 반 학생 지난 기록 <small>${kids.length}명${fresh ? ` · 새로 온 학생 ${fresh}명` : ''} · 이름을 누르면 분기별 그때 반·시험 점수·등수</small></summary>${rows}</details>`;
 }
 
 /* 펼친 상태는 다시 그려도 그대로 */

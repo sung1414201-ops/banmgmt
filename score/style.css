@@ -599,6 +599,9 @@ table.hist td, table.hist th { vertical-align: top; font-size: 13px; }
 ul.kidex { margin: 0; padding-left: 16px; }
 ul.kidex li { margin: 2px 0; }
 ul.kidex small { color: #889; }
+.rk2 { font-style: normal; font-size: 12px; font-weight: 700; color: #7a4a00; background: #fff1d6; border-radius: 6px; padding: 0 5px; white-space: nowrap; }
+.crks { display: block; white-space: nowrap; color: #7a4a00; font-size: 11px; margin-top: 2px; }
+.crk + .crk { margin-left: 6px; }
 .moved { background: #fde8d8; color: #b4501a; border-radius: 4px; padding: 0 5px; font-size: 11px; margin-left: 4px; }
 
 .histlist{margin:4px 0 8px 18px;padding:0;font-size:13px;line-height:1.7}.histlist li{margin:0}.hist-note{margin:6px 0}
@@ -897,6 +900,7 @@ table.as-ct tr.hist td:first-child small { display: block; color: #aab4c2; font-
 #fabmenu small, #sidemenu small { font-size: 12px; color: #3b4a60; white-space: normal; text-align: center; line-height: 1.2; word-break: keep-all; }
 @keyframes fabbox { 0% { transform: scale(.3); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes fabin { 0% { transform: scale(0) translateY(-14px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+#fabmenu.bye, #sidemenu.bye { opacity: 0; transform: translateY(-10px) scale(.94); transition: opacity .35s ease, transform .35s ease; animation: none; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { #fabmenu, #fabmenu button, #sidemenu, #sidemenu button { animation: none; } }
 
 .as-tch { display: inline-block; border-radius: 999px; padding: 1px 9px; font-weight: 700; }
@@ -937,8 +941,8 @@ input.tedit { width: 54px; margin: 0 2px; padding: 4px; text-align: center; }
 tr.foot.hist td { color: #556; font-size: 12px; }
 #popwin { position: fixed; inset: 0; z-index: 60; background: #0b1a2e66; display: flex; align-items: center; justify-content: center; }
 body.popped { overflow: hidden; }
-#popwin .popbox { display: flex; flex-direction: column; width: min(860px, 94vw); max-height: 90vh; background: #fff; border-radius: 16px; box-shadow: 0 12px 40px #0005; animation: popin .18s ease-out; }
-@keyframes popin { from { transform: scale(.94); opacity: 0; } }
+#popwin .popbox { display: flex; flex-direction: column; width: min(860px, 94vw); max-height: 90vh; background: #fff; border-radius: 16px; box-shadow: 0 12px 40px #0005; animation: winin .18s ease-out; }
+@keyframes winin { from { transform: scale(.94); opacity: 0; } }
 #popwin .pophead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #e3e8ee; color: #14365c; }
 #popwin .pophead button { min-width: 44px; min-height: 40px; }
 #popwin .popbody { overflow: auto; padding: 6px 16px 16px; overscroll-behavior: contain; }
@@ -972,4 +976,16 @@ em.days { display: inline-block; width: auto; }
   #app .pickcls { display: block; width: 100%; min-height: 44px; margin: 0 0 8px; text-align: left; font-weight: bold; }
   #app .cols.listfold aside { display: none; }
   #app .cols.listopen aside { max-height: 60vh; }
+}
+
+/* 성장 그래프 · 좁은 휴대폰 위 탭 (2026-12-19) */
+.growbox { background: #fff; border: 1px solid #d5dbe6; border-radius: 18px; box-shadow: 0 6px 20px #14365c14; overflow: hidden; max-width: 1000px; }
+.growbox svg { display: block; width: 100%; height: auto; }
+.growkids { display: flex; flex-wrap: wrap; gap: 6px; }
+.growbtns { margin: 10px 0; }
+@media (max-width: 430px) {
+  #nav { padding: 0 6px; gap: 0; }
+  #nav button { padding: 6px 7px; font-size: 13px; }
+  #nav .fab { width: 32px; height: 32px; margin-left: 2px; }
+  #nav .fab.navfab { margin-left: auto; font-size: 11px; }
 }

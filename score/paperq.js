@@ -72,8 +72,8 @@ async function pqFetch() {
   return data;
 }
 function pqLoad() {
-  if (PQ || pqWait) return;
-  pqWait = pqFetch().then(d => { PQ = d; pqState = d ? '' : 'none'; }, () => { pqState = 'error'; })
+  if (PQ || pqWait || pqState === 'none' || pqState === 'error') return;   // 자료가 없거나 실패하면 다시 그릴 때마다 되읽지 않는다(계속 다시 그려지던 것, 2026-12-19)
+  pqWait = pqFetch().then(d => { PQ = d; pqState = d ? '' : 'none'; }, () => { pqState = 'error'; setTimeout(() => { if (pqState === 'error') pqState = ''; }, 60000); })
     .finally(() => { pqWait = null; if (view.page === 'paper') render(); else pqPaint(); });
 }
 /* 실장: 시험지 분석 파일 올리기 */
