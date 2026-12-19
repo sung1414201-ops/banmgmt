@@ -532,20 +532,10 @@ function classPage(c) {
     [c, ...sameCourse(c)].forEach(o => db.exams.filter(e => examInClass(db, e, o.key)).forEach(e => { const x = termInfo(e.date, months); terms[x.key] = x.label; }));
     if (!terms[view.term]) view.term = now.key;
   }
-  const kinds = TABS.find(x => x[0] === view.tab)[2].filter(k => t.kinds.includes(k));
-  const list = (months ? all.filter(e => termInfo(e.date, months).key === view.term) : all).filter(e => kinds.includes(e.kind)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const room = countIn(c.key);
-  const course = window.ME ? `<p class="hint">기본 ${esc(t.basic || '-')}${t.deep ? ' · 심화 ' + esc(t.deep) : ''}</p>` : `<div class="course">
-      <label>기본 <input data-course="basic" value="${esc(t.basic)}" placeholder="범위"></label>
-      <label>심화 <input data-course="deep" value="${esc(t.deep)}" placeholder="없음"></label>
-      <label>심화 담당 <input data-course="deepTeacher" value="${esc(deepTeachers(db, c).join(', '))}" placeholder="담임과 같으면 비움"></label>
-      <label>분기 <select data-course="months">${[[2, '두 달'], [3, '석 달'], [0, '구분 없음']].map(([v, l]) => `<option value="${v}" ${v === t.months ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <span class="hint">반 이름에서 추측한 값입니다. 다르면 고쳐 주세요.</span></div>`;
-  const tabs = months ? `<p class="terms">${Object.keys(terms).sort().map(k => `<button data-term="${k}" class="${k === view.term ? 'on' : ''}">${terms[k]}</button>`).join(' ')}</p>` : '';
-  const slots = `<p class="tabs">${TABS.map(([k, l]) => `<button data-tab="${k}" class="${k === view.tab ? 'on' : ''}">${l}</button>`).join('')}</p><table class="list slots">${kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${
-      list.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'
-    }</td><td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '새 회차' : '새 시험'} 점수 넣기</button></td></tr>`).join('')}</table>`;
-  return `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · ${t.group} · ${room}명</small> <button class="tomsg" data-tomsg="${esc(c.key)}">💬 이 반 문자 보내기</button></h2>${timetableLine(c, t)}${typeof histChain === 'function' ? histChain(c) : ''}${rangeBox(c)}${planFold(c)}${course}${tabs}${typeof histTermNote === 'function' ? histTermNote(c, months) : ''}${slots}${termTable(c, list)}${typeof histKidsHtml === 'function' ? histKidsHtml(db, c) : ''}${typeof histPastHtml === 'function' ? histPastHtml(db, c) : ''}${peerTables(c, kinds)}${lessonList(c)}`;
+  const shown = list => (months ? list.filter(e => termInfo(e.date, months).key === view.term) : list).slice().sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
+  const mine = shown(all);
+  return `${classHead(c, t, terms, room)}${timetableLine(c, t)}${typeof histTermNote === 'function' ? histTermNote(c, months) : ''}${classCalendar(c, t)}${scoreFold(c, t, 'nm', '📗 누적모의고사', t.kinds.filter(k => k === 'nm'), mine)}${scoreFold(c, t, 'ex', '📘 학력평가·분기고사', t.kinds.filter(k => k !== 'nm'), mine)}${typeof histKidsHtml === 'function' ? histKidsHtml(db, c) : ''}${typeof histPastHtml === 'function' ? histPastHtml(db, c) : ''}${peerTables(c, t.kinds)}`;
 }
 
 /* 시간표 기준 담당. 담임이 아닌 선생님이 기본을 맡는 반은 목록에도 적는다 */
@@ -642,7 +632,7 @@ function termBlock(c, done, title, withTotal) {
   }).join('')}<td></td></tr>` : '';
   return `<h3>${title} <button class="teditbtn" data-tedit="${esc(title)}">${editing ? '편집 끝' : '✎ 편집'}</button></h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}${done.some(isNamed) ? '<br><span class="cs cs0">기본</span><span class="cs cs1">심화</span>' : ''}</th></tr>
     ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${editing ? editCell(e, s.id) : cellE(e, of(e, s.id))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => of(e, s.id))))}</td></tr>`; }).join('')}
-    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}</table></div>`;
+    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}${withTotal && typeof histRows === 'function' ? histRows(c, done) : ''}</table></div>`;
 }
 
 /* 최근 진도: 날짜마다 기본 / 심화 한 줄씩. 같은 날짜는 한 번만 적는다 */

@@ -1,6 +1,6 @@
 /* 문자 만들기: 업무보고(진도·과제·결석) + 성적 + 특이사항(수기) + 결석생 CMS 영상.
    보내는 기능은 없다. 복사해서 선생님이 직접 보낸다. */
-const MSG = () => db.msg || (db.msg = { auto: {}, edit: {}, note: {}, absent: {}, video: {}, copied: {}, exams: {}, handName: {}, handScore: {} });
+const MSG = () => db.msg || (db.msg = { auto: {}, edit: {}, note: {}, absent: {}, video: {}, copied: {}, exams: {}, handName: {}, handScore: {}, sc: {}, mk: {} });
 const slot = name => (MSG()[name] = MSG()[name] || {});
 const PARTS = [['basic', '기본'], ['adv', '심화']];
 const FIELDS = [['teacher', '선생님'], ['course', '과정'], ['progress', '진도'], ['homework', '과제']];
@@ -183,23 +183,43 @@ function examChoices() {
 
 const chosen = () => (MSG().exams || {})[keyNow()] || [];
 
+/* 성적 넣기: 켬·끔과 탭은 반·수업일 단위라 다음 학생에게 이어진다. 한 번도 안 고른 날은 고른 것이 있으면 켬 */
+function scoreState(k) {
+  const set = slot('sc')[k] || {};
+  const used = !!((MSG().exams || {})[k] || []).length || Object.entries(slot('handScore')).some(([key, v]) => key.startsWith(k + '||') && String(v).trim());
+  return { on: set.on !== undefined ? set.on : used, tab: set.tab === 'hand' ? 'hand' : 'exam' };
+}
+
 function scoreLines(s) {
   const out = [];
+  if (!scoreState(keyNow()).on) return out;
   chosen().map(id => db.exams.find(e => e.id === id)).filter(e => e && nums(e.scores[s.id] || []).length)
     .sort((a, b) => a.date < b.date ? -1 : 1).forEach(e => {
       const me = stats(e).of(s.id);
       const day = e.date === view.date ? '' : ` (${+e.date.slice(5, 7)}/${+e.date.slice(8)} 시험)`;
-      out.push('* ' + KINDS[e.kind].label + day);
+      out.push('▸' + KINDS[e.kind].label + day);
       const ranges = e.subjects.filter(x => x.range).map(x => x.name + ' ' + x.range);
-      if (ranges.length) out.push('- 범위: ' + ranges.join(' / '));
-      out.push('- 결과: ' + e.subjects.map((x, i) => me.sub[i].score == null ? null
-        : `${x.name} ${f0(me.sub[i].score)}점 (${e.cls ? '반' : '전체'} 평균 ${f1(me.sub[i].avg)})`).filter(Boolean).join(' / '));
+      if (ranges.length) out.push('· 범위: ' + ranges.join(' / '));
+      e.subjects.forEach((x, i) => { if (me.sub[i].score != null) out.push(`· ${x.name} ${f0(me.sub[i].score)}점 (${e.cls ? '반' : '전체'} 평균 ${f1(me.sub[i].avg)})`); });
     });
   /* 화면에서 바로 쓴 점수 (성적 기록에는 남지 않고 문자에만) */
   const hand = (slot('handScore')[keyNow() + '||' + s.id] || '').trim();
-  if (hand) out.push('* ' + ((slot('handName')[keyNow()] || '').trim() || '시험 결과'), '- 결과: ' + hand);
+  if (hand) out.push('▸' + ((slot('handName')[keyNow()] || '').trim() || '시험 결과'), '· ' + hand);
   return out;
 }
+
+/* 업무보고의 ' / ' 마다 한 줄. 줄 앞에 되풀이되는 과정 이름('중2-1 기본 - ')은 제목에 있으므로 뺀다. 선생님 글은 바꾸지 않는다 */
+function itemLines(text, course, label) {
+  const key = squash(course).replace(/(기본|심화)$/, '');
+  return String(text).split(/\s+\/\s+|\n/).map(x => x.trim()).filter(Boolean).map(x => {
+    const m = x.match(/^(.{2,20}?)\s*(?:-|:)\s+(.+)$/);
+    const head = m ? squash(m[1]).replace(/(기본|심화)$/, '') : '';
+    return '· ' + (head && key && head === key && !(label === '기본' ? /심화/ : /기본/).test(m[1]) ? m[2] : x);
+  });
+}
+
+/* 결석 보강: video(영상, 기본) · direct(직접 보강 날짜·시간) · hold(안 넣음) */
+const makeupOf = (k, id) => Object.assign({ t: 'video', d: '', tm: '' }, slot('mk')[k + '||' + id]);
 
 function textFor(s, room) {
   const body = lessonText(s, room), n = noticeNow();
@@ -211,28 +231,34 @@ function lessonText(s, room) {
   if (msgKind(cls)) return personalText(s, cls);
   const d = new Date(view.date + 'T00:00:00');
   const absent = isAbsent(k, s, room);
-  const out = [`${d.getMonth() + 1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]})`, `${s.name}학생의 [${cls.name}] 수업안내`];
-  if (absent) out.push('(결석)');
+  const out = [`${d.getMonth() + 1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]}) 수업안내`, `${s.name} · ${cls.name}${absent ? ' (결석)' : ''}`];
   PARTS.forEach(([part, label]) => {
     const l = lessonOf(k, part);
     if (!hasLesson(l)) return;
-    out.push('', `[${label}]${l.course && !l.course.startsWith(label) ? ' ' + l.course : ''}`);
-    if (l.progress) out.push('■ 진도: ' + l.progress);
-    if (l.homework) out.push('■ 과제: ' + l.homework);
+    const course = String(l.course || '').trim();
+    out.push('', `■ ${label}${course && course !== label ? ` (${course})` : ''}`);
+    if (l.progress) out.push('▸진도', ...itemLines(l.progress, course, label));
+    if (l.homework) out.push('▸과제', ...itemLines(l.homework, course, label));
   });
   const sc = scoreLines(s);
-  if (sc.length) out.push('', ...sc);
-  const note = (MSG().note[k + '||' + s.id] || '').trim();
-  if (note) out.push('', note);
+  if (sc.length) out.push('', '■ 성적', ...sc);
   if (absent) {
-    const vs = videosOf(k).filter(v => v.on);
-    if (vs.length) {
-      out.push('', '* 결석 보강 영상');
-      const pw = MSG().pw !== false;
-      vs.forEach(v => out.push(`- ${v.title}${pw && v.pw ? ` (${v.pw})` : ''}`, '  ' + v.url));
-      if (pw) out.push('※ 괄호 안 숫자가 영상 비밀번호입니다.');
+    const mk = makeupOf(k, s.id);
+    if (mk.t === 'video') {
+      const vs = videosOf(k).filter(v => v.on);
+      if (vs.length) {
+        out.push('', '■ 결석 보강 영상');
+        const pw = MSG().pw !== false;
+        vs.forEach(v => out.push(`· ${v.title}${pw && v.pw ? ` (${v.pw})` : ''}`, '  ' + v.url));
+        if (pw) out.push('※ 괄호 안 숫자가 영상 비밀번호입니다.');
+      }
+    } else if (mk.t === 'direct' && mk.d) {
+      const day = new Date(mk.d + 'T00:00:00');
+      out.push('', '■ 결석 보강 (직접 보강)', `· 일시: ${day.getMonth() + 1}/${day.getDate()}(${'일월화수목금토'[day.getDay()]})${mk.tm ? ' ' + mk.tm : ''}`);
     }
   }
+  const note = (MSG().note[k + '||' + s.id] || '').trim();
+  if (note) out.push('', '■ 전달사항', note);
   return out.join('\n');
 }
 
@@ -339,23 +365,15 @@ function msgBody() {
 
   const s = view.mstu && db.students[view.mstu];
   const vids = videosOf(k);
-  const videoBox = vids.length ? `<div class="videos"><h3>결석생에게 붙일 영상 <small>체크한 것만 결석생 문자에 들어갑니다</small></h3>
-      ${s && !isAbsent(k, s, room) ? `<p class="banner">${esc(s.name)} 학생은 결석이 아니라서 아래 영상이 문자에 안 들어갑니다. <button data-m="absent">결석으로 표시</button></p>` : ''}
+  const videoBox = vids.length ? `<div class="videos"><h4>보낼 영상 <small>체크한 것만 들어갑니다 · ${vids.filter(v => v.on).length}개</small></h4>
       ${vids.map(v => `<label><input type="checkbox" data-mv="${esc(v.url)}" ${v.on ? 'checked' : ''}> ${esc(v.title)}${v.pw ? ` (${esc(v.pw)})` : ''} <a href="${esc(v.url)}" target="_blank" rel="noopener">열기</a></label>`).join('')}
       <label class="pw"><input type="checkbox" id="mpw" ${MSG().pw !== false ? 'checked' : ''}> 영상 비밀번호(괄호 숫자)도 문자에 넣기</label></div>`
     : `<p class="hint">자동으로 붙일 영상이 없습니다. (공수1·2 또는 중등 심화 단원 이름이 진도에 있을 때만 붙습니다. 중등 기본·초등은 영상이 없습니다)</p>`;
 
-  const exams = examChoices();
-  const examBox = `<details class="fold videos" id="examfold"${view.examOpen ? ' open' : ''}><summary>문자에 넣을 성적 <small>고른 시험만 들어갑니다 · ${chosen().length}개 선택됨</small></summary>
-    ${exams.map(e => `<label><input type="checkbox" data-me="${e.id}" ${chosen().includes(e.id) ? 'checked' : ''}> ${+e.date.slice(5, 7)}/${+e.date.slice(8)} ${KINDS[e.kind].label}
-      <small>${esc(e.subjects.map(x => x.name + (x.range ? ' ' + x.range : '')).join(' · '))}</small>${e.date === view.date ? ' <em class="b ok">수업일 시험</em>' : ''}
-      <small>· 기록 ${room.filter(x => nums(e.scores[x.id] || []).length).length}/${room.length}명</small></label>`).join('')
-      || '<p class="hint">이 반에 점수를 넣은 시험이 아직 없습니다.</p>'}
-    <label class="hand">직접 입력할 시험 이름 <input id="mhname" class="range" placeholder="예: 12/2 누적모의고사 (반 공통)" value="${esc(slot('handName')[k] || '')}"></label>
-    <p class="hint">점수는 아래에서 학생을 고르고 '점수 직접 입력' 칸에 쓰세요.</p></details>`;
+  const absent = !!s && isAbsent(k, s, room);
   const kept = s && Log.all[k + '||' + s.id];
 
-  return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)}</small></h2>${rangeBox(cls)}${planFold(cls)}
+  return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)}</small> <button data-pop="range:${esc(cls.key)}">📘 시험 범위·진도</button></h2>
     <p><label>수업일 <input type="date" id="mdate" value="${view.date}"></label>
       ${dates.slice(0, 6).map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
     <div class="lessons">${boxes}</div>
@@ -365,21 +383,41 @@ function msgBody() {
     ${s ? `<p class="attend"><b>${esc(s.name)}</b> 이 날
       <button data-m="present" class="${isAbsent(k, s, room) ? '' : 'on'}">출석</button>
       <button data-m="absent" class="${isAbsent(k, s, room) ? 'on' : ''}">결석</button></p>` : ''}
-    ${examBox}
-    ${videoBox}
     ${s ? `<div class="compose">
-      <div><h3>${esc(s.name)} 점수 직접 입력 <small>비우면 안 들어감</small></h3>
-        <input id="mhscore" class="wide" placeholder="예: 기본 85점 / 심화 70점" value="${esc(slot('handScore')[k + '||' + s.id] || '')}">
-        <h3>${esc(s.name)} 특이사항 <small>직접 입력</small></h3>
+      <div>${scoreBox(s, room)}
+        ${absent ? makeupBox(s, videoBox) : ''}
+        <h3>${esc(s.name)} 특이사항 <small>문자에 '전달사항'으로 들어갑니다</small></h3>
         <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea></div>
-      <div><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="16">${esc(shownText(s, room))}</textarea>
+      <div><div class="pvhead"><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3>${noticeCheck(s)}</div><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 위 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
-        ${noticeCheck(s)}
-        <p><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
+        <p class="sendbar"><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
         ${linkLine(s.id)}
         ${kept ? `<details><summary>이 날 복사해 둔 글 (${esc(kept.at)})</summary><pre class="kept">${esc(kept.text)}</pre></details>` : ''}</div>
     </div>` : '<p class="empty">이 반에 학생이 없습니다.</p>'}
     ${bulkBox()}`;
+}
+
+/* 성적 넣기 칸: 최근 시험 3개(더 보기) 또는 직접 입력 */
+function scoreBox(s, room) {
+  const k = keyNow(), st = scoreState(k), exams = examChoices();
+  const pick = e => `<label><input type="checkbox" data-me="${e.id}" ${chosen().includes(e.id) ? 'checked' : ''}> ${+e.date.slice(5, 7)}/${+e.date.slice(8)} ${KINDS[e.kind].label}
+      <small>${esc(e.subjects.map(x => x.name + (x.range ? ' ' + x.range : '')).join(' · '))}</small>${e.date === view.date ? ' <em class="b ok">수업일 시험</em>' : ''}
+      <small>· 기록 ${room.filter(x => nums(e.scores[x.id] || []).length).length}/${room.length}명</small></label>`;
+  const rest = exams.slice(3);
+  const body = !st.on ? '' : `<p class="tabs">${[['exam', `시험 선택${chosen().length ? ' ' + chosen().length : ''}`], ['hand', '직접 입력']].map(([v, l]) => `<button data-m="sctab" data-d="${v}" class="${st.tab === v ? 'on' : ''}">${l}</button>`).join('')}</p>
+    ${st.tab === 'exam' ? (exams.slice(0, 3).map(pick).join('') || '<p class="hint">이 반에 점수를 넣은 시험이 아직 없습니다.</p>')
+      + (rest.length ? `<details class="more" id="examfold"${view.examOpen ? ' open' : ''}><summary>더 보기 ${rest.length}개</summary>${rest.map(pick).join('')}</details>` : '')
+    : `<label class="hand">시험 이름 <small>반 공통</small><input id="mhname" class="wide" placeholder="예: 12/2 누적모의고사" value="${esc(slot('handName')[k] || '')}"></label>
+      <label class="hand">${esc(s.name)} 점수 <input id="mhscore" class="wide" placeholder="예: 기본 85점 / 심화 70점" value="${esc(slot('handScore')[k + '||' + s.id] || '')}"></label>`}`;
+  return `<div class="videos scorebox"><label class="sconoff"><input type="checkbox" id="msc" ${st.on ? 'checked' : ''}> <b>성적 넣기</b></label>${body}</div>`;
+}
+
+/* 결석 보강 칸(결석생에게만) */
+function makeupBox(s, videoBox) {
+  const mk = makeupOf(keyNow(), s.id);
+  return `<div class="videos makeup"><h3>결석 보강</h3><p class="tabs">${[['video', '영상 보강'], ['direct', '직접 보강'], ['hold', '보류']].map(([v, l]) => `<button data-m="mk" data-d="${v}" class="${mk.t === v ? 'on' : ''}">${l}</button>`).join('')}</p>
+    ${mk.t === 'video' ? videoBox : mk.t === 'direct' ? `<p><label>날짜 <input type="date" id="mkd" value="${esc(mk.d)}"></label> <label>시간 <input type="time" id="mktm" value="${esc(mk.tm)}"></label></p>
+      <p class="hint">${mk.d ? '복사·발송하면 출석부에도 보강 날짜가 적힙니다.' : '날짜를 고르면 문자에 들어갑니다.'}</p>` : '<p class="hint">이번 문자에는 보강 안내를 넣지 않습니다.</p>'}</div>`;
 }
 
 /* 직접 고친 글이 있으면 그 글, 없으면 자동 문구 */
@@ -456,9 +494,11 @@ function copyOne(after) {
     if (n && noticeOn(id)) slot('ntcSent')[k + '||' + id] = n.id;
     MSG().copied[k + '||' + id] = true;
     /* 결석생 문자에 영상이 붙은 채로 보냈으면 출석부에 '영상 보강'으로 남긴다(2026-12-17) */
-    if (typeof ATT === 'function' && isAbsent(k, s, membersOf(view.cls)) && videosOf(k).some(v => v.on) && /\* 결석 보강 영상/.test(text)) {
-      const ak = attKey(view.cls, date, id), old = ATT()[ak] || {};
-      if (!old.v) ATT()[ak] = Object.assign({}, old, { v: 1 });
+    /* 직접 보강을 안내했으면 보강 날짜를 남긴다(이미 적어 둔 날짜는 덮지 않는다) */
+    if (typeof ATT === 'function' && isAbsent(k, s, membersOf(view.cls))) {
+      const ak = attKey(view.cls, date, id), old = ATT()[ak] || {}, mk = makeupOf(k, id);
+      if (mk.t === 'video' && /■ 결석 보강 영상/.test(text) && !old.v) ATT()[ak] = Object.assign({}, old, { v: 1 });
+      if (mk.t === 'direct' && mk.d && /■ 결석 보강 \(직접 보강\)/.test(text) && !old.d) ATT()[ak] = Object.assign({}, old, { d: mk.d });
     }
     save();
     return Log.put([{ id: k + '||' + id, date, gid: cls.gid, cls: classLabel(cls), teacher: cls.teacher, sid: id, name: s.name, text, at: stamp() }])
@@ -477,6 +517,8 @@ document.addEventListener('click', ev => {
   else if (d.m === 'stu') view.mstu = d.id;
   else if (d.m === 'absent') MSG().absent[k + '||' + view.mstu] = true;
   else if (d.m === 'present') MSG().absent[k + '||' + view.mstu] = false;
+  else if (d.m === 'sctab') slot('sc')[k] = Object.assign({}, slot('sc')[k], { on: true, tab: d.d });
+  else if (d.m === 'mk') slot('mk')[k + '||' + view.mstu] = Object.assign({}, slot('mk')[k + '||' + view.mstu], { t: d.d });
   else if (d.m === 'reset') delete MSG().edit[k + '||' + d.part];
   else if (d.m === 'auto') delete slot('text')[k + '||' + view.mstu];
   else if (d.m === 'next') {
@@ -514,9 +556,15 @@ document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'mdate' && t.value) { view.date = t.value; view.mstu = null; }
   else if (t.id === 'mpw') MSG().pw = t.checked;
+  else if (t.id === 'msc') slot('sc')[keyNow()] = Object.assign({}, slot('sc')[keyNow()], { on: t.checked });
+  else if (t.id === 'mkd' || t.id === 'mktm') {
+    const key = keyNow() + '||' + view.mstu;
+    slot('mk')[key] = Object.assign({}, slot('mk')[key], { t: 'direct', [t.id === 'mkd' ? 'd' : 'tm']: t.value });
+  }
   else if (t.id === 'mntc') {
     const key = keyNow() + '||' + view.mstu, n = noticeNow(), mine = edited(db.students[view.mstu]);
     slot('ntc')[key] = t.checked;
+    if (n) slot('ntc')[keyNow()] = { n: n.id, on: t.checked };   // 다음 학생에게 이어짐
     /* 직접 고친 글에는 공지를 붙이거나 빼 준다 */
     if (n && mine !== undefined) {
       const body = n.text.trim(), bare = mine.split(body).join('').trim();
@@ -548,24 +596,25 @@ const noticeSentKeys = (n, id) => Object.entries(MSG().ntcSent || {}).filter(([k
 function noticeOn(id) {
   const n = noticeNow();
   if (!n) return false;
-  const key = keyNow() + '||' + id, set = (MSG().ntc || {})[key];
-  if (set !== undefined) return set;
-  const sent = noticeSentKeys(n, id);
-  return !sent.length || sent.includes(key);
+  const key = keyNow() + '||' + id, own = (MSG().ntc || {})[key], carry = (MSG().ntc || {})[keyNow()];
+  const sent = noticeSentKeys(n, id), fresh = !sent.length || sent.includes(key);
+  /* 이 반·날짜에서 켜고 끈 것이 있으면 따른다. 다른 날 이미 받은 학생은 직접 체크해야 붙는다 */
+  if (carry && carry.n === n.id) return carry.on && (fresh || own === true);
+  return own !== undefined ? own : fresh;
 }
 
 function noticeCheck(s) {
   const n = noticeNow();
   if (!n) return '';
   const sent = noticeSentKeys(n, s.id)[0];
-  return `<div class="ntc"><label><input type="checkbox" id="mntc" ${noticeOn(s.id) ? 'checked' : ''}> 📢 <b>공지 함께 보내기</b></label>
-    ${sent ? `<span class="hint">${+sent.split('||')[1].slice(5, 7)}/${+sent.split('||')[1].slice(8)} 에 이미 보냈습니다</span>` : ''}
+  return `<div class="ntc"><label><b>공지 넣기</b> <input type="checkbox" id="mntc" ${noticeOn(s.id) ? 'checked' : ''}></label>
+    ${sent ? `<span class="hint">${+sent.split('||')[1].slice(5, 7)}/${+sent.split('||')[1].slice(8)} 보냄</span>` : ''}
     <button data-ntc="only">공지만 복사</button></div>`;
 }
 
 function noticeTop() {
   const n = noticeNow(), day = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
-  if (window.ME) return n ? `<p class="banner">📢 공지문자가 있습니다 (${day(n.to)} 까지). 문자 아래 <b>공지 함께 보내기</b>가 체크된 채로 나갑니다.</p>` : '';
+  if (window.ME) return n ? `<p class="banner">📢 공지문자가 있습니다 (${day(n.to)} 까지). 미리보기 옆 <b>공지 넣기</b>가 체크된 채로 나갑니다.</p>` : '';
   const kept = db.notice || {};
   const val = (k, fallback) => view['n' + k] !== undefined ? view['n' + k] : kept[k] || fallback;
   const week = new Date(Date.parse(today()) + 6 * 864e5).toISOString().slice(0, 10);
