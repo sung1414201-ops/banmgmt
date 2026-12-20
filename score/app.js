@@ -78,7 +78,7 @@ const sideItems = () => SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf',
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
   if (['cls', 'grow', 'card', 'att'].includes(p)) {   // 담임반: 고른 반의 성적·성적표·출석부, 반이 골라져 있으면 그 반 문자로 바로
-    const bar = mk([['cls', '성적·기록'], ['grow', '📈 성장 그래프'], ['card', '성적표'], ['att', '출석부']]);
+    const bar = mk([['cls', '성적·기록'], ['card', '성적표'], ['grow', '🎯 학생 리포트'], ['att', '출석부']]);
     return view.cls ? bar.replace('</p>', `<button data-tomsg="${esc(view.cls)}">💬 문자</button></p>`) : bar;
   }
   if (['cho', 'jung'].includes(p)) return mk([['cho', '초등모의'], ['jung', '중등모의']]);
@@ -153,7 +153,7 @@ function render() {
   else if (view.page === 'att') h = viewAtt();
   else if (view.page === 'ans') h = viewAns();
   else if (view.page === 'card') h = viewCard();
-  else if (view.page === 'grow') h = viewGrow();
+  else if (view.page === 'grow') h = viewRep();
   else if (view.page === 'check' && canCheck()) h = viewCheck();
   else if (view.page === 'cal') h = viewCal();
   else if (view.page === 'board') h = viewBoard();
@@ -171,6 +171,7 @@ function render() {
   }
   ansFrame(view.page === 'ans' && location.protocol !== 'file:');
   if (view.exam && view.page !== 'msg') refresh();
+  if (view.page === 'grow') repHits();
   keepNav();
 }
 
@@ -924,7 +925,7 @@ function stuTermKey(s, ckey) {
   const mine = db.exams.filter(e => KINDS[e.kind] && tookExam(e, s.id) && !sideExam(db, e) && (!ckey || examInClass(db, e, ckey))).sort((a, b) => a.date < b.date ? -1 : 1);
   return mine.length ? termOf(mine[mine.length - 1]) : termInfo(today(), 2).key;
 }
-const studentReportButtons = s => `<p class="sturep"><button data-srep="term:${s.id}:">📄 이번 분기 성적표</button> <button data-srep="all:${s.id}:">📈 전체 분기 누적 성적표</button> <button data-grow="${s.id}:">📊 성장 그래프</button></p>`;
+const studentReportButtons = s => `<p class="sturep"><button data-srep="term:${s.id}:">📄 이번 분기 성적표</button> <button data-srep="all:${s.id}:">📈 전체 분기 누적 성적표</button> <button data-grow="${s.id}:">🎯 성적 분석 보기</button></p>`;
 function showStu(mode, sid, ckey) {
   const s = db.students[sid];
   if (!s) return;
@@ -932,7 +933,7 @@ function showStu(mode, sid, ckey) {
   const html = mode === 'all' ? stuAllReport(db, s) : stuTermReport(db, s, term);
   const tab = (m, t) => `<button data-srep="${m}:${sid}:${esc(ckey || '')}" class="${m === mode ? 'primary' : ''}">${t}</button>`;
   $('#print').innerHTML = `<div class="printbar"><b>${esc(s.name)}</b> ${tab('term', '이번 분기')} ${tab('all', '전체 분기 누적')}
-    <button data-doprint>인쇄 / PDF 저장</button> <button data-sreppng="${mode}:${sid}:${esc(ckey || '')}">이미지 저장</button> <button data-grow="${sid}:${esc(ckey || '')}">📊 성장 그래프</button> <button data-closeprint>닫기</button>
+    <button data-doprint>인쇄 / PDF 저장</button> <button data-sreppng="${mode}:${sid}:${esc(ckey || '')}">이미지 저장</button> <button data-grow="${sid}:${esc(ckey || '')}">🎯 성적 분석 보기</button> <button data-closeprint>닫기</button>
     <span>인쇄 창에서 '대상: PDF로 저장', '배경 그래픽' 켜기</span></div>` + html;
   document.title = `${s.name} ${mode === 'all' ? '전체 분기 누적' : '분기'} 성적표`;
   document.body.classList.add('previewing');

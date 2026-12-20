@@ -1006,3 +1006,50 @@ em.days { display: inline-block; width: auto; }
 .slot > button[data-exam] { display: block; }
 #utip { position: fixed; z-index: 90; max-width: min(300px, 90vw); white-space: pre-line; background: #14365c; color: #fff; border-radius: 10px; padding: 9px 13px; font-size: 13px; line-height: 1.55; box-shadow: 0 8px 22px #0004; pointer-events: none; }
 
+
+/* 학생 리포트 */
+.rep .rcard, .rep .rhero { background: #fff; border: 1px solid #d5dbe6; border-radius: 16px; padding: 14px 16px; margin: 0 0 12px; }
+.rep h3 { margin: 0 0 8px; }
+.rep .rhero { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rep .rhero h3 { margin: 0; }
+.rep .rav { width: 48px; height: 48px; border-radius: 50%; background: #1a69b3; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.rep .rq { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.rep .rseg { display: flex; gap: 6px; }
+.rep .rseg button { flex: 1; padding: 10px; font-weight: 700; }
+.rep button.on, .rep .rseg button.on { background: #1a69b3; color: #fff; border-color: #1a69b3; }
+.rep .rpills { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.rep .rpills button { border-radius: 999px; }
+.rep .rtiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 12px; }
+.rep .rtiles > div { background: #fff; border: 1px solid #d5dbe6; border-radius: 14px; padding: 10px; text-align: center; font-size: 12px; color: #6b7485; }
+.rep .rtiles b { display: block; font-size: 24px; color: #1c2330; }
+.rep .rtiles small { display: block; font-weight: 700; }
+.rep .rtiles em { display: block; font-style: normal; font-size: 11px; }
+.rep .good { color: #2b8a57; }
+.rep .bad, .rep .rtiles b.bad { color: #c0392b; }
+.rep textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.rep .rrow { display: flex; justify-content: flex-end; gap: 8px; margin: 8px 0 0; }
+.rep .rday { display: flex; gap: 10px; margin: 10px 0; }
+.rep .rdh { width: 56px; flex: none; font-weight: 700; }
+.rep .rdh small, .rep .rby, .rep h3 small { color: #8a93a5; font-weight: 400; font-size: 12px; }
+.rep .rits { flex: 1; min-width: 0; }
+.rep .rit { display: flex; align-items: baseline; gap: 8px; border-left: 4px solid #1a69b3; background: #f7f8fc; border-radius: 0 10px 10px 0; padding: 6px 10px; margin-bottom: 5px; }
+.rep .rit.s1 { border-color: #7b4fc9; } .rep .rit.s2 { border-color: #2b8a57; } .rep .rit.s3 { border-color: #c0392b; } .rep .rit.s4 { border-color: #b7791f; }
+.rep .rsrc { flex: none; min-width: 56px; font-size: 12px; font-weight: 700; color: #55617a; }
+.rep .rtx { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.rep details.rtx summary { cursor: pointer; }
+.rep details.rtx p { white-space: pre-wrap; color: #55617a; margin: 4px 0; }
+.rep .rstrip { display: flex; flex-wrap: wrap; gap: 6px; }
+.rep .rlv { min-width: 62px; border-radius: 10px; }
+.rep .rlv small { display: block; font-size: 10px; }
+.rep .rlv.no { background: #fdecea; color: #b0413a; } .rep .rlv.ok { background: #e8f5ee; color: #0b7a4b; } .rep .rlv.none { color: #a5adbd; }
+.rep .rlv.sel { outline: 3px solid #1a69b3; }
+.rep .rnav { display: flex; justify-content: center; align-items: center; gap: 14px; }
+.rep tr.rdone td { opacity: .45; text-decoration: line-through; }
+.rep .rpr { display: grid; grid-template-columns: 90px 1fr 60px 80px 110px; gap: 8px; align-items: center; border-top: 1px solid #eef1f6; padding: 6px 0; }
+@media (max-width: 700px) {
+  .rep .rtiles { grid-template-columns: repeat(2, 1fr); }
+  .rep .rq { margin-left: 0; }
+  .rep .rpr { grid-template-columns: 1fr 1fr auto; }
+  .rep .rit { flex-wrap: wrap; }
+  .rep .rit .rtx { flex-basis: 100%; order: 2; }
+}

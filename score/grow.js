@@ -1,4 +1,4 @@
-/* 담임반 › 성장 그래프(2026-12-19): 학생 한 명씩 학력평가·분기고사 / 누적모의(일일테스트) / 전체를 합친 흐름.
+/* 성장 그래프(2026-12-19, 12-20 부터 학생 리포트 안에서 rep.js 가 그린다): 학생 한 명씩 학력평가·분기고사 / 누적모의(일일테스트) / 전체를 합친 흐름.
    점수는 100점 환산, 선은 내 점수·시험 평균(그 시험을 본 사람)·누적 평균. 화면 그림 그대로 PNG 로 저장한다. */
 const GROW_KINDS = [['all', '전체 (합친 흐름)', ['nm', 'hl', 'bg', 'cho', 'jung']], ['hl', '학력평가·분기고사', ['hl', 'bg']], ['nm', '누적모의고사(일일테스트)', ['nm']], ['mo', '초·중등 모의고사', ['cho', 'jung']]];
 const GROW_SUBS = [['avg', '전체 평균', null], ['basic', '기본', /기본/], ['deep', '심화', /심화/]];
@@ -72,53 +72,10 @@ function growSvg(s, c, pts, kindName, subName, W) {
   </svg>`;
 }
 
-/* 지금 고른 학생·종류·과목 */
-function growNow() {
-  const s = db.students[view.gstu], c = view.cls ? db.classes[view.cls] : null;
-  if (!s) return null;
-  const has = (k, sub) => growPoints(s.id, k, sub).length > 0;
-  const kinds = GROW_KINDS.filter(k => has(k[0], 'avg'));
-  if (!kinds.length) return { s, c, kinds: [], subs: [], pts: [] };
-  const kind = kinds.some(k => k[0] === view.gk) ? view.gk : kinds[0][0];
-  const subs = GROW_SUBS.filter(x => has(kind, x[0]));
-  const sub = subs.some(x => x[0] === view.gsub) ? view.gsub : 'avg';
-  return { s, c, kinds, subs: subs.length > 1 ? subs : [], kind, sub, pts: growPoints(s.id, kind, sub) };
-}
 const growDraw = (g, W) => growSvg(g.s, g.c, g.pts, GROW_KINDS.find(k => k[0] === g.kind)[1], GROW_SUBS.find(k => k[0] === g.sub)[1], W);
 
-function growBody(c) {
-  const kids = Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(c.key)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-  if (!kids.some(s => s.id === view.gstu)) view.gstu = kids.length ? kids[0].id : null;
-  const head = `<h2>${esc(classLabel(c))}${daysTag(c.key)} <small>${esc(c.teacher)} · 성장 그래프</small></h2>`;
-  if (!kids.length) return head + '<p class="empty">이 반에 학생이 없습니다.</p>';
-  const chips = `<p class="growkids">${kids.map(s => `<button class="chip ${s.id === view.gstu ? 'on' : ''}" data-gstu="${s.id}">${esc(s.name)}</button>`).join('')}</p>`;
-  const g = growNow();
-  if (!g.pts.length) return head + chips + '<p class="empty">아직 점수가 없어 그래프를 그릴 수 없습니다.</p>';
-  const W = innerWidth < 700 ? 600 : 1000;
-  const rows = g.pts.slice().reverse().map(p => `<tr><td>${p.date}</td><td>${esc(p.kind)}</td><td>${esc(p.unit || '')}</td><td><b>${f1(p.me)}</b></td><td>${p.avg == null ? '' : f1(p.avg)}</td><td>${p.n > 1 ? `${p.rank}/${p.n}` : ''}</td></tr>`).join('');
-  return `${head}${chips}
-    <p class="tabs">${g.kinds.map(k => `<button data-gk="${k[0]}" class="${k[0] === g.kind ? 'on' : ''}">${k[1]}</button>`).join('')}</p>
-    ${g.subs.length ? `<p class="tabs">${g.subs.map(k => `<button data-gsub="${k[0]}" class="${k[0] === g.sub ? 'on' : ''}">${k[1]}</button>`).join('')}</p>` : ''}
-    <div class="growbox">${growDraw(g, W)}</div>
-    <p class="growbtns"><button class="primary" data-gpng="1">🖼 이미지 저장</button></p>
-    <details class="fold"><summary>표로 보기 <small>${g.pts.length}회</small></summary><table class="list"><tr><th>날짜</th><th>시험</th><th>단원</th><th>내 점수</th><th>시험 평균</th><th>등수</th></tr>${rows}</table></details>`;
-}
-
-function viewGrow() {
-  const cls = narrow(classList(), true);
-  if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
-  if (!view.cls && cls.length && (limited() || teacher)) view.cls = cls[0].key;
-  const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)} · ${countIn(c.key)}명</small></button>`;
-  const left = listTools(true) + (byMode() !== 'group' ? byPick(cls, btn) : GROUPS.map(gr => {
-    const mine = cls.filter(c => trackOf(db, c).group === gr);
-    return mine.length ? `<h3>${gr}</h3>` + mine.map(btn).join('') : '';
-  }).join(''));
-  return `<div class="cols"><aside>${left}</aside><section>${view.cls ? growBody(db.classes[view.cls]) : '<h2>성장 그래프</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
-}
-
 /* SVG 를 두 배 크기 PNG 로 */
-function growPng() {
-  const g = growNow();
+function growPng(g) {
   if (!g || !g.pts.length) return Promise.resolve();
   const svg = growDraw(g, 1000), h = +svg.match(/height="(\d+)"/)[1];
   return new Promise((ok, fail) => {
@@ -138,18 +95,13 @@ function growPng() {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('click', ev => {
-    const b = ev.target.closest && ev.target.closest('button[data-gstu],button[data-gk],button[data-gsub],button[data-gpng],button[data-grow]');
-    if (!b) return;
-    const d = b.dataset;
-    if (d.gpng) return void growPng().catch(() => alert('이미지를 만들지 못했습니다. 화면을 캡처해 주세요.'));
-    if (d.grow) {   // 학생 성적표 창·학생별 기록에서 바로 그래프로
-      const [sid, ckey] = d.grow.split(':'), s = db.students[sid];
-      document.body.classList.remove('previewing'); $('#print').innerHTML = '';
-      const key = ckey && db.classes[ckey] ? ckey : (s.classes || []).find(k => db.classes[k] && db.classes[k].active) || null;
-      view = { ...view, page: 'grow', cls: key, gstu: sid, exam: null, student: null }; teacher = window.ME && limited() ? window.ME : '';
-    } else if (d.gstu) view.gstu = d.gstu;
-    else if (d.gk) view.gk = d.gk;
-    else view.gsub = d.gsub;
-    const y = scrollY; render(); scrollTo(0, y);
+    const b = ev.target.closest && ev.target.closest('button[data-grow]');
+    if (!b) return;   // 학생 성적표 창·학생별 기록에서 바로 학생 리포트 › 성적 분석으로
+    const [sid, ckey] = b.dataset.grow.split(':'), s = db.students[sid];
+    document.body.classList.remove('previewing'); $('#print').innerHTML = '';
+    const key = ckey && db.classes[ckey] ? ckey : (s.classes || []).find(k => db.classes[k] && db.classes[k].active) || null;
+    view = { ...view, page: 'grow', cls: key, gstu: sid, exam: null, student: null, rtab: 'score', rsub: 'sum', rsel: null, rlv: null };
+    teacher = window.ME && limited() ? window.ME : '';
+    render(); scrollTo(0, 0);
   });
 }
