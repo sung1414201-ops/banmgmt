@@ -1081,3 +1081,7 @@ em.days { display: inline-block; width: auto; }
 #wrwin .wrox button { width: 34px; height: 34px; padding: 0; color: #2b8a57; font-weight: 700; }
 #wrwin .wrox button.no { background: #c0392b; border-color: #c0392b; color: #fff; }
 #wrwin button.on { background: #1a69b3; border-color: #1a69b3; color: #fff; }
+
+/* 지난 모의·일일 기록(2026-12-21) */
+.rflow { line-height: 2.1; margin: 6px 0 10px; }
+.rflow .chip { cursor: default; font-size: 12px; }

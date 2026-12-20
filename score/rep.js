@@ -4,7 +4,7 @@
    저장: MSG().care (반·날짜 대신 학생마다 문서 하나 score_tmsg_*_<학생>. 분기가 지나도 지우지 않는다)
      care||학생||m||번호   {d:날짜, k:분류, t:글, by:선생님}
      care||학생||done||항목  {d:보충 확인한 날, by}
-   내신 세부 유형은 window.WEAK(약점기록.js, 데이터 파일에만) · 학원 시험 구멍은 지금 점수에서 그때그때 계산한다. */
+   내신 세부 유형은 window.WEAK(약점기록.js, 데이터 파일에만) · 지난 모의·일일은 window.PAST(지난모의기록.js) · 학원 시험 구멍은 지금 점수에서 그때그때 계산한다. */
 const REP_LV = ['초3-1', '초3-2', '초4-1', '초4-2', '초5-1', '초5-2', '초6-1', '초6-2', '1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '공수1', '공수2', '대수', '미적1', '미적2'];
 const REP_CATS = ['학습', '태도', '상담', '과제', '건강'];
 const REP_SRC = ['메모', '문자', '업무보고', '결석', '출석부'];
@@ -148,7 +148,18 @@ function repHoles(s, rows, lv) {
   });
   return list;
 }
-const repHas = (s, rows, lv) => rows.some(r => r.lv === lv) || repSheets(s.id).some(([, v]) => v.subs.some(x => x.lv === lv)) || !!((((window.WEAK || {}).types || {})[s.id] || {})[lv] || []).length;
+/* ── 과정별 성취도(2026-12-21): 지금 시험 + 지난 모의·일일 기록(window.PAST, 데이터 파일에만) ── */
+const REP_PK = { '초': '초등모의', '내': '내신모의', '일': '일일TEST' };
+const repPast = sid => (window.PAST || {})[sid] || { c: [], x: [] };
+const repPastPct = x => { const a = x[5]; if (a != null) return Math.round(a); const v = x[4].filter(q => !/경시/.test(q[0])).map(q => q[1]); return v.length ? Math.round(v.reduce((p, q) => p + q, 0) / v.length) : null; };
+function repAch(s, rows, lv) {
+  const list = rows.filter(r => r.lv === lv).map(r => ({ d: r.d.slice(0, 7), src: KIND_SHORT[r.kind] || KINDS[r.kind].label, name: repUnit(r.range), v: r.v }));
+  const cho = new Set(rows.filter(r => r.kind === 'cho').map(r => r.d.slice(0, 7)));
+  repPast(s.id).x.filter(x => x[3] === lv && !(x[1] === '초' && cho.has(x[0]))).forEach(x => { const v = repPastPct(x); if (v != null) list.push({ d: x[0], src: REP_PK[x[1]], name: x[4].map(q => q[0] + ' ' + q[1]).join(' · '), v, old: true }); });
+  return list.sort((a, b) => b.d.localeCompare(a.d));
+}
+const repAchPct = list => list.length ? Math.round(list.slice(0, 3).reduce((p, x) => p + x.v, 0) / Math.min(3, list.length)) : null;
+const repHas = (s, rows, lv) => rows.some(r => r.lv === lv) || repPast(s.id).x.some(x => x[3] === lv) || repSheets(s.id).some(([, v]) => v.subs.some(x => x.lv === lv)) || !!((((window.WEAK || {}).types || {})[s.id] || {})[lv] || []).length;
 
 /* ── 화면 ── */
 function repCareView(s, c, term, n, names) {
@@ -211,21 +222,29 @@ function repScoreView(s, c, term, n) {
     <p class="rpills"><button class="primary" data-wropen="">✏️ 이 학생 정오표 입력</button><button data-wrall="1">👥 반 전체 입력</button></p>${repSheets(s.id).map(([key, v]) => `<details class="fold"><summary>${repMd(v.d)} ${esc(v.title)} <small>틀린 ${v.subs.reduce((a, x) => a + x.w.length, 0)}문항 · ${esc(v.by)}</small></summary>${repResult(v)}
       <p class="rrow"><button data-wropen="${esc(v.ex)}">고치기</button></p></details>`).join('')}</div>`;
   const sub = view.rsub || 'sum', rows = repScores(s);
-  const tabs = wrong + `<p class="rpills">${[['sum', '종합평가'], ['nm', '누적 테스트'], ['gk', '학평·분기'], ['nae', '내신']].map(([k, v]) => `<button data-rsub="${k}" class="${k === sub ? 'on' : ''}">${v}</button>`).join('')}</p>`;
+  const tabs = wrong + `<p class="rpills">${[['sum', '종합평가'], ['nm', '누적 테스트'], ['gk', '학평·분기'], ['nae', '내신'], ...(repPast(s.id).x.length ? [['past', '지난 기록']] : [])].map(([k, v]) => `<button data-rsub="${k}" class="${k === sub ? 'on' : ''}">${v}</button>`).join('')}</p>`;
   if (sub === 'sum') {
     const levels = REP_LV.filter(v => !v.startsWith('초') || repHas(s, rows, v));
     const lv = levels.includes(view.rlv) ? view.rlv : levels.find(v => repHoles(s, rows, v).length) || levels.find(v => repHas(s, rows, v)) || '1-1';
     view.rlv = lv;
-    const strip = levels.map(v => { const k = repHas(s, rows, v) ? repHoles(s, rows, v).length : -1;
-      return `<button class="rlv ${k < 0 ? 'none' : k ? 'no' : 'ok'}${v === lv ? ' sel' : ''}" data-rlv="${v}">${v}<small>${k < 0 ? '기록 없음' : k ? '구멍 ' + k : '양호'}</small></button>`; }).join('');
-    const holes = repHoles(s, rows, lv), types = (((window.WEAK || {}).types || {})[s.id] || {})[lv] || [];
+    const strip = levels.map(v => { const k = repHas(s, rows, v) ? repHoles(s, rows, v).length : -1, p = k < 0 ? null : repAchPct(repAch(s, rows, v));
+      return `<button class="rlv ${k < 0 ? 'none' : k ? 'no' : 'ok'}${v === lv ? ' sel' : ''}" data-rlv="${v}">${v}<small>${k < 0 ? '기록 없음' : (p != null ? p + '%' : '') + (k ? ' · 구멍 ' + k : p != null ? '' : '양호')}</small></button>`; }).join('');
+    const ach = repAch(s, rows, lv), holes = repHoles(s, rows, lv), types = (((window.WEAK || {}).types || {})[s.id] || {})[lv] || [];
     const body = holes.length ? `<table class="list"><tr><th>보충 완료</th><th>구분</th><th>약한 곳</th><th>근거</th></tr>${holes.map(h => {
       const key = `care||${s.id}||done||${h.id}`, done = repCare()[key];
       return `<tr class="${done ? 'rdone' : ''}"><td><input type="checkbox" data-rdone="${esc(key)}" ${done ? 'checked' : ''}> ${done ? `<small>${repMd(done.d)}</small>` : ''}</td><td>${esc(h.src)}</td><td>${esc(h.t)}</td><td class="bad">${esc(h.v)}</td></tr>`;
     }).join('')}</table>` : `<p class="empty">${repHas(s, rows, lv) ? '70점(70%) 아래인 곳이 없습니다.' : '이 과정의 기록이 아직 없습니다.'}</p>`;
-    return `${tabs}${repGraph(s, c, term, n)}<div class="rcard" id="rhole"><h3>과정별 구멍 체크 <small>분기와 상관없이 누적</small></h3><div class="rstrip">${strip}</div>
-      <p class="rnav"><button data-rstep="-1">◀</button><b>${lv} 약점</b><button data-rstep="1">▶</button></p>${body}
+    return `${tabs}${repGraph(s, c, term, n)}<div class="rcard" id="rhole"><h3>과정별 성취도 <small>분기와 상관없이 누적 · 최근 3회 평균</small></h3><div class="rstrip">${strip}</div>
+      <p class="rnav"><button data-rstep="-1">◀</button><b>${lv} 성취도${ach.length ? ' ' + repAchPct(ach) + '%' : ''}</b><button data-rstep="1">▶</button></p>${body}
+      ${ach.length ? `<details class="fold"><summary>이 과정 시험 결과 <small>${ach.length}건 · 지난 모의·일일 포함</small></summary><table class="list">${ach.map(x => `<tr><td>${x.d.slice(2, 4)}.${x.d.slice(5)}</td><td>${esc(x.src)}</td><td>${esc(x.name)}</td><td class="${x.v < 70 ? 'bad' : ''}"><b>${x.v}</b></td></tr>`).join('')}</table></details>` : ''}
       ${types.length ? `<details class="fold"><summary>내신 세부 유형 전체 <small>${types.length}</small></summary><table class="list">${types.map(([label, ok, all]) => `<tr><td>${esc(label)}</td><td class="${ok / all < 0.7 ? 'bad' : ''}">${Math.round(ok / all * 100)}% (${ok}/${all})</td></tr>`).join('')}</table></details>` : ''}</div>`;
+  }
+  if (sub === 'past') {
+    const P = repPast(s.id), yrs = {};
+    P.x.forEach(x => (yrs[x[0].slice(0, 4)] = yrs[x[0].slice(0, 4)] || []).push(x));
+    const flow = P.c.length ? `<p class="rflow">${P.c.map(([a, b, n]) => `<span class="chip">${a.slice(2, 4)}.${a.slice(5)}${a === b ? '' : '~' + b.slice(2, 4) + '.' + b.slice(5)} <b>${esc(n)}</b></span>`).join(' → ')}</p>` : '';
+    return tabs + `<div class="rcard"><h3>지난 모의·일일 기록 <small>서초 성적표 파일 · 보기만</small></h3>${flow}${Object.keys(yrs).sort().reverse().map((y, i) => `<details class="fold"${i ? '' : ' open'}><summary>${y}년 <small>${yrs[y].length}건</small></summary>
+      <table class="list">${yrs[y].slice().reverse().map(x => { const v = repPastPct(x); return `<tr><td>${x[0].slice(5) === '00' ? '' : +x[0].slice(5) + '월'}<br><small>${REP_PK[x[1]]}</small></td><td>${esc(x[2])}<br><small>${x[4].map(q => esc(q[0]) + ' ' + q[1]).join(' · ')}</small></td><td class="${v != null && v < 70 ? 'bad' : ''}"><b>${v == null ? '' : v}</b></td></tr>`; }).join('')}</table></details>`).join('')}</div>`;
   }
   if (sub === 'nae') {
     const ex = (((window.WEAK || {}).ex || {})[s.id] || []).slice().reverse();

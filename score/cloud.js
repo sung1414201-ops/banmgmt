@@ -782,7 +782,7 @@ async function startApp() {
   lastBlob = SYNC.migrate ? '' : blobText();
   const d = STATE.data;
   document.getElementById('made').textContent = d.made || '';
-  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.REPORTED = d.reported || null; window.PAPERS = d.papers || []; window.CHO = d.cho || []; window.PLAN = d.plan || null; window.HIST = d.hist || null; window.TIMETABLE = d.tt || null; window.NAESIN = d.naesin || null; window.CAL = d.cal || []; window.WEAK = d.weak || null;
+  window.ROSTER = d.roster; window.AUTO = d.auto; window.OLD = d.old; window.VIDEOS = d.videos; window.LESSONS = d.lessons; window.REPORTED = d.reported || null; window.PAPERS = d.papers || []; window.CHO = d.cho || []; window.PLAN = d.plan || null; window.HIST = d.hist || null; window.TIMETABLE = d.tt || null; window.NAESIN = d.naesin || null; window.CAL = d.cal || []; window.WEAK = d.weak || null; window.PAST = d.past || null;
   /* 받기는 한꺼번에(병렬), 실행 확인만 순서대로 기다린다 — 23개 파일을 하나씩 줄서서 받던 것을 없애 첫 화면을 더 빨리 띄운다 */
   const appScriptLoads = APP_SCRIPTS.map(f => loadScript(f + '?v=' + BUILD_ID));
   for (let si = 0; si < APP_SCRIPTS.length; si++) {
