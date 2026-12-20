@@ -1085,3 +1085,5 @@ em.days { display: inline-block; width: auto; }
 /* 지난 모의·일일 기록(2026-12-21) */
 .rflow { line-height: 2.1; margin: 6px 0 10px; }
 .rflow .chip { cursor: default; font-size: 12px; }
+#app .rep table.list.rwrap { display: table; width: 100%; overflow: visible; table-layout: auto; }
+#app .rep table.list.rwrap td { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; vertical-align: top; }

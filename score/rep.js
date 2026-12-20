@@ -149,6 +149,7 @@ function repHoles(s, rows, lv) {
   return list;
 }
 /* ── 과정별 성취도(2026-12-21): 지금 시험 + 지난 모의·일일 기록(window.PAST, 데이터 파일에만) ── */
+const repYm = d => d.slice(5) === '00' ? d.slice(2, 4) + '년' : d.slice(2, 4) + '.' + d.slice(5);
 const REP_PK = { '초': '초등모의', '내': '내신모의', '일': '일일TEST' };
 const repPast = sid => (window.PAST || {})[sid] || { c: [], x: [] };
 const repPastPct = x => { const a = x[5]; if (a != null) return Math.round(a); const v = x[4].filter(q => !/경시/.test(q[0])).map(q => q[1]); return v.length ? Math.round(v.reduce((p, q) => p + q, 0) / v.length) : null; };
@@ -230,31 +231,31 @@ function repScoreView(s, c, term, n) {
     const strip = levels.map(v => { const k = repHas(s, rows, v) ? repHoles(s, rows, v).length : -1, p = k < 0 ? null : repAchPct(repAch(s, rows, v));
       return `<button class="rlv ${k < 0 ? 'none' : k ? 'no' : 'ok'}${v === lv ? ' sel' : ''}" data-rlv="${v}">${v}<small>${k < 0 ? '기록 없음' : (p != null ? p + '%' : '') + (k ? ' · 구멍 ' + k : p != null ? '' : '양호')}</small></button>`; }).join('');
     const ach = repAch(s, rows, lv), holes = repHoles(s, rows, lv), types = (((window.WEAK || {}).types || {})[s.id] || {})[lv] || [];
-    const body = holes.length ? `<table class="list"><tr><th>보충 완료</th><th>구분</th><th>약한 곳</th><th>근거</th></tr>${holes.map(h => {
+    const body = holes.length ? `<table class="list rwrap"><tr><th>보충 완료</th><th>구분</th><th>약한 곳</th><th>근거</th></tr>${holes.map(h => {
       const key = `care||${s.id}||done||${h.id}`, done = repCare()[key];
       return `<tr class="${done ? 'rdone' : ''}"><td><input type="checkbox" data-rdone="${esc(key)}" ${done ? 'checked' : ''}> ${done ? `<small>${repMd(done.d)}</small>` : ''}</td><td>${esc(h.src)}</td><td>${esc(h.t)}</td><td class="bad">${esc(h.v)}</td></tr>`;
     }).join('')}</table>` : `<p class="empty">${repHas(s, rows, lv) ? '70점(70%) 아래인 곳이 없습니다.' : '이 과정의 기록이 아직 없습니다.'}</p>`;
     return `${tabs}${repGraph(s, c, term, n)}<div class="rcard" id="rhole"><h3>과정별 성취도 <small>분기와 상관없이 누적 · 최근 3회 평균</small></h3><div class="rstrip">${strip}</div>
       <p class="rnav"><button data-rstep="-1">◀</button><b>${lv} 성취도${ach.length ? ' ' + repAchPct(ach) + '%' : ''}</b><button data-rstep="1">▶</button></p>${body}
-      ${ach.length ? `<details class="fold"><summary>이 과정 시험 결과 <small>${ach.length}건 · 지난 모의·일일 포함</small></summary><table class="list">${ach.map(x => `<tr><td>${x.d.slice(2, 4)}.${x.d.slice(5)}</td><td>${esc(x.src)}</td><td>${esc(x.name)}</td><td class="${x.v < 70 ? 'bad' : ''}"><b>${x.v}</b></td></tr>`).join('')}</table></details>` : ''}
-      ${types.length ? `<details class="fold"><summary>내신 세부 유형 전체 <small>${types.length}</small></summary><table class="list">${types.map(([label, ok, all]) => `<tr><td>${esc(label)}</td><td class="${ok / all < 0.7 ? 'bad' : ''}">${Math.round(ok / all * 100)}% (${ok}/${all})</td></tr>`).join('')}</table></details>` : ''}</div>`;
+      ${ach.length ? `<details class="fold"><summary>이 과정 시험 결과 <small>${ach.length}건 · 지난 모의·일일 포함</small></summary><table class="list rwrap">${ach.map(x => `<tr><td>${repYm(x.d)}</td><td>${esc(x.src)}</td><td>${esc(x.name)}</td><td class="${x.v < 70 ? 'bad' : ''}" style="white-space:nowrap;text-align:right"><b>${x.v}</b></td></tr>`).join('')}</table></details>` : ''}
+      ${types.length ? `<details class="fold"><summary>내신 세부 유형 전체 <small>${types.length}</small></summary><table class="list rwrap">${types.map(([label, ok, all]) => `<tr><td>${esc(label)}</td><td class="${ok / all < 0.7 ? 'bad' : ''}">${Math.round(ok / all * 100)}% (${ok}/${all})</td></tr>`).join('')}</table></details>` : ''}</div>`;
   }
   if (sub === 'past') {
     const P = repPast(s.id), yrs = {};
     P.x.forEach(x => (yrs[x[0].slice(0, 4)] = yrs[x[0].slice(0, 4)] || []).push(x));
-    const flow = P.c.length ? `<p class="rflow">${P.c.map(([a, b, n]) => `<span class="chip">${a.slice(2, 4)}.${a.slice(5)}${a === b ? '' : '~' + b.slice(2, 4) + '.' + b.slice(5)} <b>${esc(n)}</b></span>`).join(' → ')}</p>` : '';
+    const flow = P.c.length ? `<p class="rflow">${P.c.map(([a, b, n]) => `<span class="chip">${repYm(a)}${a === b ? '' : '~' + repYm(b)} <b>${esc(n)}</b></span>`).join(' → ')}</p>` : '';
     return tabs + `<div class="rcard"><h3>지난 모의·일일 기록 <small>서초 성적표 파일 · 보기만</small></h3>${flow}${Object.keys(yrs).sort().reverse().map((y, i) => `<details class="fold"${i ? '' : ' open'}><summary>${y}년 <small>${yrs[y].length}건</small></summary>
-      <table class="list">${yrs[y].slice().reverse().map(x => { const v = repPastPct(x); return `<tr><td>${x[0].slice(5) === '00' ? '' : +x[0].slice(5) + '월'}<br><small>${REP_PK[x[1]]}</small></td><td>${esc(x[2])}<br><small>${x[4].map(q => esc(q[0]) + ' ' + q[1]).join(' · ')}</small></td><td class="${v != null && v < 70 ? 'bad' : ''}"><b>${v == null ? '' : v}</b></td></tr>`; }).join('')}</table></details>`).join('')}</div>`;
+      <table class="list rwrap">${yrs[y].slice().reverse().map(x => { const v = repPastPct(x); return `<tr><td>${x[0].slice(5) === '00' ? '' : +x[0].slice(5) + '월'}<br><small>${REP_PK[x[1]]}</small></td><td>${esc(x[2])}<br><small>${x[4].map(q => esc(q[0]) + ' ' + q[1]).join(' · ')}</small></td><td class="${v != null && v < 70 ? 'bad' : ''}" style="white-space:nowrap;text-align:right"><b>${v == null ? '' : v}</b></td></tr>`; }).join('')}</table></details>`).join('')}</div>`;
   }
   if (sub === 'nae') {
     const ex = (((window.WEAK || {}).ex || {})[s.id] || []).slice().reverse();
     return tabs + `<div class="rcard"><h3>내신 대비 시험 <small>26년 2학기 기말</small></h3>${ex.length ? ex.map(x => `<details class="fold"><summary>${repMd(x.d)} ${esc(x.t)} <small>${esc(x.s)}점 · 틀린 ${x.w.length}문항</small></summary>
-      <table class="list">${x.w.map(w => `<tr><td>${esc(w[0])}번</td><td>${esc(w[1])}</td><td>${esc(w[2])}</td></tr>`).join('')}</table></details>`).join('') : '<p class="empty">채점 기록이 없습니다.</p>'}</div>`;
+      <table class="list rwrap">${x.w.map(w => `<tr><td>${esc(w[0])}번</td><td>${esc(w[1])}</td><td>${esc(w[2])}</td></tr>`).join('')}</table></details>`).join('') : '<p class="empty">채점 기록이 없습니다.</p>'}</div>`;
   }
   const mine = rows.filter(r => sub === 'nm' ? r.kind === 'nm' : r.kind === 'hl' || r.kind === 'bg'), months = {};
   mine.forEach(r => (months[r.d.slice(0, 7)] = months[r.d.slice(0, 7)] || []).push(r));
   return tabs + `<div class="rcard">${Object.keys(months).sort().reverse().map((m, i) => `<details class="fold"${i ? '' : ' open'}><summary>${m.slice(0, 4)}년 ${+m.slice(5)}월 <small>${months[m].length}건</small></summary>
-    <table class="list">${months[m].slice().reverse().map(r => `<tr><td>${repMd(r.d)}</td><td>${esc(r.name)}</td><td>${esc(repUnit(r.range))}</td><td class="${r.v < 70 ? 'bad' : ''}"><b>${r.v}</b></td></tr>`).join('')}</table></details>`).join('') || '<p class="empty">기록이 없습니다.</p>'}</div>`;
+    <table class="list rwrap">${months[m].slice().reverse().map(r => `<tr><td>${repMd(r.d)}</td><td>${esc(r.name)}</td><td>${esc(repUnit(r.range))}</td><td class="${r.v < 70 ? 'bad' : ''}"><b>${r.v}</b></td></tr>`).join('')}</table></details>`).join('') || '<p class="empty">기록이 없습니다.</p>'}</div>`;
 }
 
 function repBody(c) {
@@ -317,7 +318,7 @@ function repOpen(sid, exId) {
 
 function repResult(v) {
   return v.subs.map(x => `<div class="wrres"><p><b>${esc(x.name)}</b> <small class="rby">${esc(x.range || '')}</small> · ${x.n}문항 중 <b class="bad">${x.w.length}개</b> 틀림${x.w.length ? ` (${x.w.join(', ')}번)` : ''}</p>
-    ${(x.types || []).some(t => t[1]) ? `<table class="list"><tr><th>유형</th><th>정답률</th></tr>${x.types.filter(t => t[1]).map(([t, w, n]) => `<tr><td>${esc(t)}</td><td class="${(n - w) / n < 0.7 ? 'bad' : ''}">${Math.round((n - w) / n * 100)}% (${n - w}/${n})</td></tr>`).join('')}</table>` : ''}
+    ${(x.types || []).some(t => t[1]) ? `<table class="list rwrap"><tr><th>유형</th><th>정답률</th></tr>${x.types.filter(t => t[1]).map(([t, w, n]) => `<tr><td>${esc(t)}</td><td class="${(n - w) / n < 0.7 ? 'bad' : ''}">${Math.round((n - w) / n * 100)}% (${n - w}/${n})</td></tr>`).join('')}</table>` : ''}
     ${(x.qs || []).length ? `<details><summary>틀린 문항 보기</summary>${x.qs.map(q => `<p class="wrq"><b>${q[0]}번</b> <small class="rby">${esc(q[1])}</small><br>${esc(q[2])}</p>`).join('')}</details>` : ''}</div>`).join('');
 }
 
