@@ -17,7 +17,8 @@ function growPoints(sid, kind, sub) {
     const me = growValue(e, sid, re);
     const all = nums(Object.keys(e.scores).filter(id => !isOutIn(e, id)).map(id => growValue(e, id, re)));
     sum += me;
-    return { e, date: e.date, kind: KIND_SHORT[e.kind] || KINDS[e.kind].label, me, avg: mean(all), cum: sum / (i + 1), rank: rankIn(me, all), n: all.length };
+    const lv = examLevels(e).filter(x => x.label && (!re || re.test(x.label)));
+    return { e, date: e.date, kind: KIND_SHORT[e.kind] || KINDS[e.kind].label, lv: lv.length > 1 ? '기·심' : lv.length ? lv[0].label : '', unit: lv.map(x => `${x.label} ${x.units.join(', ')}`.trim()).join(' / ') || examLevels(e).map(x => x.units.join(', ')).join(' / '), me, avg: mean(all), cum: sum / (i + 1), rank: rankIn(me, all), n: all.length };
   });
 }
 
@@ -57,11 +58,11 @@ function growSvg(s, c, pts, kindName, subName, W) {
   const dots = pts.map((p, i) => {
     const shown = (pts.length - 1 - i) % every === 0;
     const value = pts.length <= (narrowW ? 8 : 14) || i === 0 || i === pts.length - 1 || i === hi || i === lo;
-    return `<circle cx="${X(i)}" cy="${Y(p.me)}" r="6" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>${esc(`${p.date} ${p.kind} · ${f1(p.me)}점 (평균 ${p.avg == null ? '-' : f1(p.avg)})${p.n > 1 ? ` · ${p.rank}/${p.n}등` : ''}`)}</title></circle>`
+    return `<circle cx="${X(i)}" cy="${Y(p.me)}" r="6" fill="#2a78d6" stroke="#fff" stroke-width="2"><title>${esc(`${p.date} ${p.kind} · ${f1(p.me)}점 (평균 ${p.avg == null ? '-' : f1(p.avg)})${p.n > 1 ? ` · ${p.rank}/${p.n}등` : ''}${p.unit ? '\n' + p.unit : ''}`)}</title></circle>`
       + (value ? t(X(i), Y(p.me) - 13, f0(p.me), 15, '#14365c', 'text-anchor="middle" font-weight="700"') : '')
-      + (shown ? t(X(i), cy + ch + 24, md(p.date), 13, '#33415a', 'text-anchor="middle"') + t(X(i), cy + ch + 42, p.kind, 12, '#8a94a6', 'text-anchor="middle"') : '');
+      + (shown ? t(X(i), cy + ch + 24, md(p.date), 13, '#33415a', 'text-anchor="middle"') + t(X(i), cy + ch + 42, p.kind, 12, '#8a94a6', 'text-anchor="middle"') + (p.lv ? t(X(i), cy + ch + 58, p.lv, 12, p.lv === '심화' ? '#b45f06' : '#1d5fae', 'text-anchor="middle" font-weight="700"') : '') : '');
   }).join('');
-  const H = cy + ch + 80;
+  const H = cy + ch + 96;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="'Malgun Gothic','Apple SD Gothic Neo',sans-serif" role="img" aria-label="${esc(s.name)} 성장 그래프">
     <rect width="${W}" height="${H}" rx="18" fill="#ffffff"/><rect x="${pad}" y="26" width="6" height="42" rx="3" fill="#2a78d6"/>
     ${t(pad + 18, 46, `${s.name} 성장 그래프`, 26, '#14365c', 'font-weight="700"')}
@@ -94,13 +95,13 @@ function growBody(c) {
   const g = growNow();
   if (!g.pts.length) return head + chips + '<p class="empty">아직 점수가 없어 그래프를 그릴 수 없습니다.</p>';
   const W = innerWidth < 700 ? 600 : 1000;
-  const rows = g.pts.slice().reverse().map(p => `<tr><td>${p.date}</td><td>${esc(p.kind)}</td><td><b>${f1(p.me)}</b></td><td>${p.avg == null ? '' : f1(p.avg)}</td><td>${p.n > 1 ? `${p.rank}/${p.n}` : ''}</td></tr>`).join('');
+  const rows = g.pts.slice().reverse().map(p => `<tr><td>${p.date}</td><td>${esc(p.kind)}</td><td>${esc(p.unit || '')}</td><td><b>${f1(p.me)}</b></td><td>${p.avg == null ? '' : f1(p.avg)}</td><td>${p.n > 1 ? `${p.rank}/${p.n}` : ''}</td></tr>`).join('');
   return `${head}${chips}
     <p class="tabs">${g.kinds.map(k => `<button data-gk="${k[0]}" class="${k[0] === g.kind ? 'on' : ''}">${k[1]}</button>`).join('')}</p>
     ${g.subs.length ? `<p class="tabs">${g.subs.map(k => `<button data-gsub="${k[0]}" class="${k[0] === g.sub ? 'on' : ''}">${k[1]}</button>`).join('')}</p>` : ''}
     <div class="growbox">${growDraw(g, W)}</div>
     <p class="growbtns"><button class="primary" data-gpng="1">🖼 이미지 저장</button></p>
-    <details class="fold"><summary>표로 보기 <small>${g.pts.length}회</small></summary><table class="list"><tr><th>날짜</th><th>시험</th><th>내 점수</th><th>시험 평균</th><th>등수</th></tr>${rows}</table></details>`;
+    <details class="fold"><summary>표로 보기 <small>${g.pts.length}회</small></summary><table class="list"><tr><th>날짜</th><th>시험</th><th>단원</th><th>내 점수</th><th>시험 평균</th><th>등수</th></tr>${rows}</table></details>`;
 }
 
 function viewGrow() {

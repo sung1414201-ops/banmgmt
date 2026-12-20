@@ -97,7 +97,7 @@ function scoreFold(c, t, key, title, kinds, list) {
   if (!kinds.length) return '';
   const mine = list.filter(e => kinds.includes(e.kind));
   const done = mine.filter(e => scored(e));
-  const rows = kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${mine.filter(e => e.kind === k).map(e => openButton(e, md(e.date) + ' · ')).join(' ') || '<span class="empty">아직 없음</span>'}</td>
+  const rows = kinds.map(k => `<tr><th>${KINDS[k].label}</th><td>${mine.filter(e => e.kind === k).map(e => `<span class="slot">${openButton(e, md(e.date) + ' · ')}${levelTags(e)}</span>`).join(' ') || '<span class="empty">아직 없음</span>'}</td>
     <td class="add"><button class="primary" data-new="${k}">+ ${k === 'nm' ? '회차' : '새 시험'}</button></td></tr>`).join('');
   const table = done.length ? termBlock(c, done, key === 'nm' ? '누적모의고사 <small>기본 / 심화</small>' : '학력평가·분기고사 <small>기본 / 심화</small>', key !== 'nm') : '';
   const open = (view.cfold || {})[key] || (table && view.tedit && table.includes(`data-tedit="${esc(view.tedit)}"`));
@@ -280,7 +280,7 @@ function tableArrows() {
 if (typeof document !== 'undefined') {
   let timer = 0;
   const later = () => { clearTimeout(timer); timer = setTimeout(() => { foldClassList(); tableArrows(); }, 30); };
-  new MutationObserver(later).observe(document.getElementById('app'), { childList: true, subtree: true });
+  new MutationObserver(() => { foldClassList(); tableArrows(); }).observe(document.getElementById('app'), { childList: true, subtree: true });
   document.addEventListener('toggle', later, true);
   addEventListener('resize', later);
 }

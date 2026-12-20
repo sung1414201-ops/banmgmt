@@ -214,6 +214,49 @@ function examRows(list, key) {
 
 /* 아직 점수가 빈 학생 수. 버튼에 할 일이 그대로 보이게 한다 */
 const blanks = e => roomOf(db, e).filter(s => !nums(e.scores[s.id] || []).length).length;
+/* 시험의 기본(0)·심화(1)와 단원명. 누적모의는 날마다 달라 날짜 밑에 적는다. 2026-12-20 */
+const lvOf = name => /심화/.test(name) ? 1 : /기본/.test(name) ? 0 : -1;
+const unitName = r => String(r || '').replace(/^(?:\s*(?:GS|FIT)?(?:공수[12]?[상하]?|대수[상하]?|미적[12]?[상하]?|확통|중?\d{1,2}-\d))+/, '').replace(/^\s*\d+\s*회차\s*/, '')
+  .replace(/^\s*\d{1,2}\s*[.．]\s*/, '').replace(/^\s*\d{1,2}\s+(?=\D)/, '').replace(/\(\s*(?:쌍둥이)?\s*\)/g, '').trim();
+function examLevels(e) {
+  return [0, 1, -1].map(lv => {
+    const subs = e.subjects.map((s, i) => ({ s, i })).filter(x => lvOf(x.s.name) === lv);
+    if (!subs.length) return null;
+    const course = (String(subs[0].s.range || '').match(/\d{1,2}-\d|공수[12]?[상하]?/g) || []).pop() || '';
+    const units = [...new Set(subs.map(x => unitName(x.s.range)).filter(Boolean))];
+    return { lv, label: lv === 0 ? '기본' : lv === 1 ? '심화' : '', course, units, idx: subs.map(x => x.i), names: subs.map(x => x.s.name) };
+  }).filter(x => x && (x.label || x.units.length));
+}
+/* 색 칩: 올리거나 누르면 과정·단원 전체가 뜬다 */
+const levelTags = (e, keep) => examLevels(e).filter(x => !keep || keep(x)).map(x => {
+  const unit = x.units[0] || '';
+  const tip = `${md(e.date)} ${x.label || '시험'}${x.course ? ' · ' + x.course + ' 과정' : ''}\n단원: ${x.units.join(', ') || '적혀 있지 않음'}${x.names.length > 1 ? '\n(' + x.names.join(', ') + ')' : ''}`;
+  return `<button type="button" class="utag cs cs${x.lv === 1 ? 1 : 0}" data-utip="${esc(tip)}">${x.label ? `<b>${x.label}</b> ` : ''}<span>${esc(unit)}</span></button>`;
+}).join('');
+function utipHide() { const t = document.getElementById('utip'); if (t) t.remove(); }
+function utipShow(el) {
+  utipHide();
+  const t = document.createElement('div');
+  t.id = 'utip'; t.textContent = el.dataset.utip;
+  document.body.appendChild(t);
+  const r = el.getBoundingClientRect();
+  t.style.left = Math.max(8, Math.min(r.left, innerWidth - t.offsetWidth - 8)) + 'px';
+  t.style.top = (r.bottom + 6 + t.offsetHeight > innerHeight ? r.top - t.offsetHeight - 6 : r.bottom + 6) + 'px';
+}
+if (typeof document !== 'undefined') {
+  const tipOf = ev => ev.target.closest && ev.target.closest('[data-utip]');
+  document.addEventListener('click', ev => { const el = tipOf(ev); if (el) utipShow(el); else utipHide(); });
+  document.addEventListener('mouseover', ev => { const el = tipOf(ev); if (el) utipShow(el); });
+  document.addEventListener('mouseout', ev => { if (tipOf(ev)) utipHide(); });
+  addEventListener('scroll', utipHide, { passive: true, capture: true });
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest && ev.target.closest('button[data-nmlv]');
+    if (!b) return;
+    view.nmLv = b.dataset.nmlv;
+    render();
+  });
+}
+
 function openButton(e, front = '') {
   const n = blanks(e);
   return `<button data-exam="${e.id}" class="${n ? 'todo' : 'full'}">${front}${n ? `✏️ 빈칸 ${n}명 입력하기` : '✓ 입력 완료 · 보기·수정'}</button>`;
@@ -598,6 +641,12 @@ function termTable(c, list, title) {
 }
 
 function termBlock(c, done, title, withTotal) {
+  /* 누적모의는 기본만·심화만 따로 볼 수도 있다 */
+  const all = done, both = !withTotal && [0, 1].every(k => all.some(e => e.subjects.some(s => lvOf(s.name) === k)));
+  const only = both && (view.nmLv === '0' || view.nmLv === '1') ? +view.nmLv : null;
+  if (only != null) done = done.filter(e => e.subjects.some(s => lvOf(s.name) === only));
+  const pick = v => only == null ? v : v.map((x, k) => k === only ? x : null);
+  const lvBar = both ? `<p class="tabs nmlv">${[['', '같이 보기'], ['0', '기본만'], ['1', '심화만']].map(([v, t]) => `<button data-nmlv="${v}" class="${(only == null ? '' : String(only)) === v ? 'on' : ''}">${t}</button>`).join('')}</p>` : '';
   const ids = new Set(done.flatMap(e => Object.keys(e.scores).filter(id => nums(e.scores[id]).length)));
   Object.values(db.students).forEach(s => { if (s.status === '재원' && s.classes.includes(c.key)) ids.add(s.id); });
   const rows = [...ids].map(id => db.students[id]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -607,18 +656,9 @@ function termBlock(c, done, title, withTotal) {
     while (out.length > 1 && out[out.length - 1] === '-') out.pop();
     return out.join(' / ');
   };
-  const of = (e, id) => twoSlots(e, e.scores[id] || []);
-  /* 칸 머리에 그 시험이 기본인지 심화인지, 어느 과정인지 적는다(예: 심화 5-1). 점수가 있는 칸만. 과정은 시험 범위 맨 앞 낱말에서 읽는다 */
-  const courseOf = r => { const m = String(r || '').trim().match(/^(?:\d{1,2}-\d|공수[12][상하]?|대수[상하]?|미적[12]?[상하]?|확통|기하|현행)/); return m ? m[0] : ''; };
-  const slotTag = e => {
-    if (!e.subjects.some(s => /기본|심화/.test(s.name))) return '';
-    return [0, 1].map(k => {
-      if (!rows.some(s => of(e, s.id)[k] != null)) return '';
-      const sub = e.subjects.find(s => /기본|심화/.test(s.name) && (/심화/.test(s.name) ? 1 : 0) === k);
-      const cs = sub ? courseOf(sub.range) : '';
-      return `<span class="cs cs${k}">${cs ? esc(cs) + ' ' : ''}${k ? '심화' : '기본'}</span>`;
-    }).join('');
-  };
+  const of = (e, id) => pick(twoSlots(e, e.scores[id] || []));
+  /* 칸 머리에 그 시험이 기본인지 심화인지와 단원을 적는다. 점수가 있는 것만 */
+  const slotTag = e => levelTags(e, x => (only == null || x.lv === only) && rows.some(s => x.idx.some(i => (e.scores[s.id] || [])[i] != null)));
   /* 점수 칸: 기본은 파랑, 심화는 주황 알약으로 숫자만 보여 준다. 없는 칸은 아예 그리지 않는다('- / 70' 같은 표시 없음).
      칸 이름이 기본/심화가 아닌 시험(1회·2회 등)은 예전처럼 '/' 로 잇는다. */
   const isNamed = e => e.subjects.some(s => /기본|심화/.test(s.name));
@@ -626,7 +666,7 @@ function termBlock(c, done, title, withTotal) {
   const cellE = (e, v) => isNamed(e) ? pill(v) : cell(v);
   const editing = view.tedit === title;
   /* 편집 칸: 기본·심화 자리에 해당하는 과목 번호를 찾아 그 칸만 만든다 */
-  const editCell = (e, id) => [0, 1].map(k => {
+  const editCell = (e, id) => [0, 1].filter(k => only == null || k === only).map(k => {
     const i = isNamed(e) ? e.subjects.findIndex(x => /기본|심화/.test(x.name) && (/심화/.test(x.name) ? 1 : 0) === k) : (k < e.subjects.length ? k : -1);
     return i < 0 ? '' : `<input class="tedit num sv${k}" inputmode="decimal" data-te="${e.id}|${id}|${i}" value="${(e.scores[id] || [])[i] ?? ''}" placeholder="${isNamed(e) ? (k ? '심화' : '기본') : i + 1}">`;
   }).join('');
@@ -647,9 +687,9 @@ function termBlock(c, done, title, withTotal) {
     const t = paperTotals(c, e);
     return `<td>${t ? cellE(e, twoSlots(e, t.map(x => x && x.avg))) + `<br><small>${Math.max(...t.map(x => x ? x.n : 0))}명</small>` : '<small>자료 없음</small>'}</td>`;
   }).join('')}<td></td></tr>` : '';
-  return `<h3>${title} <button class="teditbtn" data-tedit="${esc(title)}">${editing ? '편집 끝' : '✎ 편집'}</button></h3><div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}${done.some(isNamed) ? '<br><span class="cs cs0">기본</span><span class="cs cs1">심화</span>' : ''}</th></tr>
+  return `<h3>${title} <button class="teditbtn" data-tedit="${esc(title)}">${editing ? '편집 끝' : '✎ 편집'}</button></h3>${lvBar}<div class="wide"><table class="list term ${withTotal ? 'ex' : 'nm'}"><tr><th>이름</th>${head}<th>${withTotal ? '분기 평균' : '누적 평균'}${done.some(isNamed) ? '<br><span class="cs cs0">기본</span><span class="cs cs1">심화</span>' : ''}</th></tr>
     ${rows.map(s => { const out = done.some(e => isOutIn(e, s.id)), fresh = !out && done.some(e => isNewIn(s, e)); return `<tr${out ? ' class="outrow"' : ''}><td><button class="sname" data-srep="term:${s.id}:${esc(c.key)}" title="이 학생 분기·전체 누적 성적표">${esc(s.name)}</button>${out ? ' <em class="out">퇴원</em>' : fresh ? ' <em class="new">신입</em>' : ''}</td>${done.map(e => `<td>${editing ? editCell(e, s.id) : cellE(e, of(e, s.id)) + ranks(e, s.id)}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => of(e, s.id))))}</td></tr>`; }).join('')}
-    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, twoSlots(e, stats(e).subs.map(s => s.avg)))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => twoSlots(e, stats(e).subs.map(s => s.avg)))))}</td></tr>${total}${withTotal && typeof histRows === 'function' ? histRows(c, done) : ''}</table></div>`;
+    <tr class="foot"><td>반 평균</td>${done.map(e => `<td>${cellE(e, pick(twoSlots(e, stats(e).subs.map(s => s.avg))))}</td>`).join('')}<td class="avgc">${cellA(avg(done.map(e => pick(twoSlots(e, stats(e).subs.map(s => s.avg))))))}</td></tr>${total}${withTotal && typeof histRows === 'function' ? histRows(c, done) : ''}</table></div>`;
 }
 
 /* 최근 진도: 날짜마다 기본 / 심화 한 줄씩. 같은 날짜는 한 번만 적는다 */
@@ -1020,13 +1060,13 @@ document.addEventListener('click', ev => {
 /* 폰: 반을 고르면 아래 내용으로 내려간다 */
 document.addEventListener('click', ev => {
   if (!ev.target.closest('button.cls') || !matchMedia('(max-width: 760px)').matches) return;
-  setTimeout(() => { const s = $('.cols section'); if (s) s.scrollIntoView(); }, 0);
+  setTimeout(() => { const s = $('.cols section'); if (s && s.getBoundingClientRect().top > innerHeight * .7) s.scrollIntoView(); }, 0);
 });
 
 document.addEventListener('click', ev => {
   if (ev.target.closest('label, input')) return;
   const t = ev.target.closest('button, tr[data-exam], tr[data-cls]');
-  if (!t || t.closest('[data-srep], [data-sreppng], [data-grow]')) return;   // 학생 개인 성적표 버튼은 위(showStu)에서 처리
+  if (!t || t.closest('[data-srep], [data-sreppng], [data-grow], [data-utip], [data-nmlv]')) return;   // 학생 개인 성적표 버튼은 위(showStu)에서 처리
   const d = t.dataset;
   const e = db.exams.find(x => x.id === view.exam);
   if (d.mytt) { showMyTimetable(d.mytt); return; }

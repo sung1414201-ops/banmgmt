@@ -989,3 +989,20 @@ em.days { display: inline-block; width: auto; }
   #nav .fab { width: 32px; height: 32px; margin-left: 2px; }
   #nav .fab.navfab { margin-left: auto; font-size: 11px; }
 }
+
+/* 화면이 튀거나 움직이는 효과는 끈다(2026-12-20 실장: 멀미). 누르면 그 자리에서 바로 바뀐다. 위의 뾰로롱 설정을 덮으므로 맨 끝에 둔다 */
+#app.pop, .hubcard, #popwin .popbox, #fabmenu, #sidemenu, #fabmenu button, #sidemenu button { animation: none; }
+.hubcard:hover, .hubcard:active, #nav .fab:hover, #nav .fab.navfab:hover, #fabmenu button:hover .bub, #fabmenu button:active .bub, #sidemenu button:hover .bub, #sidemenu button:active .bub { transform: none; }
+#fabmenu.bye, #sidemenu.bye { transform: none; transition: opacity .25s ease; }
+
+/* 누적모의 기본·심화 단원 칩과 말풍선 */
+.utag { display: inline-block; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; margin: 3px 3px 0 0; padding: 2px 7px; font-size: 11px; font-weight: 500; border-radius: 7px; cursor: help; vertical-align: top; }
+.utag.cs0 { background: #e6efff; color: #24468a; } .utag.cs1 { background: #fdebd3; color: #9a5300; }
+.list.term th .utag.cs { display: block; width: 8.5em; max-width: 100%; margin: 4px auto 0; white-space: normal; line-height: 1.35; padding: 3px 5px; }
+.list.term th .utag b { display: block; }
+.list.term th .utag span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; word-break: keep-all; overflow-wrap: anywhere; }
+.slot { display: inline-block; vertical-align: top; margin: 0 6px 6px 0; }
+.slot > .utag { max-width: 14em; }
+.slot > button[data-exam] { display: block; }
+#utip { position: fixed; z-index: 90; max-width: min(300px, 90vw); white-space: pre-line; background: #14365c; color: #fff; border-radius: 10px; padding: 9px 13px; font-size: 13px; line-height: 1.55; box-shadow: 0 8px 22px #0004; pointer-events: none; }
+
