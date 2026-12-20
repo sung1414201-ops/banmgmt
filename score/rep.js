@@ -132,6 +132,9 @@ const repUnit = r => String(r).replace(/^.*?\d\s*회차?/, '').replace(/^[\s~.]+
 function repHoles(s, rows, lv) {
   const list = [], types = (((window.WEAK || {}).types || {})[s.id] || {})[lv] || [];
   types.forEach(([label, c, n]) => { if (n >= 2 && n - c >= 2 && c / n < 0.7) list.push({ id: `${lv}|내신|${label}`, src: '내신', t: label, v: `${Math.round(c / n * 100)}% (${c}/${n})` }); });
+  repSheets(s.id).forEach(([, v]) => v.subs.filter(x => x.lv === lv).forEach(x => (x.types || []).forEach(([t, w, n]) => {
+    if (w >= 2 && (n - w) / n < 0.7) list.push({ id: `${lv}|정오표|${v.d}|${x.name}|${t}`, src: '정오표', t, v: `${Math.round((n - w) / n * 100)}% (${n - w}/${n}, ${repMd(v.d)})` });
+  })));
   const last = {};
   rows.filter(r => r.lv === lv).forEach(r => {
     const deep = /심화/.test(r.name);
@@ -145,7 +148,7 @@ function repHoles(s, rows, lv) {
   });
   return list;
 }
-const repHas = (s, rows, lv) => rows.some(r => r.lv === lv) || !!((((window.WEAK || {}).types || {})[s.id] || {})[lv] || []).length;
+const repHas = (s, rows, lv) => rows.some(r => r.lv === lv) || repSheets(s.id).some(([, v]) => v.subs.some(x => x.lv === lv)) || !!((((window.WEAK || {}).types || {})[s.id] || {})[lv] || []).length;
 
 /* ── 화면 ── */
 function repCareView(s, c, term, n, names) {
@@ -204,8 +207,11 @@ function repGraph(s, c, term, n) {
 }
 
 function repScoreView(s, c, term, n) {
+  const wrong = `<div class="rcard"><h3>학평·분기 정오표 분석 <small>원하는 학생만 직접 입력</small></h3>
+    <p class="rpills"><button class="primary" data-wropen="">✏️ 이 학생 정오표 입력</button><button data-wrall="1">👥 반 전체 입력</button></p>${repSheets(s.id).map(([key, v]) => `<details class="fold"><summary>${repMd(v.d)} ${esc(v.title)} <small>틀린 ${v.subs.reduce((a, x) => a + x.w.length, 0)}문항 · ${esc(v.by)}</small></summary>${repResult(v)}
+      <p class="rrow"><button data-wropen="${esc(v.ex)}">고치기</button></p></details>`).join('')}</div>`;
   const sub = view.rsub || 'sum', rows = repScores(s);
-  const tabs = `<p class="rpills">${[['sum', '종합평가'], ['nm', '누적 테스트'], ['gk', '학평·분기'], ['nae', '내신']].map(([k, v]) => `<button data-rsub="${k}" class="${k === sub ? 'on' : ''}">${v}</button>`).join('')}</p>`;
+  const tabs = wrong + `<p class="rpills">${[['sum', '종합평가'], ['nm', '누적 테스트'], ['gk', '학평·분기'], ['nae', '내신']].map(([k, v]) => `<button data-rsub="${k}" class="${k === sub ? 'on' : ''}">${v}</button>`).join('')}</p>`;
   if (sub === 'sum') {
     const levels = REP_LV.filter(v => !v.startsWith('초') || repHas(s, rows, v));
     const lv = levels.includes(view.rlv) ? view.rlv : levels.find(v => repHoles(s, rows, v).length) || levels.find(v => repHas(s, rows, v)) || '1-1';
@@ -261,6 +267,173 @@ function viewRep() {
   return `<div class="cols"><aside>${left}</aside><section class="rep">${view.cls ? repBody(db.classes[view.cls]) : '<h2>학생 리포트</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
 }
 
+/* ── 학평·분기 정오표 직접 입력(2026-12-21) : 담임이 원하는 학생만. 저장 = care||학생||wr||시험 ── */
+let repWr = null;   // 열려 있는 입력창 { sid, ex, subs:[{n, paper, w:Set}] }
+const repSheets = sid => Object.entries(repCare()).filter(([k, v]) => v && v.subs && k.startsWith(`care||${sid}||wr||`)).sort((a, b) => b[1].d.localeCompare(a[1].d));
+const repExams = s => db.exams.filter(e => (e.kind === 'hl' || e.kind === 'bg') && e.date && !isOutIn(e, s.id) && e.scores[s.id]).sort((a, b) => b.date.localeCompare(a.date));
+const repExamName = e => `${repMd(e.date)} ${KIND_SHORT[e.kind] || KINDS[e.kind].label}`;
+const repPaperKey = p => `${p.fam} ${p.course} ${p.subj} ${p.kind} V${p.ver}`;
+
+/* 그 시험·과목에 맞을 수 있는 시험지(문항·유형 자료). 대수·미적처럼 자료가 없으면 빈 목록 → 번호만 기록 */
+function repPapers(e, x) {
+  const c = db.classes[e.cls], k = c && pqCourse(c.name);
+  if (!PQ || !k) return [];
+  const all = pqPapers({ fam: k[0], course: k[1] }).filter(p => p.kind === (e.kind === 'hl' ? '학평' : '분기'));
+  const same = all.filter(p => p.subj.includes(x.name));
+  return (same.length ? same : all).slice().sort((a, b) => b.ver - a.ver);
+}
+
+function repOpen(sid, exId) {
+  const s = db.students[sid], list = repExams(s);
+  if (!list.length) return alert('이 학생의 학력평가·분기고사 점수가 아직 없습니다.');
+  const e = list.find(x => x.id === exId) || list[0], old = repCare()[`care||${sid}||wr||${e.id}`];
+  const ver = examVer(e).ver;
+  repWr = { sid, ex: e.id, old: !!old, saved: null, subs: e.subjects.map((x, i) => {
+    const o = old && old.subs.find(y => y.i === i), papers = repPapers(e, x);
+    const paper = o ? papers.find(p => repPaperKey(p) === o.paper) : papers.find(p => p.ver === ver) || papers[0];
+    return { paper: paper ? repPaperKey(paper) : '', n: paper ? paper.q.length : (o ? o.n : 25), w: new Set(o ? o.w : []), skip: old ? !o : false };
+  }) };
+  repPaint();
+}
+
+function repResult(v) {
+  return v.subs.map(x => `<div class="wrres"><p><b>${esc(x.name)}</b> <small class="rby">${esc(x.range || '')}</small> · ${x.n}문항 중 <b class="bad">${x.w.length}개</b> 틀림${x.w.length ? ` (${x.w.join(', ')}번)` : ''}</p>
+    ${(x.types || []).some(t => t[1]) ? `<table class="list"><tr><th>유형</th><th>정답률</th></tr>${x.types.filter(t => t[1]).map(([t, w, n]) => `<tr><td>${esc(t)}</td><td class="${(n - w) / n < 0.7 ? 'bad' : ''}">${Math.round((n - w) / n * 100)}% (${n - w}/${n})</td></tr>`).join('')}</table>` : ''}
+    ${(x.qs || []).length ? `<details><summary>틀린 문항 보기</summary>${x.qs.map(q => `<p class="wrq"><b>${q[0]}번</b> <small class="rby">${esc(q[1])}</small><br>${esc(q[2])}</p>`).join('')}</details>` : ''}</div>`).join('');
+}
+
+function repPaint() {
+  let el = document.getElementById('wrwin');
+  if (!repWr) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'wrwin'; document.body.appendChild(el); }
+  if (repWr.batch) return repPaintAll(el);
+  const s = db.students[repWr.sid], e = db.exams.find(x => x.id === repWr.ex), top = (el.querySelector('.wrbox') || {}).scrollTop || 0;
+  if (repWr.saved) {
+    el.innerHTML = `<div class="wrbox"><h3>${esc(s.name)} · ${esc(repExamName(e))} 분석</h3>${repResult(repWr.saved)}<p class="rrow"><button data-wrback="1">고치기</button><button class="primary" data-wrx="1">닫기</button></p></div>`;
+    return;
+  }
+  const subs = e.subjects.map((x, i) => {
+    const u = repWr.subs[i], papers = repPapers(e, x);
+    const nums = Array.from({ length: u.n }, (_, k) => k + 1);
+    return `<div class="wrsub"><p><label><input type="checkbox" data-wron="${i}" ${u.skip ? '' : 'checked'}> <b>${esc(x.name)}</b></label> <small class="rby">${esc(x.range || '')}</small></p>
+      ${u.skip ? '' : `<p class="rrow wrleft">${papers.length ? `<select data-wrpaper="${i}">${papers.map(p => `<option value="${esc(repPaperKey(p))}" ${repPaperKey(p) === u.paper ? 'selected' : ''}>${esc(p.subj)} V${p.ver} 시험지 · ${p.q.length}문항</option>`).join('')}<option value="" ${u.paper ? '' : 'selected'}>시험지 모름(번호만 기록)</option></select>` : ''}
+        ${u.paper ? '' : `문항 수 <input type="number" min="1" max="60" value="${u.n}" data-wrn="${i}">`}</p>
+      <p class="wrgrid">${nums.map(n => `<button data-wrq="${i}:${n}" class="${u.w.has(n) ? 'no' : ''}">${n}</button>`).join('')}</p>
+      <p><input type="text" inputmode="numeric" class="wrtext" data-wrtext="${i}" placeholder="틀린 번호 직접 입력 (예: 3, 7, 12)" value="${[...u.w].sort((a, b) => a - b).join(', ')}"></p>`}</div>`;
+  }).join('');
+  el.innerHTML = `<div class="wrbox"><h3>${esc(s.name)} 정오표 입력</h3>
+    <p><select data-wrex="1">${repExams(s).map(x => `<option value="${esc(x.id)}" ${x.id === e.id ? 'selected' : ''}>${x.date.slice(0, 4)} ${esc(repExamName(x))} · ${esc(x.subjects.map(y => y.range).filter(Boolean).join('/'))}${repCare()[`care||${s.id}||wr||${x.id}`] ? ' ✓입력함' : ''}</option>`).join('')}</select></p>
+    <p class="hint">틀린 번호를 눌러 주세요(빨강 = 틀림). ${PQ ? '' : pqState ? '시험지 문항 자료가 없어 번호만 기록합니다.' : '시험지 문항 자료를 불러오는 중입니다…'}</p>${subs}
+    <p class="rrow">${repWr.old ? '<button data-wrdel="1">이 정오표 지우기</button>' : ''}<button data-wrx="1">닫기</button><button class="primary" data-wrsave="1">저장하고 분석 보기</button></p></div>`;
+  el.querySelector('.wrbox').scrollTop = top;
+}
+
+function repSub(s, e, i, key, n, set) {
+  const x = e.subjects[i], paper = repPapers(e, x).find(p => repPaperKey(p) === key), w = [...set].filter(q => q <= n).sort((a, b) => a - b), types = {};
+  if (paper) paper.q.forEach(q => (q.t || []).forEach(t => { const o = types[t] || (types[t] = [0, 0]); o[1]++; if (set.has(q.n)) o[0]++; }));
+  return { i, name: x.name || '', range: x.range || '', lv: repLevel(x.range || x.name, s.grade) || '', n, w, paper: paper ? key : '',
+    types: Object.entries(types).map(([t, [a, b]]) => [t, a, b]).sort((a, b) => b[1] / b[2] - a[1] / a[2]),
+    qs: paper ? paper.q.filter(q => set.has(q.n)).map(q => [q.n, (q.t || []).join(' · '), String(q.s || '').slice(0, 90)]) : [] };
+}
+const repSheet = (e, subs) => ({ d: e.date, ex: e.id, title: repExamName(e).replace(/^\S+ /, ''), subs, by: window.ME || '실장' });
+function repBuild() {
+  const s = db.students[repWr.sid], e = db.exams.find(x => x.id === repWr.ex);
+  return repSheet(e, e.subjects.map((x, i) => repWr.subs[i].skip ? null : repSub(s, e, i, repWr.subs[i].paper, repWr.subs[i].n, repWr.subs[i].w)).filter(Boolean));
+}
+
+/* ── 반 전체 입력: 학생 × 문항 표. 처음은 모두 O, 누르면 X. 건드렸거나 앞에 체크한 학생만 저장 ── */
+const repKids = cls => Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(cls)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+const repClassExams = cls => [...new Map(repKids(cls).flatMap(repExams).map(e => [e.id, e])).values()].sort((a, b) => b.date.localeCompare(a.date));
+
+function repOpenAll(cls, exId, sub) {
+  const list = repClassExams(cls);
+  if (!list.length) return alert('이 반의 학력평가·분기고사 점수가 아직 없습니다.');
+  const e = list.find(x => x.id === exId) || list[0], i = sub < e.subjects.length ? sub : 0;
+  const papers = repPapers(e, e.subjects[i]), kids = repKids(cls).filter(s => e.scores[s.id] && !isOutIn(e, s.id));
+  const olds = kids.map(s => { const v = repCare()[`care||${s.id}||wr||${e.id}`]; return v && v.subs.find(x => x.i === i); });
+  const known = olds.find(Boolean), ver = examVer(e).ver;
+  const paper = (known && papers.find(p => repPaperKey(p) === known.paper)) || papers.find(p => p.ver === ver) || papers[0];
+  const rows = {};
+  kids.forEach((s, k) => { const o = olds[k]; rows[s.id] = { w: new Set(o ? o.w : []), on: !!o, dirty: false }; });
+  repWr = { batch: true, cls, ex: e.id, sub: i, paper: paper ? repPaperKey(paper) : '', n: paper ? paper.q.length : (known ? known.n : 25), rows };
+  repPaint();
+}
+
+function repPaintAll(el) {
+  const e = db.exams.find(x => x.id === repWr.ex), i = repWr.sub, papers = repPapers(e, e.subjects[i]);
+  const nums = Array.from({ length: repWr.n }, (_, k) => k + 1), box = el.querySelector('.wrscroll'), pos = box ? [box.scrollLeft, box.scrollTop] : [0, 0];
+  const count = Object.values(repWr.rows).filter(r => r.on).length;
+  el.innerHTML = `<div class="wrbox wide"><h3>${esc(classLabel(db.classes[repWr.cls]))} 반 전체 입력</h3>
+    <p class="rrow wrleft"><select data-wrex="1">${repClassExams(repWr.cls).map(x => `<option value="${esc(x.id)}" ${x.id === e.id ? 'selected' : ''}>${x.date.slice(0, 4)} ${esc(repExamName(x))} · ${esc(x.subjects.map(y => y.range).filter(Boolean).join('/'))}</option>`).join('')}</select>
+      ${e.subjects.map((x, k) => `<button data-wrsub="${k}" class="${k === i ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</p>
+    <p class="rrow wrleft">${papers.length ? `<select data-wrpaper="0">${papers.map(p => `<option value="${esc(repPaperKey(p))}" ${repPaperKey(p) === repWr.paper ? 'selected' : ''}>${esc(p.subj)} V${p.ver} 시험지 · ${p.q.length}문항</option>`).join('')}<option value="" ${repWr.paper ? '' : 'selected'}>시험지 모름(번호만 기록)</option></select>` : ''}
+      ${repWr.paper ? '' : `문항 수 <input type="number" min="1" max="60" value="${repWr.n}" data-wrn="0">`}</p>
+    <p class="hint">칸을 누르면 O ↔ X. 누른 학생은 자동으로 체크됩니다. 다 맞은 학생은 이름 앞을 체크해 주세요. <b>체크한 학생만 저장</b>합니다.</p>
+    <div class="wrscroll"><table class="wrox"><tr><th>학생</th>${nums.map(n => `<th>${n}</th>`).join('')}<th>틀림</th></tr>
+    ${Object.entries(repWr.rows).map(([sid, r]) => `<tr class="${r.on ? 'on' : ''}"><th><label><input type="checkbox" data-wrpick="${sid}" ${r.on ? 'checked' : ''}> ${esc(db.students[sid].name)}</label></th>
+      ${nums.map(n => `<td><button data-wrox="${sid}:${n}" class="${r.w.has(n) ? 'no' : ''}">${r.w.has(n) ? 'X' : 'O'}</button></td>`).join('')}<td class="bad">${r.w.size || ''}</td></tr>`).join('')}</table></div>
+    <p class="rrow"><button data-wrx="1">닫기</button><button class="primary" data-wrsaveall="1">체크한 ${count}명 저장</button></p></div>`;
+  const nb = el.querySelector('.wrscroll'); nb.scrollLeft = pos[0]; nb.scrollTop = pos[1];
+}
+
+function repSaveAll() {
+  const e = db.exams.find(x => x.id === repWr.ex), i = repWr.sub;
+  let n = 0;
+  Object.entries(repWr.rows).forEach(([sid, r]) => {
+    if (!r.on) return;
+    const key = `care||${sid}||wr||${e.id}`, old = repCare()[key];
+    const subs = (old ? old.subs.filter(x => x.i !== i) : []).concat(repSub(db.students[sid], e, i, repWr.paper, repWr.n, r.w)).sort((a, b) => a.i - b.i);
+    repCare()[key] = repSheet(e, subs); r.dirty = false; n++;
+  });
+  if (!n) return alert('저장할 학생에 체크해 주세요.');
+  save(); if (typeof flushNow === 'function') flushNow();
+  render(); repPaint();
+  alert(`${e.subjects[i].name} ${n}명 저장했습니다.` + (e.subjects.length > 1 ? ' 다른 과목은 위의 과목 단추를 눌러 이어서 입력하세요.' : ''));
+}
+const repDirty = () => !!repWr && repWr.batch && Object.values(repWr.rows).some(r => r.dirty);
+const repLose = () => !repDirty() || confirm('저장하지 않은 표시가 있습니다. 그대로 넘어갈까요?');
+
+function repWrClick(t) {
+  const b = t.closest('button');
+  if (t.id === 'wrwin') return;   // 바깥을 눌러도 닫지 않는다(입력하던 것이 날아가지 않게)
+  if (!b) return;
+  const d = b.dataset, keep = () => { save(); if (typeof flushNow === 'function') flushNow(); };
+  if (d.wrx) { if (!repLose()) return; repWr = null; }
+  else if (d.wrox) { const [sid, n] = d.wrox.split(':'), r = repWr.rows[sid], q = +n; r.w.has(q) ? r.w.delete(q) : r.w.add(q); r.on = r.dirty = true; }
+  else if (d.wrsub != null) { if (repLose()) repOpenAll(repWr.cls, repWr.ex, +d.wrsub); return; }
+  else if (d.wrsaveall) return repSaveAll();
+  else if (d.wrq) { const [i, n] = d.wrq.split(':').map(Number), w = repWr.subs[i].w; w.has(n) ? w.delete(n) : w.add(n); }
+  else if (d.wrback) { repWr.saved = null; }
+  else if (d.wrsave) {
+    const v = repBuild();
+    if (!v.subs.length) return alert('입력할 과목에 체크해 주세요.');
+    repCare()[`care||${repWr.sid}||wr||${repWr.ex}`] = v; keep(); repWr.saved = v; repWr.old = true; render();
+  } else if (d.wrdel) {
+    if (!confirm('이 시험의 정오표를 지울까요?')) return;
+    delete repCare()[`care||${repWr.sid}||wr||${repWr.ex}`]; keep(); repWr = null; render();
+  } else return;
+  repPaint();
+}
+
+function repWrChange(t) {
+  const d = t.dataset;
+  if (repWr.batch) {
+    if (d.wrex) { if (repLose()) repOpenAll(repWr.cls, t.value, 0); else repPaint(); return; }
+    if (d.wrpick) { repWr.rows[d.wrpick].on = t.checked; repWr.rows[d.wrpick].dirty = t.checked; }
+    else if (d.wrpaper != null) { const e = db.exams.find(x => x.id === repWr.ex), p = repPapers(e, e.subjects[repWr.sub]).find(x => repPaperKey(x) === t.value); repWr.paper = t.value; if (p) repWr.n = p.q.length; }
+    else if (d.wrn != null) repWr.n = Math.min(60, Math.max(1, +t.value || 25));
+    else return;
+    return repPaint();
+  }
+  if (d.wrex) return repOpen(repWr.sid, t.value);
+  if (d.wron != null) repWr.subs[+d.wron].skip = !t.checked;
+  else if (d.wrpaper != null) { const i = +d.wrpaper, e = db.exams.find(x => x.id === repWr.ex), p = repPapers(e, e.subjects[i]).find(x => repPaperKey(x) === t.value); repWr.subs[i].paper = t.value; if (p) repWr.subs[i].n = p.q.length; }
+  else if (d.wrn != null) repWr.subs[+d.wrn].n = Math.min(60, Math.max(1, +t.value || 25));
+  else if (d.wrtext != null) { const u = repWr.subs[+d.wrtext]; u.w = new Set((t.value.match(/\d+/g) || []).map(Number).filter(n => n >= 1 && n <= u.n)); }
+  else return;
+  repPaint();
+}
+
 /* 점 누르기: 그래프를 그린 뒤 점마다 손가락으로 누를 수 있는 넓은 투명 원을 덧댄다 */
 function repHits() {
   document.querySelectorAll('.rep .growbox circle').forEach((o, i) => {
@@ -277,12 +450,23 @@ if (typeof document !== 'undefined') {
     if (ev.target.id === 'rmemo' || ev.target.id === 'rdate') view.rdraft = { s: view.gstu, t: ($('#rmemo') || {}).value || '', d: ($('#rdate') || {}).value || '' };
   });
   document.addEventListener('click', ev => {
-    if (view.page !== 'grow') return;
+    if (repWr && ev.target.closest && ev.target.closest('#wrwin')) return repWrClick(ev.target);
+    if (view.page !== 'grow') { if (repWr) { repWr = null; repPaint(); } return; }
     const pt = ev.target.dataset && ev.target.dataset.rpt;
     if (pt != null) { view.rsel = +pt; return redrawRep(); }
     const b = ev.target.closest && ev.target.closest('.rep button');
     if (!b) return;
     const d = b.dataset, c = db.classes[view.cls];
+    if (d.wrall) {
+      repOpenAll(view.cls);
+      if (!PQ && repWr) { pqLoad(); if (pqWait) pqWait.then(() => { if (repWr && repWr.batch && !repDirty()) repOpenAll(repWr.cls, repWr.ex, repWr.sub); }); }
+      return;
+    }
+    if (d.wropen != null) {
+      repOpen(view.gstu, d.wropen);
+      if (!PQ && repWr) { pqLoad(); if (pqWait) pqWait.then(() => { if (repWr && !repWr.saved && !repWr.subs.some(u => u.w.size)) repOpen(repWr.sid, repWr.ex); else repPaint(); }); }
+      return;
+    }
     if (d.rstu) { view.gstu = d.rstu; view.rsel = view.rlv = null; }
     else if (d.rtab) view.rtab = d.rtab;
     else if (d.rsub) view.rsub = d.rsub;
@@ -310,7 +494,9 @@ if (typeof document !== 'undefined') {
     } else return;
     redrawRep();
   });
+  addEventListener('popstate', () => { if (repWr) { repWr = null; repPaint(); } });
   document.addEventListener('change', ev => {
+    if (repWr && ev.target.closest && ev.target.closest('#wrwin')) return repWrChange(ev.target);
     const key = ev.target.dataset && ev.target.dataset.rdone;
     if (!key) return;
     if (ev.target.checked) repCare()[key] = { d: today(), by: window.ME || '실장' };
