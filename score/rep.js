@@ -308,7 +308,7 @@ function repOpen(sid, exId) {
   if (!list.length) return alert('이 학생의 학력평가·분기고사 점수가 아직 없습니다.');
   const e = list.find(x => x.id === exId) || list[0], old = repCare()[`care||${sid}||wr||${e.id}`];
   const ver = examVer(e).ver;
-  repWr = { sid, ex: e.id, old: !!old, saved: null, subs: e.subjects.map((x, i) => {
+  repWr = { sid, ex: e.id, old: !!old, saved: null, dirty: false, subs: e.subjects.map((x, i) => {
     const o = old && old.subs.find(y => y.i === i), papers = repPapers(e, x);
     const paper = o ? papers.find(p => repPaperKey(p) === o.paper) : papers.find(p => p.ver === ver) || papers[0];
     return { paper: paper ? repPaperKey(paper) : '', n: paper ? paper.q.length : (o ? o.n : 25), w: new Set(o ? o.w : []), skip: old ? !o : false };
@@ -410,7 +410,7 @@ function repSaveAll() {
   render(); repPaint();
   alert(`${e.subjects[i].name} ${n}명 저장했습니다.` + (e.subjects.length > 1 ? ' 다른 과목은 위의 과목 단추를 눌러 이어서 입력하세요.' : ''));
 }
-const repDirty = () => !!repWr && repWr.batch && Object.values(repWr.rows).some(r => r.dirty);
+const repDirty = () => !!repWr && (repWr.batch ? Object.values(repWr.rows).some(r => r.dirty) : !!repWr.dirty);
 const repLose = () => !repDirty() || confirm('저장하지 않은 표시가 있습니다. 그대로 넘어갈까요?');
 
 function repWrClick(t) {
@@ -422,12 +422,12 @@ function repWrClick(t) {
   else if (d.wrox) { const [sid, n] = d.wrox.split(':'), r = repWr.rows[sid], q = +n; r.w.has(q) ? r.w.delete(q) : r.w.add(q); r.on = r.dirty = true; }
   else if (d.wrsub != null) { if (repLose()) repOpenAll(repWr.cls, repWr.ex, +d.wrsub); return; }
   else if (d.wrsaveall) return repSaveAll();
-  else if (d.wrq) { const [i, n] = d.wrq.split(':').map(Number), w = repWr.subs[i].w; w.has(n) ? w.delete(n) : w.add(n); }
+  else if (d.wrq) { const [i, n] = d.wrq.split(':').map(Number), w = repWr.subs[i].w; w.has(n) ? w.delete(n) : w.add(n); repWr.dirty = true; }
   else if (d.wrback) { repWr.saved = null; }
   else if (d.wrsave) {
     const v = repBuild();
     if (!v.subs.length) return alert('입력할 과목에 체크해 주세요.');
-    repCare()[`care||${repWr.sid}||wr||${repWr.ex}`] = v; keep(); repWr.saved = v; repWr.old = true; render();
+    repCare()[`care||${repWr.sid}||wr||${repWr.ex}`] = v; keep(); repWr.saved = v; repWr.old = true; repWr.dirty = false; render();
   } else if (d.wrdel) {
     if (!confirm('이 시험의 정오표를 지울까요?')) return;
     delete repCare()[`care||${repWr.sid}||wr||${repWr.ex}`]; keep(); repWr = null; render();
@@ -445,12 +445,13 @@ function repWrChange(t) {
     else return;
     return repPaint();
   }
-  if (d.wrex) return repOpen(repWr.sid, t.value);
+  if (d.wrex) { if (repLose()) repOpen(repWr.sid, t.value); else repPaint(); return; }
   if (d.wron != null) repWr.subs[+d.wron].skip = !t.checked;
   else if (d.wrpaper != null) { const i = +d.wrpaper, e = db.exams.find(x => x.id === repWr.ex), p = repPapers(e, e.subjects[i]).find(x => repPaperKey(x) === t.value); repWr.subs[i].paper = t.value; if (p) repWr.subs[i].n = p.q.length; }
   else if (d.wrn != null) repWr.subs[+d.wrn].n = Math.min(60, Math.max(1, +t.value || 25));
   else if (d.wrtext != null) { const u = repWr.subs[+d.wrtext]; u.w = new Set((t.value.match(/\d+/g) || []).map(Number).filter(n => n >= 1 && n <= u.n)); }
   else return;
+  repWr.dirty = true;
   repPaint();
 }
 
