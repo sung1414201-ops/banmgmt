@@ -612,7 +612,7 @@ ul.kidex small { color: #889; }
 .ttbox { background: #fff; border-radius: 8px; padding: 14px 16px; max-width: 96vw; max-height: 94vh; overflow: auto; }
 .ttbox .tthead { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; }
 .ttbox .tthead button { border: 1px solid #c3cbd6; background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-.ttbox img { display: block; max-width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.ttbox img { display: block; margin: 0 auto; width: auto; height: auto; max-width: min(100%, 860px); max-height: max(calc(94vh - 110px), 620px); user-select: none; -webkit-user-drag: none; }
 .ttbox small { display: block; margin-top: 8px; color: #778; font-size: 12px; }
 #app .daycol.fold h4 { cursor: pointer; user-select: none; }
 #app .daycol.fold h4:hover { color: #1968b3; }
@@ -1087,3 +1087,44 @@ em.days { display: inline-block; width: auto; }
 .rflow .chip { cursor: default; font-size: 12px; }
 #app .rep table.list.rwrap { display: table; width: 100%; overflow: visible; table-layout: auto; }
 #app .rep table.list.rwrap td { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; vertical-align: top; }
+/* 월간 일정: 학교 일정 고르기·접기·한눈표 */
+.calpick { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.calpick label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
+.ci.cgroup { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.cschool { margin: 8px 0; }
+
+.cschool table { width: 100%; max-width: 760px; table-layout: fixed; border-collapse: collapse; margin-top: 6px; font-size: 13px; }
+.cschool tr > :first-child { width: 84px; }
+.cschool td { overflow-wrap: anywhere; word-break: keep-all; }
+.cschool th, .cschool td { border: 1px solid #e3e7ee; padding: 4px 6px; text-align: left; vertical-align: top; }
+.cschool th:first-child { white-space: nowrap; }
+.calday[data-cday] { cursor: pointer; }
+.calday.pick { background: #eef5fd; box-shadow: inset 0 0 0 2px #1968b3; }
+.mrow { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 8px; padding: 4px 0; border-bottom: 1px solid #e3e7ee; font-size: 13px; }
+.mrow .ci { display: inline-block; white-space: normal; font-size: 12px; margin: 0 4px 2px 0; }
+/* 과정별 성취도 칸: 두 배 너비, 왼쪽 과정·오른쪽 점수 */
+.rep #rhole h4 { margin: 10px 0 4px; font-size: 13px; color: #5b6b82; }
+#app .rep .rstrip .rlv { display: flex; align-items: center; gap: 8px; width: 168px; min-height: 56px; margin: 0; padding: 5px 8px; text-align: left; }
+.rep .rlv > b { flex: 0 0 44px; font-size: 15px; text-align: center; white-space: nowrap; }
+.rep .rlv > span { flex: 1; min-width: 0; }
+.rep .rlv > span small { display: block; font-size: 11px; line-height: 1.35; font-weight: 500; white-space: nowrap; }
+@media (max-width: 760px) { #app .rep .rstrip .rlv { width: calc(50% - 3px); gap: 4px; padding: 4px; } .rep .rlv > b { flex-basis: 36px; font-size: 13px; } .rep .rlv > span small { font-size: 10px; } }
+/* 성장 그래프 창 */
+.rpop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: #10223a80; padding: 12px; }
+.rpopbox { background: #fff; border-radius: 14px; width: min(860px, 100%); max-height: 92vh; overflow: auto; padding: 0 12px 12px; overscroll-behavior: contain; }
+.rpophead { position: sticky; top: 0; z-index: 1; display: flex; justify-content: flex-end; margin: 0; padding: 8px 0 4px; background: #fff; }
+.rpopbox .rcard { border: 0; box-shadow: none; padding: 0; margin: 0; }
+.rpop.in { animation: rpopfade .18s ease-out; }
+.rpop.in .rpopbox { animation: rpopin .28s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes rpopfade { from { opacity: 0; } }
+@keyframes rpopin { from { transform: scale(.7); opacity: 0; } }
+/* 그래프 창: 조작 버튼은 작게 한 줄로, 그래프는 창 높이에 맞춘다(잘려 보이지 않게). 좁은 화면은 스크롤 */
+.rpopbox h3 { margin: 0 0 4px; }
+#app .rpopbox p.rpills, #app .rpopbox p.rrow { margin: 4px 0; gap: 4px; }
+#app .rpopbox p button { min-height: 30px; padding: 3px 10px; font-size: 13px; }
+#app .rpopbox p.rqnav { display: flex; justify-content: center; align-items: center; gap: 10px; }
+#app .rpopbox .rqnav button { width: 44px; height: 32px; margin: 0; padding: 0; }
+.rpopbox .rqnav b { min-width: 170px; text-align: center; font-size: 14px; }
+.rpophead { padding: 6px 0 0; margin-bottom: -26px; background: none; pointer-events: none; }
+.rpophead button { pointer-events: auto; }
+@media (min-width: 761px) { .rpopbox .growbox { max-width: max(520px, calc((94vh - 230px) * 1.47)); margin: 0 auto; } .rpopbox { max-height: 94vh; } }

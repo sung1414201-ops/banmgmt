@@ -13,7 +13,7 @@ function paperGroup(r) {
 
 function viewPaper() {
   const ps = ['range', 'q', 'avg'].includes(view.ps) ? view.ps : 'range';
-  const sub = `<h2>시험범위</h2><p class="tabs">${[['range', '시험범위'], ['q', '문항 분석'], ['avg', '평균 비교']].map(([k, v]) => `<button data-ps="${k}" class="${k === ps ? 'on' : ''}">${v}</button>`).join('')}</p>`;
+  const sub = `<h2>시험범위</h2><p class="tabs">${[['range', '시험범위'], ['q', '문항 분석'], ['avg', '평균 비교']].map(([k, v]) => `<button data-ps="${k}" class="${k === ps ? 'on' : ''}">${v}</button>`).join('')}<button data-page="grow">🎯 학생 리포트</button></p>`;
   return sub + (ps === 'range' ? viewRange() : ps === 'q' ? viewQ() : viewAvg());
 }
 

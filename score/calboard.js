@@ -3,7 +3,10 @@
    공지 = MSG().board (키 board||날짜||번호) · 읽음 = MSG().bread (키 board||날짜||번호||이름). 쓰는 사람: 실장·간부(FULL_VIEW). 선생님 쪽 저장은 문자 기록과 같은 길. */
 const CAL_KIND = { o: '휴강', p: '학평·분기고사', c: '클리닉', a: '학원', w: '업무', e: '중학교 시험', s: '학사' };
 const CAL_ORDER = 'opcawes';
-const CAL_FILTERS = [['all', '전체'], ['aw', '학원·업무'], ['es', '중학교 시험·학사']];
+/* 중학교 일정(e 시험·s 학사)은 처음엔 빼고, 체크하면 얹는다. 마지막 체크는 선생님별로 저장(care||_pref — 지워지지 않음) */
+const calPrefKey = () => `care||_pref||cal||${boardMe()}`;
+const calPref = () => Object.assign({ e: false, s: false, list: false, school: false }, slot('care')[calPrefKey()]);
+const calShown = k => k === 'e' || k === 's' ? calPref()[k] : true;
 
 function calAll() {
   const fams = teacher ? new Set(classList().map(planFam).filter(Boolean)) : null;
@@ -14,29 +17,69 @@ function calAll() {
 }
 const calMonth = () => view.cm || (view.cm = today().slice(0, 7));
 const calShiftMonth = (ym, n) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
-const calFilterOk = k => { const f = view.cf || 'all'; return f === 'all' || f.includes(k) || (f === 'aw' && ['o', 'p', 'c'].includes(k)); };
+/* 학교 일정은 한 줄씩 늘어놓지 않고 같은 일끼리 학교 이름만 묶는다. 자세한 것은 날짜를 누르면 아래에 */
+function calCellItems(list) {
+  const school = x => (x.k === 'e' || x.k === 's') && x.s;
+  const chip = x => `<div class="ci ck-${x.k}" ${x.k === 'p' ? 'data-gopaper="1" title="누르면 시험범위로 갑니다"' : ''}>${esc(x.n)}</div>`;
+  const groups = {};
+  list.filter(school).forEach(x => { const what = x.n.replace(x.s, '').replace(/[\d·]+학년/, '').trim().replace(/\|/g, ''); (groups[x.k + '|' + what] = groups[x.k + '|' + what] || []).push(x.s); });
+  return list.filter(x => !school(x)).map(chip).join('') + Object.entries(groups).map(([g, names]) => { const [k, what] = g.split('|'); return `<div class="ci cgroup ck-${k}"><b>${esc(what)}</b> ${esc([...new Set(names)].join('·'))}</div>`; }).join('');
+}
+
+/* 이 달 목록(버튼으로 펴고 접기, 마지막 상태는 선생님별 저장): 시작 날짜마다 한 줄, 학교 일정은 끝나는 날이 같은 것끼리 묶는다. 체크와 상관없이 전부 */
+function calMonthList(every, ym, dim) {
+  const first = ym + '-01', last = ym + '-' + String(dim).padStart(2, '0'), days = {};
+  every.filter(x => x.t >= first && x.f <= last).forEach(x => {
+    const till = x.t !== x.f ? ` (~${md(x.t)})` : '';
+    (days[x.f] = days[x.f] || []).push(Object.assign({}, x, { n: x.n + till }));
+  });
+  const rows = Object.keys(days).sort().map(d => `<div class="mrow"><b>${md(d)} (${'일월화수목금토'[new Date(d + 'T00:00:00Z').getUTCDay()]})</b><div>${calCellItems(days[d].sort((a, b) => CAL_ORDER.indexOf(a.k) - CAL_ORDER.indexOf(b.k)))}</div></div>`).join('');
+  return rows || '<p class="empty">이 달에 일정이 없습니다.</p>';
+}
+
+/* 학교별 한눈표: 보고 있는 달부터 석 달 */
+function calSchoolTable(ym) {
+  const from = ym + '-01', to = calShiftMonth(ym, 3) + '-01';
+  const rows = {};
+  (window.CAL || []).filter(x => (x.k === 'e' || x.k === 's') && x.s && x.t >= from && x.f < to).sort((a, b) => a.f.localeCompare(b.f))
+    .forEach(x => { (rows[x.s] = rows[x.s] || { e: [], s: [] })[x.k].push(x); });
+  const when = x => md(x.f) + (x.t !== x.f ? '~' + md(x.t) : '');
+  const what = x => esc(x.n.replace(x.s, '').trim());
+  const body = Object.entries(rows).sort((a, b) => ((a[1].e[0] || {}).f || '9').localeCompare((b[1].e[0] || {}).f || '9') || a[0].localeCompare(b[0], 'ko'))
+    .map(([name, r]) => `<tr><th>${esc(name)}</th><td>${r.s.map(x => `<div><b>${when(x)}</b> ${what(x)}</div>`).join('') || '-'}</td><td>${r.e.map(x => `<div><b>${when(x)}</b> ${what(x)}${x.m ? ` <small>수학 ${md(x.m)}(추정)</small>` : ''}</div>`).join('') || '-'}</td></tr>`).join('');
+  const open = calPref().school;
+  const head = `<p><button data-cschool="1" class="cfold">학교별 시험·학사일정 (${+ym.slice(5)}월부터 석 달) ${open ? '접기 ▴' : '펴기 ▾'}</button></p>`;
+  if (!open) return head;
+  return head + `<div class="cschool">${body ? `<table><tr><th>학교</th><th>학사일정</th><th>시험</th></tr>${body}</table>` : '<p class="empty">이 기간에 학교 일정이 없습니다.</p>'}</div>`;
+}
 
 function viewCal() {
   const ym = calMonth(), now = today();
-  const all = calAll().filter(x => calFilterOk(x.k));
+  const every = calAll(), all = every.filter(x => calShown(x.k));
+  const pref = calPref();
   const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
   const w0 = new Date(ym + '-01T00:00:00Z').getUTCDay();
   const on = d => all.filter(x => x.f <= d && d <= x.t).sort((a, b) => CAL_ORDER.indexOf(a.k) - CAL_ORDER.indexOf(b.k));
   const cells = [];
+  /* 아래 목록은 누른 날짜만(체크 안 한 학교 일정도 전부). 처음엔 이 달이면 오늘. 같은 날짜를 다시 누르면 끈다(view.cday === '') */
+  const pick = view.cday === '' ? '' : view.cday && view.cday.startsWith(ym) ? view.cday : now.startsWith(ym) ? now : '';
+  view.cpicked = pick;
   for (let i = 0; i < w0; i++) cells.push('<div class="calday empty"></div>');
   for (let n = 1; n <= dim; n++) {
     const d = ym + '-' + String(n).padStart(2, '0');
-    const items = on(d).map(x => `<div class="ci ck-${x.k}" ${x.k === 'p' ? 'data-gopaper="1" title="누르면 시험범위로 갑니다"' : ''}>${esc(x.n)}</div>`).join('');
-    cells.push(`<div class="calday${d === now ? ' today' : ''}"><b>${n}</b>${items}</div>`);
+    const items = calCellItems(on(d));
+    cells.push(`<div class="calday${d === now ? ' today' : ''}${d === pick ? ' pick' : ''}" data-cday="${d}"><b>${n}</b>${items}</div>`);
   }
-  const month = all.filter(x => x.t >= ym + '-01' && x.f <= ym + '-' + String(dim).padStart(2, '0')).sort((a, b) => a.f.localeCompare(b.f) || CAL_ORDER.indexOf(a.k) - CAL_ORDER.indexOf(b.k));
-  const list = month.map(x => `<div class="trow"><span class="ci ck-${x.k}">${CAL_KIND[x.k]}</span> <b>${md(x.f)}${x.t !== x.f ? '~' + md(x.t) : ''}</b> ${x.k === 'p' ? `<a data-gopaper="1">${esc(x.n)}</a> <small>시험범위 보기</small>` : esc(x.n)}</div>`).join('');
+  const day = every.filter(x => x.f <= pick && pick <= x.t).sort((a, b) => CAL_ORDER.indexOf(a.k) - CAL_ORDER.indexOf(b.k));
+  const list = day.map(x => `<div class="trow"><span class="ci ck-${x.k}">${CAL_KIND[x.k]}</span> ${x.t !== x.f ? `<b>${md(x.f)}~${md(x.t)}</b> ` : ''}${x.k === 'p' ? `<a data-gopaper="1">${esc(x.n)}</a> <small>시험범위 보기</small>` : esc(x.n)}</div>`).join('');
   return `<h2>월간 일정</h2>
-    <p class="tabs">${CAL_FILTERS.map(([k, v]) => `<button data-cf="${k}" class="${(view.cf || 'all') === k ? 'on' : ''}">${v}</button>`).join('')}
+    <p class="tabs calpick">${[['e', '중학교 시험'], ['s', '중학교 학사일정']].map(([k, v]) => `<label><input type="checkbox" data-cshow="${k}" ${pref[k] ? 'checked' : ''}> ${v}</label>`).join('')}
       <span class="calnav"><button data-calmove="-1">◀</button> <b>${ym.slice(0, 4)}년 ${+ym.slice(5)}월</b> <button data-calmove="1">▶</button> <button data-calmove="0">오늘</button></span></p>
     <div class="calgrid">${'일월화수목금토'.split('').map(w => `<div class="calhead">${w}</div>`).join('')}${cells.join('')}</div>
-    <p class="hint">학력평가·분기고사 글자를 누르면 시험범위로 갑니다. 일정은 실장님이 월간 일정표를 받을 때 갱신합니다.</p>
-    <h3>이 달 일정 목록</h3>${list || '<p class="empty">이 달에 표시할 일정이 없습니다.</p>'}`;
+    <p class="hint">날짜를 누르면 그날 일정이 아래에 나오고, 다시 누르면 닫힙니다. 학력평가·분기고사 글자를 누르면 시험범위로 갑니다. 일정은 실장님이 월간 일정표를 받을 때 갱신합니다.</p>
+    ${pick ? `<h3>${md(pick)} (${'일월화수목금토'[new Date(pick + 'T00:00:00Z').getUTCDay()]}) 일정</h3>${list || '<p class="empty">이 날은 일정이 없습니다.</p>'}` : '<p class="empty">날짜를 누르면 그날 일정이 여기에 나옵니다.</p>'}
+    <p><button data-clist="1" class="cfold">이 달 일정 목록 ${pref.list ? '접기 ▴' : '펴기 ▾'}</button></p>${pref.list ? calMonthList(every, ym, dim) : ''}
+    ${calSchoolTable(ym)}`;
 }
 
 /* ---- 공지 ---- */
@@ -79,11 +122,13 @@ function boardBanner() {
 const homeTop = () => boardBanner() + (typeof todoHtml === 'function' ? todoHtml() : '');
 
 document.addEventListener('click', ev => {
-  const t = ev.target.closest && ev.target.closest('[data-calmove],[data-cf],[data-gopaper],[data-bpost],[data-bdel],[data-bpin]');
+  const t = ev.target.closest && ev.target.closest('[data-calmove],[data-cday],[data-clist],[data-cschool],[data-gopaper],[data-bpost],[data-bdel],[data-bpin]');
   if (!t) return;
   const d = t.dataset;
-  if ('calmove' in d) { view.cm = d.calmove === '0' ? today().slice(0, 7) : calShiftMonth(calMonth(), +d.calmove); render(); }
-  else if ('cf' in d) { view.cf = d.cf; render(); }
+  if ('calmove' in d) { delete view.cday; view.cm = d.calmove === '0' ? today().slice(0, 7) : calShiftMonth(calMonth(), +d.calmove); render(); }
+  else if ('clist' in d) { slot('care')[calPrefKey()] = Object.assign(calPref(), { list: !calPref().list }); save(); render(); }
+  else if ('cschool' in d) { slot('care')[calPrefKey()] = Object.assign(calPref(), { school: !calPref().school }); save(); render(); }
+  else if ('cday' in d) { view.cday = view.cpicked === d.cday ? '' : d.cday; render(); }
   else if ('gopaper' in d) { view = { ...view, page: 'paper', ps: 'range', exam: null, student: null }; render(); }
   else if ('bpost' in d) {
     const title = ($('#btitle').value || '').trim(), text = ($('#btext').value || '').trim();
@@ -94,4 +139,10 @@ document.addEventListener('click', ev => {
     save(); render();
   } else if ('bdel' in d) { if (confirm('이 공지를 지울까요?')) { delete slot('board')[d.bdel]; save(); render(); } }
   else if ('bpin' in d) { const b = slot('board')[d.bpin]; if (b) { b.pin = !b.pin; save(); render(); } }
+});
+document.addEventListener('change', ev => {
+  const k = ev.target.dataset && ev.target.dataset.cshow;
+  if (!k) return;
+  slot('care')[calPrefKey()] = Object.assign(calPref(), { [k]: ev.target.checked });
+  save(); render();
 });

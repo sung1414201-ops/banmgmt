@@ -1019,7 +1019,8 @@ function moveSummary() {
 }
 
 /* 고른 선생님의 반(지금·예전)에 있던 학생 */
-const mineStudent = s => !teacher || [...s.classes, ...s.past].some(k => db.classes[k] && teaches(db, db.classes[k], teacher));
+/* 일반 선생님(limited)은 지금 담임·담당하는 반에 있는 재원생만(2026-12-21). 실장·간부가 선생님을 골라 볼 때는 지난 반까지 */
+const mineStudent = s => !teacher || (!limited() || s.status === '재원') && (limited() ? s.classes : [...s.classes, ...s.past]).some(k => db.classes[k] && teaches(db, db.classes[k], teacher));
 
 function found() {
   const q = view.q.trim();

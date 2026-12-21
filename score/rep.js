@@ -159,8 +159,28 @@ function repAch(s, rows, lv) {
   repPast(s.id).x.filter(x => x[3] === lv && !(x[1] === '초' && cho.has(x[0]))).forEach(x => { const v = repPastPct(x); if (v != null) list.push({ d: x[0], src: REP_PK[x[1]], name: x[4].map(q => q[0] + ' ' + q[1]).join(' · '), v, old: true }); });
   return list.sort((a, b) => b.d.localeCompare(a.d));
 }
-const repAchPct = list => list.length ? Math.round(list.slice(0, 3).reduce((p, x) => p + x.v, 0) / Math.min(3, list.length)) : null;
+const repAchPct = list => list.length ? Math.round(list.reduce((p, x) => p + x.v, 0) / list.length) : null;
+/* 과정별 평균은 누적모의 · 학력평가 · 분기고사를 따로, 전체 기록으로(2026-12-21) */
+const REP_AV = [['nm', '누적', '누적모의'], ['hl', '학평', '학력평가'], ['bg', '분기', '분기고사']];
+const repAvg = (rows, lv) => REP_AV.map(([k, short, label]) => { const l = rows.filter(r => r.lv === lv && r.kind === k); return l.length ? { short, label, n: new Set(l.map(r => r.d)).size, p: repAchPct(l) } : null; }).filter(Boolean);
 const repHas = (s, rows, lv) => rows.some(r => r.lv === lv) || repPast(s.id).x.some(x => x[3] === lv) || repSheets(s.id).some(([, v]) => v.subs.some(x => x.lv === lv)) || !!((((window.WEAK || {}).types || {})[s.id] || {})[lv] || []).length;
+
+/* 학교 내신(본인 점수): 이름이 같고 그때 학년이 지금 학년과 맞는 기록만. 같은 시험에 학교가 둘이면(동명이인) 넣지 않는다. 2026-12-21
+   과정 = 중학년-학기. 결과 { '2-1': [{ex:'중간', sc, y, sch}, …] } */
+function repNaesin(s) {
+  if (!window.NAESIN && !db.naesin) return {};
+  const now = today(), year = +now.slice(0, 4) - (+now.slice(5, 7) < 3 ? 1 : 0), seen = {};
+  naRows().filter(r => r.nm === s.name && r.sc != null && r.sc !== '' && r.g + (year - r.y) === s.grade - 6)
+    .forEach(r => (seen[`${r.g}-${r.sem}|${r.ex}`] = seen[`${r.g}-${r.sem}|${r.ex}`] || []).push(r));
+  const out = {};
+  Object.keys(seen).sort().forEach(k => {
+    const list = seen[k], [lv, ex] = k.split('|');
+    if (new Set(list.map(r => r.sch)).size > 1) return;
+    const r = list.sort((a, b) => b.y - a.y)[0];
+    (out[lv] = out[lv] || []).push({ ex: NEX[+ex], sc: r.sc, y: r.y, sch: r.sch });
+  });
+  return out;
+}
 
 /* ── 화면 ── */
 function repCareView(s, c, term, n, names) {
@@ -190,7 +210,14 @@ function repCareView(s, c, term, n, names) {
     ${rows || '<p class="empty">이 분기에는 아직 기록이 없습니다.</p>'}</div>`;
 }
 
+/* 성장 그래프는 원하는 사람만: 버튼을 누르면 창으로 튀어나오고 그 안에서 고른다(view.rpop = 학생 id) */
 function repGraph(s, c, term, n) {
+  const btn = `<p class="rrow"><button class="primary" data-rpop="${s.id}">📈 성장 그래프 보기</button></p>`;
+  if (view.rpop !== s.id) { repGraphNow = null; return btn; }
+  const fresh = view.rpopNew; view.rpopNew = false;
+  return btn + `<div class="rpop${fresh ? ' in' : ''}"><div class="rpopbox"><p class="rpophead"><button data-rshut="1">닫기 ✕</button></p>${repGraphCard(s, c, term, n)}</div></div>`;
+}
+function repGraphCard(s, c, term, n) {
   const has = (k, sub) => growPoints(s.id, k, sub).length > 0;
   const kinds = GROW_KINDS.filter(k => has(k[0], 'avg'));
   repGraphNow = null;
@@ -201,6 +228,7 @@ function repGraph(s, c, term, n) {
   const pts = growPoints(s.id, kind, sub).filter(p => view.rall || repTermKey(p.date, n) === term).map((p, i) => (sum += p.me, { ...p, cum: sum / (i + 1) }));
   const head = `<h3>📈 성장 그래프 <small>${view.rall ? '전체 누적' : esc(termInfo(term + '-01', n).label)} · ${pts.length}회</small></h3>
     <p class="rpills"><button data-rall="" class="${view.rall ? '' : 'on'}">이번 분기</button><button data-rall="1" class="${view.rall ? 'on' : ''}">전체 누적</button></p>
+    ${view.rall ? '' : `<p class="rrow rqnav"><button data-rq="-1" title="이전 분기">◀</button><b>${esc(termInfo(term + '-01', n).label)}</b><button data-rq="1" title="다음 분기">▶</button></p>`}
     <p class="rpills">${kinds.map(k => `<button data-rgk="${k[0]}" class="${k[0] === kind ? 'on' : ''}">${k[1]}</button>`).join('')}</p>
     ${subs.length > 1 ? `<p class="rpills">${subs.map(k => `<button data-rgsub="${k[0]}" class="${k[0] === sub ? 'on' : ''}">${k[1]}</button>`).join('')}</p>` : ''}`;
   if (!pts.length) return `<div class="rcard">${head}<p class="empty">이 분기에는 시험 기록이 없습니다. ◀▶ 로 분기를 옮기거나 전체 누적을 눌러 주세요.</p></div>`;
@@ -219,7 +247,7 @@ function repGraph(s, c, term, n) {
 }
 
 function repScoreView(s, c, term, n) {
-  const wrong = `<div class="rcard"><h3>학평·분기 정오표 분석 <small>원하는 학생만 직접 입력</small></h3>
+  const wrong = `<div class="rcard"><h3>학평·분기 정오표 분석 <small>자세한 기록을 원하는 학생만 직접 입력</small></h3>
     <p class="rpills"><button class="primary" data-wropen="">✏️ 이 학생 정오표 입력</button><button data-wrall="1">👥 반 전체 입력</button></p>${repSheets(s.id).map(([key, v]) => `<details class="fold"><summary>${repMd(v.d)} ${esc(v.title)} <small>틀린 ${v.subs.reduce((a, x) => a + x.w.length, 0)}문항 · ${esc(v.by)}</small></summary>${repResult(v)}
       <p class="rrow"><button data-wropen="${esc(v.ex)}">고치기</button></p></details>`).join('')}</div>`;
   const sub = view.rsub || 'sum', rows = repScores(s);
@@ -228,15 +256,25 @@ function repScoreView(s, c, term, n) {
     const levels = REP_LV.filter(v => !v.startsWith('초') || repHas(s, rows, v));
     const lv = levels.includes(view.rlv) ? view.rlv : levels.find(v => repHoles(s, rows, v).length) || levels.find(v => repHas(s, rows, v)) || '1-1';
     view.rlv = lv;
-    const strip = levels.map(v => { const k = repHas(s, rows, v) ? repHoles(s, rows, v).length : -1, p = k < 0 ? null : repAchPct(repAch(s, rows, v));
-      return `<button class="rlv ${k < 0 ? 'none' : k ? 'no' : 'ok'}${v === lv ? ' sel' : ''}" data-rlv="${v}">${v}<small>${k < 0 ? '기록 없음' : (p != null ? p + '%' : '') + (k ? ' · 구멍 ' + k : p != null ? '' : '양호')}</small></button>`; }).join('');
+    const nae = repNaesin(s), naeLine = x => `${x.ex} ${x.sc}`;
+    /* 칸: 왼쪽 과정, 오른쪽 점수(3줄까지: 학원 평균 두 개씩 2줄 + 내신 1줄). 초등·중등·고등 줄로 나눈다 */
+    const cell = v => { const own = nae[v] || [], k = repHas(s, rows, v) ? repHoles(s, rows, v).length : own.length ? 0 : -1, av = repAvg(rows, v), etc = av.length || k < 0 ? null : repAchPct(repAch(s, rows, v));
+      const aca = [...av.map(x => `${x.short} ${x.p}`), ...(etc != null ? [`기타 ${etc}`] : []), ...(k > 0 ? [`구멍 ${k}`] : [])];
+      const lines = [];
+      for (let i = 0; i < aca.length; i += 2) lines.push(aca.slice(i, i + 2).join(' · '));
+      if (own.length) lines.push(own.map(naeLine).join(' · '));
+      if (!lines.length) lines.push(k < 0 ? '기록 없음' : '양호');
+      return `<button class="rlv ${k < 0 ? 'none' : k ? 'no' : 'ok'}${v === lv ? ' sel' : ''}" data-rlv="${v}"><b>${v}</b><span>${lines.map(t => `<small>${t}</small>`).join('')}</span></button>`; };
+    const strip = [['초등', v => v.startsWith('초')], ['중등', v => /^\d/.test(v)], ['고등', v => !/^(초|\d)/.test(v)]].map(([name, is]) => { const l = levels.filter(is); return l.length ? `<h4>${name}</h4><div class="rstrip">${l.map(cell).join('')}</div>` : ''; }).join('');
     const ach = repAch(s, rows, lv), holes = repHoles(s, rows, lv), types = (((window.WEAK || {}).types || {})[s.id] || {})[lv] || [];
     const body = holes.length ? `<table class="list rwrap"><tr><th>보충 완료</th><th>구분</th><th>약한 곳</th><th>근거</th></tr>${holes.map(h => {
       const key = `care||${s.id}||done||${h.id}`, done = repCare()[key];
       return `<tr class="${done ? 'rdone' : ''}"><td><input type="checkbox" data-rdone="${esc(key)}" ${done ? 'checked' : ''}> ${done ? `<small>${repMd(done.d)}</small>` : ''}</td><td>${esc(h.src)}</td><td>${esc(h.t)}</td><td class="bad">${esc(h.v)}</td></tr>`;
     }).join('')}</table>` : `<p class="empty">${repHas(s, rows, lv) ? '70점(70%) 아래인 곳이 없습니다.' : '이 과정의 기록이 아직 없습니다.'}</p>`;
-    return `${tabs}${repGraph(s, c, term, n)}<div class="rcard" id="rhole"><h3>과정별 성취도 <small>분기와 상관없이 누적 · 최근 3회 평균</small></h3><div class="rstrip">${strip}</div>
-      <p class="rnav"><button data-rstep="-1">◀</button><b>${lv} 성취도${ach.length ? ' ' + repAchPct(ach) + '%' : ''}</b><button data-rstep="1">▶</button></p>${body}
+    return `${tabs}${repGraph(s, c, term, n)}<div class="rcard" id="rhole"><h3>과정별 성취도 <small>분기와 상관없이 누적 · 전체 평균</small></h3>${strip}
+      <p class="rnav"><button data-rstep="-1">◀</button><b>${lv} 성취도</b><button data-rstep="1">▶</button></p>
+      ${(nae[lv] || []).length ? `<p class="rpills ravg">${nae[lv].map(x => `<span class="chip">내신 ${x.ex} <b>${x.sc}점</b> <small>${x.y}년 ${esc(x.sch)}</small></span>`).join('')}</p>` : ''}
+      ${repAvg(rows, lv).length ? `<p class="rpills ravg">${repAvg(rows, lv).map(x => `<span class="chip">${x.label} 평균 <b>${x.p}%</b> <small>${x.n}회</small></span>`).join('')}</p>` : ''}${body}
       ${ach.length ? `<details class="fold"><summary>이 과정 시험 결과 <small>${ach.length}건 · 지난 모의·일일 포함</small></summary><table class="list rwrap">${ach.map(x => `<tr><td>${repYm(x.d)}</td><td>${esc(x.src)}</td><td>${esc(x.name)}</td><td class="${x.v < 70 ? 'bad' : ''}" style="white-space:nowrap;text-align:right"><b>${x.v}</b></td></tr>`).join('')}</table></details>` : ''}
       ${types.length ? `<details class="fold"><summary>내신 세부 유형 전체 <small>${types.length}</small></summary><table class="list rwrap">${types.map(([label, ok, all]) => `<tr><td>${esc(label)}</td><td class="${ok / all < 0.7 ? 'bad' : ''}">${Math.round(ok / all * 100)}% (${ok}/${all})</td></tr>`).join('')}</table></details>` : ''}</div>`;
   }
@@ -267,11 +305,11 @@ function repBody(c) {
   const s = db.students[view.gstu], n = attMonths(c);
   if (attSnap(c.key)) save();
   const term = view.rq && view.rq.c === c.key ? view.rq.t : repTermKey(today(), n);
-  const tab = view.rtab === 'score' ? 'score' : 'care';
+  const tab = view.rtab === 'care' ? 'care' : 'score';   // 처음엔 성적 분석
   return `${head}<p class="growkids">${kids.map(x => `<button class="chip ${x.id === s.id ? 'on' : ''}" data-rstu="${x.id}">${esc(x.name)}</button>`).join('')}</p>
     <div class="rhero"><span class="rav">${esc(s.name.slice(-2))}</span><div><h3>${esc(s.name)}</h3><small>${esc(gradeLabel(s.grade))} · ${esc(classLabel(c))}</small></div>
       <span class="rq"><button data-rq="-1">◀</button><b>${esc(termInfo(term + '-01', n).label)}</b><button data-rq="1">▶</button></span></div>
-    <p class="rseg"><button data-rtab="care" class="${tab === 'care' ? 'on' : ''}">리포트</button><button data-rtab="score" class="${tab === 'score' ? 'on' : ''}">성적 분석</button></p>
+    <p class="rseg"><button data-rtab="score" class="${tab === 'score' ? 'on' : ''}">성적 분석</button><button data-rtab="care" class="${tab === 'care' ? 'on' : ''}">출결 및 특이사항</button></p>
     ${tab === 'care' ? repCareView(s, c, term, n, room.map(x => x.name)) : repScoreView(s, c, term, n)}`;
 }
 
@@ -466,7 +504,8 @@ function repHits() {
 }
 
 if (typeof document !== 'undefined') {
-  const redrawRep = () => { const y = scrollY; render(); scrollTo(0, y); };
+  const redrawRep = () => { const y = scrollY, box = document.querySelector('.rpopbox'), in_ = box ? box.scrollTop : 0; render(); scrollTo(0, y); const nb = document.querySelector('.rpopbox'); if (nb) nb.scrollTop = in_; };
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && view.page === 'grow' && view.rpop) { view.rpop = null; redrawRep(); } });
   document.addEventListener('input', ev => {   // 분류를 눌러 다시 그려도 쓰던 글·날짜가 남게
     if (ev.target.id === 'rmemo' || ev.target.id === 'rdate') view.rdraft = { s: view.gstu, t: ($('#rmemo') || {}).value || '', d: ($('#rdate') || {}).value || '' };
   });
@@ -475,6 +514,7 @@ if (typeof document !== 'undefined') {
     if (view.page !== 'grow') { if (repWr) { repWr = null; repPaint(); } return; }
     const pt = ev.target.dataset && ev.target.dataset.rpt;
     if (pt != null) { view.rsel = +pt; return redrawRep(); }
+    if (ev.target.classList && ev.target.classList.contains('rpop')) { view.rpop = null; return redrawRep(); }   // 창 바깥을 누르면 닫기
     const b = ev.target.closest && ev.target.closest('.rep button');
     if (!b) return;
     const d = b.dataset, c = db.classes[view.cls];
@@ -490,6 +530,8 @@ if (typeof document !== 'undefined') {
     }
     if (d.rstu) { view.gstu = d.rstu; view.rsel = view.rlv = null; }
     else if (d.rtab) view.rtab = d.rtab;
+    else if (d.rpop) { view.rpop = d.rpop; view.rpopNew = true; }
+    else if (d.rshut) view.rpop = null;
     else if (d.rsub) view.rsub = d.rsub;
     else if (d.rf) view.rf = d.rf;
     else if (d.rcat) view.rcat = d.rcat;
@@ -499,7 +541,7 @@ if (typeof document !== 'undefined') {
     else if (d.rgsub) { view.gsub = d.rgsub; view.rsel = null; }
     else if (d.rlv) view.rlv = d.rlv;
     else if (d.rstep) { const list = [...document.querySelectorAll('.rep [data-rlv]')].map(x => x.dataset.rlv); view.rlv = list[(list.indexOf(view.rlv) + +d.rstep + list.length) % list.length]; }
-    else if (d.rjump) { view.rlv = d.rjump; redrawRep(); const el = document.getElementById('rhole'); if (el) el.scrollIntoView(); return; }
+    else if (d.rjump) { view.rlv = d.rjump; view.rpop = null; redrawRep(); const el = document.getElementById('rhole'); if (el) el.scrollIntoView(); return; }
     else if (d.rpng) return void growPng(repGraphNow).catch(() => alert('이미지를 만들지 못했습니다. 화면을 캡처해 주세요.'));
     else if (d.radd) {
       const t = $('#rmemo').value.trim(), day = $('#rdate').value || today();
