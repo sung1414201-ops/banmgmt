@@ -1161,3 +1161,16 @@ em.days { display: inline-block; width: auto; }
 .plguest { background: #fff6e0; border: 1px solid #f0c36d; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
 .plguest .chip { margin-left: 4px; }
 .amkpl { display: block; margin-top: 6px; }
+
+.plcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+.plcard { border: 1px solid #d9dee7; border-radius: 10px; padding: 10px 12px; background: #fff; }
+.plhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plhead .plname { font-size: 16px; }
+.plmeta { color: #6b7380; }
+.plgo { margin-left: auto; white-space: nowrap; }
+.plrec { list-style: none; margin: 8px 0 0; padding: 0; }
+.plrec li { padding: 3px 0; border-top: 1px dashed #e4e8ef; font-size: 13px; line-height: 1.45; }
+.plrec li.latest b { font-weight: 700; }
+.plrec li.older { color: #55606f; }
+.plrec .hw { color: #8a5a00; } .plrec .sc { color: #1c4f9c; }
+.plmore { margin-top: 4px; } .plmore summary { cursor: pointer; font-size: 12px; color: #1c4f9c; }

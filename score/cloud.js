@@ -37,7 +37,9 @@ const examDoc = id => col().doc('score_exam_' + id);
 const examQuery = () => col().where('t', '==', 'scoreExam');
 const stamped = o => Object.assign(o, { st: firebase.firestore.FieldValue.serverTimestamp() });
 /* 문자에 직접 넣은 내용(msg)은 따로 저장하므로, 명단 덩어리에는 불러올 때의 값만 둔다 */
-const blobText = () => JSON.stringify({ data: STATE.data, db: STATE.db && Object.assign({}, STATE.db, { exams: [] }, STATE.db.msg ? { msg: MSG_SYNC.base || STATE.db.msg } : {}) });
+const noVt = db => db && db.classes && db.classes.__test ? { classes: Object.fromEntries(Object.entries(db.classes).filter(([k]) => k !== '__test')), students: Object.fromEntries(Object.entries(db.students).filter(([id]) => !id.startsWith('__t'))) } : {};   // 가상반(실장 화면 메모리 전용)은 저장에서 뺀다
+const noVtMsg = msg => { if (!msg || !STATE.db || !STATE.db.classes || !STATE.db.classes.__test) return msg; const o = {}; Object.keys(msg).forEach(f => { const v = msg[f]; o[f] = v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => !k.includes('__test'))) : v; }); return o; };
+const blobText = () => JSON.stringify({ data: STATE.data, db: STATE.db && Object.assign({}, STATE.db, { exams: [] }, noVt(STATE.db), STATE.db.msg ? { msg: noVtMsg(MSG_SYNC.base || STATE.db.msg) } : {}) });
 
 function track(promise) {
   writing++;
@@ -482,6 +484,7 @@ function saveMsg() {
   MSG_FIELDS.forEach(f => {
     new Set([...Object.keys(msg[f] || {}), ...Object.keys(prev[f] || {})]).forEach(k => {
       if (same((msg[f] || {})[k], (prev[f] || {})[k])) return;
+      if (k.includes('__test')) return;   // 가상반 기록은 서버에 보내지 않는다
       const day = classDay(k), m = (out[day] = out[day] || {});
       (m[f] = m[f] || {})[k] = (msg[f] || {})[k] === undefined ? null : msg[f][k];
     });

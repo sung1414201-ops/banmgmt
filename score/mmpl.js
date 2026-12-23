@@ -148,28 +148,31 @@ const sentCount = (c, date) => { const room = membersOf(c.key); return [room.fil
 
 /* PL·단과·개별 한눈에: 학생마다 오늘 출결 · 과정/회차 · 최근 진도(날짜별) · 과제 · 점수 · 문자 상태. 문자창 위와 반 화면 맨 위에 같은 표 */
 function plHist(cls, sid, n) {
-  /* 반을 옮겨도 인수인계가 되게: 학생 기준으로 모든 반의 진도 기록을 모은다(다른 반에서 한 것은 반·담임 표시) */
+  /* 반을 옮겨도 인수인계가 되게: 학생 기준으로 모든 반의 기록(진도·과제·점수)을 모은다(다른 반에서 한 것은 반·담임 표시) */
   const F = slot('form');
-  return Object.keys(F).filter(k => { const p = k.split('||'); return p.length === 3 && p[2] === sid && F[k] && F[k].progress; })
+  return Object.keys(F).filter(k => { const p = k.split('||'); return p.length === 3 && p[2] === sid && F[k] && (F[k].progress || F[k].homework || F[k].score); })
     .sort((a, b) => a.split('||')[1] < b.split('||')[1] ? 1 : -1).slice(0, n).map(k => ({ d: k.split('||')[1], f: F[k], cls: k.split('||')[0] }));
 }
+/* 학생 카드: 이름 · 출석/결석 · 문자 → 아래에 기록(날짜순, 진도·과제·점수를 한 줄에). 최근 3건은 바로, 나머지는 [더 보기] */
 function plBoard(cls, date, mode) {
   const room = membersOf(cls.key), F = slot('form'), kk = cls.key + '||' + date;
-  const rows = room.map(s => {
-    const h = plHist(cls.key, s.id, 3), cur = F[kk + '||' + s.id] || {}, last = lastForm(cls.key, '9999-12-31', s.id);
-    const prog = h.length ? h.map((x, i) => `<div class="${i ? 'older' : 'latest'}"><small>${md(x.d)}</small> ${esc(x.f.progress)}${x.cls !== cls.key && (db.classes[x.cls] || {}).gid !== cls.gid && db.classes[x.cls] ? ` <small class="from">(${esc(classLabel(db.classes[x.cls]))} ${esc(db.classes[x.cls].teacher)})</small>` : ''}</div>`).join('') : '<small class="empty">진도 기록 없음</small>';
-    const hw = (cur.homework || last.homework || '');
-    const sc = cur.score ? `${esc(cur.score)}${cur.max ? '/' + esc(cur.max) : ''}` : (last.score ? `<small>${esc(last.score)}${last.max ? '/' + esc(last.max) : ''}</small>` : '');
+  const line = (x, i) => {
+    const f = x.f, other = x.cls !== cls.key && (db.classes[x.cls] || {}).gid !== cls.gid && db.classes[x.cls];
+    const parts = [f.progress ? `<b>${esc(f.progress)}</b>` : '', f.homework ? `<span class="hw">과제 ${esc(f.homework)}</span>` : '', f.score ? `<span class="sc">점수 ${esc(f.score)}${f.max ? '/' + esc(f.max) : ''}</span>` : ''].filter(Boolean).join(' · ');
+    return `<li class="${i ? 'older' : 'latest'}"><small>${md(x.d)}</small> ${parts}${other ? ` <small class="from">(${esc(classLabel(other))} ${esc(other.teacher)})</small>` : ''}</li>`;
+  };
+  const cards = room.map(s => {
+    const all = plHist(cls.key, s.id, 999), last = lastForm(cls.key, '9999-12-31', s.id), cur = F[kk + '||' + s.id] || {};
+    const course = cur.course || last.course || '', no = cur.session || last.session || '';
     const sent = MSG().copied[kk + '||' + s.id];
     const go = mode === 'msg' ? `<button data-m="stu" data-id="${s.id}" class="${view.mstu === s.id ? 'on' : ''}">문자 쓰기</button>` : `<button data-plmsg="${esc(cls.key)}@@${esc(s.id)}">문자 쓰기</button>`;
-    return `<tr><td><button class="plname" data-plcare="${esc(cls.key)}@@${esc(s.id)}">${esc(s.name)}</button></td><td>${typeof attKidBtns === 'function' ? attKidBtns(cls.key, s.id, date) : ''}</td>
-      <td>${esc(cur.course || last.course || '')}${(cur.session || last.session) ? ` <small>${esc(cur.session || last.session)}회</small>` : ''}</td>
-      <td class="plprog">${prog}</td><td>${esc(hw)}</td><td>${sc}</td><td>${sent ? '<span class="ok">✓ 보냄</span>' : '<small>안 보냄</small>'} ${go}</td></tr>`;
+    const rec = all.length ? `<ul class="plrec">${all.slice(0, 3).map(line).join('')}</ul>${all.length > 3 ? `<details class="plmore"><summary>더 보기 (${all.length - 3}건)</summary><ul class="plrec">${all.slice(3).map((x, i) => line(x, i + 1)).join('')}</ul></details>` : ''}` : '<p class="empty">기록 없음</p>';
+    return `<div class="plcard"><div class="plhead"><button class="plname" data-plcare="${esc(cls.key)}@@${esc(s.id)}">${esc(s.name)}</button>${typeof attKidBtns === 'function' ? attKidBtns(cls.key, s.id, date) : ''}
+      <small class="plmeta">${esc(course)}${no ? ' ' + esc(no) + '회' : ''}</small><span class="plgo">${sent ? '<span class="ok">✓ 보냄</span>' : ''} ${go}</span></div>${rec}</div>`;
   }).join('');
   const guests = typeof attPlGuests === 'function' ? attPlGuests(cls.key, date).filter(g => db.students[g.sid]) : [];
   const guestBox = guests.length ? `<div class="plguest"><b>🔔 ${typeof attMd === 'function' ? attMd(date) : ''} 보강 오는 학생</b> ${guests.map(g => { const st = db.students[g.sid], fc = db.classes[g.from]; return `<span class="chip">${esc(st.name)} <small>${fc ? esc(classLabel(fc)) + ' ' : ''}${g.f ? esc(g.f) + (g.t ? '~' + esc(g.t) : '') : '시간 미정'}</small></span>`; }).join(' ')}</div>` : '';
-  return `<div class="plb">${guestBox}<h3>한눈에 <small>${typeof attMd === 'function' ? attMd(date) : ''} 기준 · 이름 옆 [출석][결석] · 진도는 최근 3번</small></h3>
-    <div class="awrap"><table class="list"><tr><th>이름</th><th>오늘 출결</th><th>과정·회차</th><th>진도 나간 것</th><th>과제</th><th>점수</th><th>문자</th></tr>${rows || '<tr><td colspan="7" class="empty">학생이 없습니다</td></tr>'}</table></div></div>`;
+  return `<div class="plb">${guestBox}<h3>학생별 기록 <small>${typeof attMd === 'function' ? attMd(date) : ''} · 이름 옆 [출석][결석] · 이름을 누르면 전체 기록</small></h3><div class="plcards">${cards || '<p class="empty">학생이 없습니다</p>'}</div></div>`;
 }
 
 function personalBody(cls) {
