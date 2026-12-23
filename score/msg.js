@@ -360,7 +360,7 @@ function msgBody() {
 
   const chips = room.map(s => {
     const a = isAbsent(k, s, room), done = MSG().copied[k + '||' + s.id];
-    return `<button data-m="stu" data-id="${s.id}" class="chip ${view.mstu === s.id ? 'on' : ''} ${a ? 'absent' : ''}">${done ? '✓ ' : ''}${esc(s.name)}${guestsOf(view.cls).filter(g => s.classes.includes(g) && db.classes[g]).map(g => ` <small>${esc(db.classes[g].name)}</small>`).join('')}${a ? ' <small>결석</small>' : ''}${noLink(s.id)}</button>`;
+    return `<span class="chipwrap"><button data-m="stu" data-id="${s.id}" class="chip ${view.mstu === s.id ? 'on' : ''} ${a ? 'absent' : ''}">${done ? '✓ ' : ''}${esc(s.name)}${guestsOf(view.cls).filter(g => s.classes.includes(g) && db.classes[g]).map(g => ` <small>${esc(db.classes[g].name)}</small>`).join('')}${a ? ' <small>결석</small>' : ''}${noLink(s.id)}</button>${typeof attKidBtns === 'function' ? attKidBtns(view.cls, s.id, view.date, (typeof attMarkOf === 'function' && attMarkOf(view.cls, s.id, view.date)) || (a ? 'x' : null)) : ''}</span>`;
   }).join('');
 
   const s = view.mstu && db.students[view.mstu];
@@ -515,8 +515,8 @@ document.addEventListener('click', ev => {
   else if (d.m === 'recopy') { copyText(Log.all[d.id].text).then(() => { t.textContent = '복사됨'; }); return; }
   else if (d.m === 'date') { view.date = d.d; view.mstu = null; }
   else if (d.m === 'stu') view.mstu = d.id;
-  else if (d.m === 'absent') MSG().absent[k + '||' + view.mstu] = true;
-  else if (d.m === 'present') MSG().absent[k + '||' + view.mstu] = false;
+  else if (d.m === 'absent') { MSG().absent[k + '||' + view.mstu] = true; if (typeof attSet === 'function') attSet(view.cls, view.date, view.mstu, 'x'); }
+  else if (d.m === 'present') { MSG().absent[k + '||' + view.mstu] = false; if (typeof attSet === 'function') attSet(view.cls, view.date, view.mstu, 'o'); }
   else if (d.m === 'sctab') slot('sc')[k] = Object.assign({}, slot('sc')[k], { on: true, tab: d.d });
   else if (d.m === 'mk') slot('mk')[k + '||' + view.mstu] = Object.assign({}, slot('mk')[k + '||' + view.mstu], { t: d.d });
   else if (d.m === 'reset') delete MSG().edit[k + '||' + d.part];

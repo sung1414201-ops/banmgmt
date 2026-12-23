@@ -47,7 +47,11 @@ function lastForm(cls, date, id, has) {
     const p = k.split('||');
     return gid(p[0]) === gid(cls) && p[1] < date && p[2] === id && (!has || slot('form')[k][has]);
   }).sort((a, b) => a.split('||')[1] < b.split('||')[1] ? -1 : 1);
-  return keys.length ? slot('form')[keys[keys.length - 1]] : {};
+  if (keys.length) return slot('form')[keys[keys.length - 1]];
+  /* 반을 옮긴 학생: 같은 반 기록이 없으면 이전 반의 가장 최근 기록을 이어 받는다(인수인계) */
+  const any = Object.keys(slot('form')).filter(k => { const p = k.split('||'); return p.length === 3 && p[1] < date && p[2] === id && (!has || slot('form')[k][has]); })
+    .sort((a, b) => a.split('||')[1] < b.split('||')[1] ? -1 : 1);
+  return any.length ? slot('form')[any[any.length - 1]] : {};
 }
 
 function commonForm(k) {
@@ -142,6 +146,32 @@ function keepForm(id) {
 
 const sentCount = (c, date) => { const room = membersOf(c.key); return [room.filter(s => MSG().copied[c.key + '||' + date + '||' + s.id]).length, room.length]; };
 
+/* PL·단과·개별 한눈에: 학생마다 오늘 출결 · 과정/회차 · 최근 진도(날짜별) · 과제 · 점수 · 문자 상태. 문자창 위와 반 화면 맨 위에 같은 표 */
+function plHist(cls, sid, n) {
+  /* 반을 옮겨도 인수인계가 되게: 학생 기준으로 모든 반의 진도 기록을 모은다(다른 반에서 한 것은 반·담임 표시) */
+  const F = slot('form');
+  return Object.keys(F).filter(k => { const p = k.split('||'); return p.length === 3 && p[2] === sid && F[k] && F[k].progress; })
+    .sort((a, b) => a.split('||')[1] < b.split('||')[1] ? 1 : -1).slice(0, n).map(k => ({ d: k.split('||')[1], f: F[k], cls: k.split('||')[0] }));
+}
+function plBoard(cls, date, mode) {
+  const room = membersOf(cls.key), F = slot('form'), kk = cls.key + '||' + date;
+  const rows = room.map(s => {
+    const h = plHist(cls.key, s.id, 3), cur = F[kk + '||' + s.id] || {}, last = lastForm(cls.key, '9999-12-31', s.id);
+    const prog = h.length ? h.map((x, i) => `<div class="${i ? 'older' : 'latest'}"><small>${md(x.d)}</small> ${esc(x.f.progress)}${x.cls !== cls.key && (db.classes[x.cls] || {}).gid !== cls.gid && db.classes[x.cls] ? ` <small class="from">(${esc(classLabel(db.classes[x.cls]))} ${esc(db.classes[x.cls].teacher)})</small>` : ''}</div>`).join('') : '<small class="empty">진도 기록 없음</small>';
+    const hw = (cur.homework || last.homework || '');
+    const sc = cur.score ? `${esc(cur.score)}${cur.max ? '/' + esc(cur.max) : ''}` : (last.score ? `<small>${esc(last.score)}${last.max ? '/' + esc(last.max) : ''}</small>` : '');
+    const sent = MSG().copied[kk + '||' + s.id];
+    const go = mode === 'msg' ? `<button data-m="stu" data-id="${s.id}" class="${view.mstu === s.id ? 'on' : ''}">문자 쓰기</button>` : `<button data-plmsg="${esc(cls.key)}@@${esc(s.id)}">문자 쓰기</button>`;
+    return `<tr><td><button class="plname" data-plcare="${esc(cls.key)}@@${esc(s.id)}">${esc(s.name)}</button></td><td>${typeof attKidBtns === 'function' ? attKidBtns(cls.key, s.id, date) : ''}</td>
+      <td>${esc(cur.course || last.course || '')}${(cur.session || last.session) ? ` <small>${esc(cur.session || last.session)}회</small>` : ''}</td>
+      <td class="plprog">${prog}</td><td>${esc(hw)}</td><td>${sc}</td><td>${sent ? '<span class="ok">✓ 보냄</span>' : '<small>안 보냄</small>'} ${go}</td></tr>`;
+  }).join('');
+  const guests = typeof attPlGuests === 'function' ? attPlGuests(cls.key, date).filter(g => db.students[g.sid]) : [];
+  const guestBox = guests.length ? `<div class="plguest"><b>🔔 ${typeof attMd === 'function' ? attMd(date) : ''} 보강 오는 학생</b> ${guests.map(g => { const st = db.students[g.sid], fc = db.classes[g.from]; return `<span class="chip">${esc(st.name)} <small>${fc ? esc(classLabel(fc)) + ' ' : ''}${g.f ? esc(g.f) + (g.t ? '~' + esc(g.t) : '') : '시간 미정'}</small></span>`; }).join(' ')}</div>` : '';
+  return `<div class="plb">${guestBox}<h3>한눈에 <small>${typeof attMd === 'function' ? attMd(date) : ''} 기준 · 이름 옆 [출석][결석] · 진도는 최근 3번</small></h3>
+    <div class="awrap"><table class="list"><tr><th>이름</th><th>오늘 출결</th><th>과정·회차</th><th>진도 나간 것</th><th>과제</th><th>점수</th><th>문자</th></tr>${rows || '<tr><td colspan="7" class="empty">학생이 없습니다</td></tr>'}</table></div></div>`;
+}
+
 function personalBody(cls) {
   const kind = msgKind(cls);
   if (view.msgCls !== view.cls) { view.msgCls = view.cls; view.date = today(); view.mstu = null; }
@@ -174,8 +204,9 @@ function personalBody(cls) {
     done = `<small>${n}/${all}명 복사함</small>`;
     own = `<div class="compose">
       <div class="lesson"><h3>${esc(s.name)} <small>이 학생에게만</small></h3>${fields}
+        ${kind !== 'mm' && showRec() ? recBox(s, k) : ''}
         <label><span>코멘트</span><textarea id="mnote" rows="6" placeholder="오늘 수업 내용, 칭찬, 주의할 점">${esc(MSG().note[k + '||' + s.id] || '')}</textarea></label></div>
-      <div><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
+      <div>${kind !== 'mm' && showRec() ? draftBox() : ''}<h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 왼쪽 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
         ${noticeCheck(s)}
         <p><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
@@ -186,6 +217,7 @@ function personalBody(cls) {
   return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)} · ${kind === 'mm' ? '매쓰마일' : '학생별 문자'}</small></h2>
     <p><label>수업일 <input type="date" id="mdate" value="${view.date}"></label>
       ${dates.map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
+    ${kind !== 'mm' ? plBoard(cls, view.date, 'msg') : ''}
     ${common}
     <h3>학생 ${done}</h3>
     <div class="chips">${room.map(x => `<button data-m="stu" data-id="${x.id}" class="chip ${view.mstu === x.id ? 'on' : ''}">${MSG().copied[k + '||' + x.id] ? '✓ ' : ''}${esc(x.name)}${noLink(x.id)}</button>`).join('')}</div>
@@ -236,5 +268,159 @@ document.addEventListener('click', ev => {
     return;
   }
   save();
+  render();
+});
+
+/* ---- PL 수업 후 기록 → 매끄러운 코멘트 (2026-12-23 시범: 실장 로그인에서만 보임, PL·개별 문자만) ----
+   선생님이 칸마다 짧게 적으면, 적힌 칸만 모아 문장으로 이어 준다(빈 칸은 빠짐, 누를 때마다 표현이 조금씩 달라짐).
+   적지 않은 사실(점수·칭찬)은 만들어 넣지 않는다. 저장: MSG().rec[날짜키||학생] = {칸:글} */
+const RECS = [['todo', '오늘 한 것', '4단원 약분과 통분 마무리'], ['good', '잘한 점', '개념 이해가 빠름'], ['hard', '어려워한 점·실수', '분수 연산, 계산 실수'],
+  ['mood', '태도·컨디션', '집중력, 오늘은 피곤해 보임'], ['next', '다음 계획', '5단원 시작, 오답 복습'], ['ask', '가정에 부탁', '오답 다시 풀어보기']];
+const showRec = () => false;   // 문장 만들기(멘트 구성)는 시범 중이라 화면에서 숨김(2026-12-23 실장님: 게시에서 제외)
+const hasJong = t => {
+  const ch = String(t).replace(/[\s.,!?~^)\]」』"'*]+$/g, '').slice(-1);
+  if (/[0-9]/.test(ch)) return '013678'.includes(ch);
+  const c = ch.charCodeAt(0) - 0xAC00;
+  return c >= 0 && c <= 11171 && c % 28 !== 0;
+};
+const josa = (t, a, b) => (hasJong(t) ? a : b);                       // josa('책','을','를')
+const callName = n => { const g = n.length >= 3 ? n.slice(-2) : n; return g + (hasJong(g) ? '이' : ''); };
+const isSentence = x => /(다|요|죠|까)[.!?~^ ]*$/.test(x);
+/* 짧은 말을 풀어 쓰기: …함 / …됨 / 빠름·좋음처럼 자주 쓰는 평가어만 어미를 바꾼다. 그 밖(명사)은 null → 명사 틀에 끼움 */
+const NOM = [['빠름', '빠르'], ['느림', '느리'], ['좋음', '좋'], ['없음', '없'], ['있음', '있'], ['큼', '크'], ['작음', '작'], ['많음', '많'], ['적음', '적'],
+  ['높음', '높'], ['낮음', '낮'], ['잦음', '잦'], ['어려움', '어렵'], ['쉬움', '쉽'], ['아쉬움', '아쉽'], ['부족', '부족하'], ['안정적임', '안정적이']];
+function split(x) {
+  if (isSentence(x)) return { sent: x.replace(/[ .]+$/, '') };
+  if (/함$/.test(x)) return { ha: x.slice(0, -1) };
+  if (/됨$/.test(x)) return { dwae: x.slice(0, -1) };
+  for (const [nom, stem] of NOM) if (x.endsWith(nom) && (x.length === nom.length || /[\s가-힣]/.test(x[x.length - nom.length - 1]))) return { st: x.slice(0, -nom.length) + stem };
+  return null;
+}
+const toneNow = () => (MSG().recTone === 'formal' ? 'formal' : 'soft');
+/* 끝맺음: 정중하게(~습니다) / 부드럽게(~어요·~더라고요) */
+function polite(x) {
+  const w = split(x);
+  if (!w) return null;
+  if (w.sent) return w.sent;
+  const soft = toneNow() === 'soft';
+  if (w.ha != null) return w.ha + (soft ? pick(['했어요', '했어요', '하더라고요']) : '했습니다');
+  if (w.dwae != null) return w.dwae + (soft ? '됐어요' : '되었습니다');
+  const last = w.st.slice(-1), c = last.charCodeAt(0) - 0xAC00;
+  if (soft) return w.st + pick(['네요', '더라고요']);
+  return c >= 0 && c % 28 === 0 ? w.st.slice(0, -1) + String.fromCharCode(0xAC00 + c + 17) + '니다' : w.st + '습니다';
+}
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const tidy = x => String(x || '').trim().replace(/\s+/g, ' ').replace(/[.]+$/, '');
+const KEYS = ['todo', 'good', 'hard', 'mood', 'next', 'ask'];
+const LABEL = Object.fromEntries(RECS.map(r => [r[0], r[1]]));
+/* 칸 하나 → 문장 하나(누를 때마다 표현이 조금씩 달라짐) */
+function recLine(key, name, raw) {
+  const n = callName(name), x = tidy(raw), soft = toneNow() === 'soft';
+  if (!x) return '';
+  const subj = t => t + josa(t, '이', '가'), obj = t => t + josa(t, '을', '를');
+  const p = ['todo', 'next', 'ask'].includes(key) ? null : polite(x);
+  if (isSentence(x)) return x.replace(/[ .]+$/, '') + '.';
+  if (key === 'todo') return soft ? pick([`오늘은 ${n}랑 ${obj(x)} 공부했어요.`, `오늘은 ${obj(x)} 했어요.`, `이번 시간에는 ${obj(x)} 같이 봤어요.`])
+    : pick([`오늘은 ${obj(x)} 중심으로 수업했습니다.`, `${n}와 오늘 ${obj(x)} 공부했습니다.`, `이번 시간에는 ${obj(x)} 진행했습니다.`]);
+  if (key === 'good') return p ? pick([`${p}.`, `특히 ${p}.`]) : soft ? pick([`${subj(x)} 좋았어요.`, `${subj(x)} 특히 눈에 띄었어요.`]) : pick([`${subj(x)} 좋았습니다.`, `${subj(x)} 인상적이었습니다.`]);
+  if (key === 'hard') return p ? pick([`다만 ${p}.`, `${p}.`]) : soft ? pick([`다만 ${x} 부분은 조금 헷갈려하더라구요.`, `다만 ${x} 부분은 조금 어려워하더라고요.`, `${x} 부분은 조금 더 연습하면 좋을 것 같아요.`])
+    : pick([`다만 ${x} 부분은 조금 어려워했습니다.`, `${x} 부분은 아직 더 연습이 필요해 보입니다.`]);
+  if (key === 'mood') return p ? p + '.' : soft ? pick([`오늘은 ${subj(x)} 돋보였어요.`, `${subj(x)} 눈에 띄었어요.`]) : pick([`오늘은 ${subj(x)} 돋보였습니다.`, `${subj(x)} 눈에 띄었습니다.`]);
+  if (key === 'next') return soft ? pick([`다음 시간에는 ${obj(x)} 해보려고 해요.`, `다음 수업에서는 ${obj(x)} 이어서 할게요.`]) : pick([`다음 시간에는 ${obj(x)} 진행하려고 합니다.`, `다음 수업에서는 ${obj(x)} 이어서 하겠습니다.`]);
+  return soft ? pick([`가정에서는 ${obj(x)} 부탁드려요.`, `${obj(x)} 가정에서도 한번 챙겨 주시면 감사하겠습니다.`]) : pick([`가정에서는 ${obj(x)} 부탁드립니다.`, `${obj(x)} 가정에서도 챙겨 주시면 감사하겠습니다.`]);
+}
+const LABELSMALL = '고치면 코멘트 칸에 바로 반영';
+const OPENS = ['안녕하세요^^', '안녕하세요^^', '안녕하세요~'];
+/* 마무리: 박수현·김효원·김유현 선생님 글의 공통 마무리(칭찬 부탁·편한 문의)를 섞은 기본형 */
+const closeFor = n => pick([`오늘도 열심히 한 ${callName(n)}에게 칭찬 부탁드립니다^^`, `오늘 열심히 공부한 ${callName(n)}에게 칭찬 부탁드려요~`, '궁금하신 점은 편하게 말씀해 주세요^^']);
+const compose = d => {
+  const body = d.lines.filter(l => l.on !== false && l.text.trim()).map(l => l.text.trim());
+  const mid = body.length > 3 ? body.slice(0, 2).join(' ') + '\n' + body.slice(2).join(' ') : body.join(' ');
+  return [d.open.on === false ? '' : d.open.text, mid, d.close.on === false ? '' : d.close.text].filter(Boolean).join('\n');
+};
+/* 한 줄씩 확인할 수 있는 초안: {id, open, close, lines:[{k, text, on}]} (화면에만 있고 저장하지 않음. 코멘트 칸이 저장본) */
+let recDraft = null;
+const recId = () => keyNow() + '||' + view.mstu;
+function makeDraft(name, r) {
+  const lines = KEYS.map(k => ({ k, text: recLine(k, name, r[k]) })).filter(l => l.text);
+  if (!lines.length) return null;
+  return { id: recId(), name, r: { ...r }, open: { text: pick(OPENS) }, close: { text: closeFor(name) }, lines };
+}
+/* 기본정보(L-Class 진도·가정학습 과제)를 맞는 칸에 미리 채운다. 선생님이 한 번이라도 고치면(지워도) 그 값을 따른다 */
+const flat = t => String(t || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[0-9]+[.)]|[①-⑩]|[·•▪▸\-*])\s*/, '').trim()).filter(Boolean).join(', ');
+const recDefaults = f => ({ todo: flat(f.progress), ask: flat(f.homework) });
+const recEff = (k, id) => { const r = recOf(k, id), d = recDefaults(ownForm(k, id)), o = {}; RECS.forEach(([key]) => { o[key] = r[key] !== undefined ? r[key] : (d[key] || ''); }); return o; };
+const recOf = (k, id) => (slot('rec')[k + '||' + id] = slot('rec')[k + '||' + id] || {});
+const recPrev = {};                                                  // 되돌리기용 직전 글(화면에서만)
+function applyDraft() {
+  const text = compose(recDraft);
+  MSG().note[recDraft.id] = text;
+  save();
+  const el = $('#mnote'); if (el) el.value = text;
+  preview();
+}
+function draftBox() {
+  const d = recDraft && recDraft.id === recId() ? recDraft : null;
+  if (!d) return '';
+  const row = (i, tag, text, on) => `<div class="recln${on === false ? ' off' : ''}"><div class="rlh"><b>${esc(tag)}</b><span><button data-q="rl-re" data-i="${i}" title="이 줄만 다시 만들기">↻ 다시</button><button data-q="rl-x" data-i="${i}" title="${on === false ? '다시 넣기' : '이 줄 빼기'}">${on === false ? '＋ 넣기' : '✕ 빼기'}</button></span></div>
+    <textarea data-rl="${i}" rows="${Math.max(2, Math.ceil(text.length / 17))}"${on === false ? ' disabled' : ''}>${esc(text)}</textarea></div>`;
+  return `<div class="recdraft"><h3>✨ 한 줄씩 확인 <small>${esc(LABELSMALL)}</small></h3><p class="hint">어색한 줄은 ↻ 다시 · ✕ 빼기 · 직접 고치기${recPrev[d.id] !== undefined ? ' · <button data-q="rl-undo">되돌리기</button>' : ''}</p>
+    ${row('open', '인사', d.open.text, d.open.on)}${d.lines.map((l, i) => row(i, LABEL[l.k], l.text, l.on)).join('')}${row('close', '마무리', d.close.text, d.close.on)}</div>`;
+}
+function recBox(s, k) {
+  const r = recEff(k, s.id);
+  return `<details class="fold" open><summary>✨ 수업 후 기록 정리 <small>시범 중 · 실장님 화면에만 보임</small></summary>
+    <p class="hint">칸마다 짧게 적고 [문장으로 만들기]를 누르면 코멘트 칸에 글이 만들어집니다. 빈 칸은 빼고 이어 줍니다.</p>
+    ${RECS.map(([key, label, hint]) => `<label><span>${label}</span><input data-rec="${key}" value="${esc(r[key] || '')}" placeholder="예: ${esc(hint)}"></label>`).join('')}
+    <p class="hint">말투 <button data-q="tone-soft" class="${toneNow() === 'soft' ? 'on' : ''}">부드럽게</button> <button data-q="tone-formal" class="${toneNow() === 'formal' ? 'on' : ''}">정중하게</button></p>
+    <p><button data-q="rec">✨ 문장으로 만들기</button> <button data-q="recclear">칸 비우기</button></p></details>`;
+}
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (!t.dataset || !view.mstu) return;
+  if (t.dataset.pf) {
+    const r = recOf(keyNow(), view.mstu), d = recDefaults(ownForm(keyNow(), view.mstu));
+    ['todo', 'ask'].forEach(key => { const el = document.querySelector('[data-rec="' + key + '"]'); if (el && r[key] === undefined) el.value = d[key] || ''; });
+    return;
+  }
+  if (t.dataset.rec) { recOf(keyNow(), view.mstu)[t.dataset.rec] = t.value; save(); return; }
+  if (t.dataset.rl !== undefined && recDraft && recDraft.id === recId()) {
+    const l = t.dataset.rl === 'open' ? recDraft.open : t.dataset.rl === 'close' ? recDraft.close : recDraft.lines[+t.dataset.rl];
+    l.text = t.value;
+    applyDraft();
+  }
+});
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button[data-q]');
+  if (!t || !view.mstu) return;
+  const k = keyNow(), s = db.students[view.mstu], id = recId(), q = t.dataset.q;
+  if (q === 'tone-soft' || q === 'tone-formal') { MSG().recTone = q === 'tone-formal' ? 'formal' : 'soft'; save(); render(); return; }
+  if (q === 'recclear') { delete slot('rec')[id]; if (recDraft && recDraft.id === id) recDraft = null; save(); render(); return; }
+  if (q === 'rec') {
+    const d = makeDraft(s.name, recEff(k, s.id));
+    if (!d) { alert('칸에 한 줄이라도 적어 주세요.'); return; }
+    const cur = (MSG().note[id] || '').trim();
+    if (cur && cur !== compose(d).trim() && !confirm('코멘트 칸에 이미 글이 있습니다. 새로 만든 글로 바꿀까요?\n(바꾼 뒤에도 [되돌리기]로 돌아갈 수 있습니다)')) return;
+    recPrev[id] = MSG().note[id] || '';
+    recDraft = d;
+    applyDraft();
+    render();
+    return;
+  }
+  if (!recDraft || recDraft.id !== id) return;
+  if (q === 'rl-undo') {
+    MSG().note[id] = recPrev[id] || '';
+    delete recPrev[id]; recDraft = null;
+    save(); render();
+    return;
+  }
+  const key = t.dataset.i, isSide = key === 'open' || key === 'close', line = key === 'open' ? recDraft.open : key === 'close' ? recDraft.close : recDraft.lines[+key];
+  if (q === 'rl-x') line.on = line.on === false;
+  else if (q === 'rl-re') {
+    if (key === 'open') line.text = pick(OPENS); else if (key === 'close') line.text = closeFor(recDraft.name);
+    else line.text = recLine(line.k, s.name, recDraft.r[line.k]) || line.text;
+    line.on = true;
+  }
+  applyDraft();
   render();
 });

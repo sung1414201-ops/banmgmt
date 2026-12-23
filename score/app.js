@@ -588,6 +588,12 @@ function classPage(c) {
   const room = countIn(c.key);
   const shown = list => (months ? list.filter(e => termInfo(e.date, months).key === view.term) : list).slice().sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
   const mine = shown(all);
+  /* PL·단과·개별은 시험이 거의 없어 문자·출결·진도가 중심: 한눈에 표를 위에, 시험 칸은 시험이 있을 때만, 지난 기록은 접어 둔다 */
+  if (typeof msgKind === 'function' && msgKind(c) === 'pl' && typeof plBoard === 'function') {
+    const folds = mine.length ? `${scoreFold(c, t, 'nm', '📗 누적모의고사', t.kinds.filter(k => k === 'nm'), mine)}${scoreFold(c, t, 'ex', '📘 학력평가·분기고사', t.kinds.filter(k => k !== 'nm'), mine)}` : '';
+    const kids = typeof histKidsHtml === 'function' ? histKidsHtml(db, c).replace(' open', '') : '';
+    return `${classHead(c, t, terms, room)}${timetableLine(c, t)}${plBoard(c, today(), 'cls')}${classCalendar(c, t)}${folds}${kids}${typeof histPastHtml === 'function' ? histPastHtml(db, c) : ''}`;
+  }
   return `${classHead(c, t, terms, room)}${timetableLine(c, t)}${typeof histTermNote === 'function' ? histTermNote(c, months) : ''}${classCalendar(c, t)}${scoreFold(c, t, 'nm', '📗 누적모의고사', t.kinds.filter(k => k === 'nm'), mine)}${scoreFold(c, t, 'ex', '📘 학력평가·분기고사', t.kinds.filter(k => k !== 'nm'), mine)}${typeof histKidsHtml === 'function' ? histKidsHtml(db, c) : ''}${typeof histPastHtml === 'function' ? histPastHtml(db, c) : ''}${peerTables(c, t.kinds)}`;
 }
 
@@ -1082,6 +1088,8 @@ document.addEventListener('click', ev => {
     else if (prev === 'att' && ['cls', 'grow', 'card'].includes(d.page) && view.acls) view.cls = view.acls;
   }
   else if (d.quarter) { const [prog, key] = d.quarter.split(':'); view = { ...view, page: 'cls', prog, sel: key, term: key, cls: d.pick || (t.classList.contains('qarrow') ? view.cls : null), exam: null, cg: '' }; notes = []; }   // 화살표로 옮기면 보던 반을 그대로(그 분기에도 있으면)
+  else if (d.plcare) { const [pc, ps] = d.plcare.split('@@'); view = { ...view, page: 'grow', cls: pc, gstu: ps, exam: null, student: null, rtab: 'care', rsub: 'sum', rsel: null, rlv: null, back: 'cls' }; notes = []; }
+  else if (d.plmsg) { const [pc, ps] = d.plmsg.split('@@'); view = { ...view, page: 'msg', mtab: 'make', cls: pc, msgCls: pc, date: today(), mstu: ps, exam: null, back: 'cls', wd: '', fp: '' }; notes = []; }
   else if (d.tomsg) { view = { ...view, page: 'msg', mtab: 'make', cls: d.tomsg, exam: null, back: 'cls' }; notes = []; }
   else if (d.danga) { const first = classList().find(c => /단과/.test(c.name)); view = { ...view, page: 'msg', mtab: 'make', cls: first.key, exam: null }; notes = []; }
   else if (d.cls) { view.cls = d.cls; view.term = view.sel; }

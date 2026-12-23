@@ -1128,3 +1128,36 @@ em.days { display: inline-block; width: auto; }
 .rpophead { padding: 6px 0 0; margin-bottom: -26px; background: none; pointer-events: none; }
 .rpophead button { pointer-events: auto; }
 @media (min-width: 761px) { .rpopbox .growbox { max-width: max(520px, calc((94vh - 230px) * 1.47)); margin: 0 auto; } .rpopbox { max-height: 94vh; } }
+/* PL 수업 후 기록 정리(2026-12-23 시범) */
+.recdraft { margin-top: 8px; }
+.recln { margin: 8px 0; }
+.rlh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+.rlh b { font-size: 12.5px; color: #14365c; }
+.rlh button { padding: 1px 8px; margin-left: 4px; font-size: 12px; }
+.recln textarea { width: 100%; box-sizing: border-box; font-size: 13.5px; }
+.recln.off textarea { opacity: .45; text-decoration: line-through; }
+
+.kmk { margin-left: 8px; white-space: nowrap; }
+.kmk button { padding: 2px 9px; font-size: 12px; border: 1px solid #c8d0dc; background: #fff; border-radius: 12px; margin-right: 3px; cursor: pointer; }
+.kmk button.on.o { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+.kmk button.on.x { background: #b3261e; border-color: #b3261e; color: #fff; }
+
+.chipwrap { display: inline-flex; align-items: center; margin: 2px 8px 2px 0; }
+.chipwrap .chip { margin: 0; }
+
+.plb { margin: 10px 0 14px; }
+.plb td { vertical-align: top; }
+.plb .plprog .older { color: #6b7380; font-size: 12px; }
+.plb .plprog .latest { font-weight: 600; }
+.plb .ok { color: #2e7d32; font-weight: 600; }
+.plb button[data-plmsg], .plb button[data-m] { padding: 3px 10px; font-size: 12px; }
+
+.plb .from { color: #b26a00; }
+
+.plb .plname { font-weight: 700; border: 0; background: none; color: #1c4f9c; padding: 0; text-decoration: underline; cursor: pointer; }
+.rit.s5 .rsrc { background: #e8f1ff; color: #1c4f9c; }
+.rep .rit.s5 { border-color: #1c4f9c; }
+
+.plguest { background: #fff6e0; border: 1px solid #f0c36d; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+.plguest .chip { margin-left: 4px; }
+.amkpl { display: block; margin-top: 6px; }

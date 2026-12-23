@@ -292,9 +292,9 @@ function histKidsHtml(db, c) {
       const names = t.names.length ? t.names.join(' · ') : (t.extra || []).join(' · ') + ' <small>(시험 기준)</small>';
       return `<tr><td>${label}<br><small>${k.slice(0, 4)}</small></td><td>${names || '-'}</td><td>${list ? `<ul class="kidex">${list}</ul>` : '<small>시험 기록 없음</small>'}</td></tr>`;
     }).join('');
-    return `<details class="kid"><summary><b>${esc(s.name)}</b>${isNew ? ' <span class="moved">새로 옴</span>' : ''} <small>${chain.length ? chain.slice(0, 4).join(' ← ') + (chain.length > 4 ? ' …' : '') : '지난 기록 없음'}</small></summary>${body ? `<table class="list hist"><tr><th>분기</th><th>그때 반(담임)</th><th>그 분기 시험·점수</th></tr>${body}</table>` : '<p class="empty">지난 분기 기록이 없습니다.</p>'}</details>`;
+    return `<details class="kid"><summary><b>${esc(s.name)}</b>${typeof attKidBtns === 'function' ? attKidBtns(c.key, s.id) : ''}${isNew ? ' <span class="moved">새로 옴</span>' : ''} <small>${chain.length ? chain.slice(0, 4).join(' ← ') + (chain.length > 4 ? ' …' : '') : '지난 기록 없음'}</small></summary>${body ? `<table class="list hist"><tr><th>분기</th><th>그때 반(담임)</th><th>그 분기 시험·점수</th></tr>${body}</table>` : '<p class="empty">지난 분기 기록이 없습니다.</p>'}</details>`;
   }).join('');
-  return `<details class="fold kids"${view.kidsOpen ? ' open' : ''} data-kids="1"><summary>👥 우리 반 학생 지난 기록 <small>${kids.length}명${fresh ? ` · 새로 온 학생 ${fresh}명` : ''} · 이름을 누르면 분기별 그때 반·시험 점수·등수</small></summary>${rows}</details>`;
+  return `<details class="fold kids"${view.kidsOpen !== false ? ' open' : ''} data-kids="1"><summary>👥 우리 반 학생 · 오늘 출결 <small>${typeof today === 'function' ? attMd(today()) : ''} 이름 옆 [출석][결석] 버튼 · ${kids.length}명${fresh ? ` · 새로 온 학생 ${fresh}명` : ''} · 이름을 누르면 분기별 그때 반·시험 점수·등수</small></summary>${rows}</details>`;
 }
 
 /* 펼친 상태는 다시 그려도 그대로 */

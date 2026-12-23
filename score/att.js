@@ -151,6 +151,31 @@ function attClasses() {
 /* 이 달까지의 분기 누적 날짜 */
 const attUpTo = (r, m) => r.inTerm.filter(d => d.slice(0, 7) <= m);
 
+/* 출석 체크 작업 상태: 반·날짜가 바뀌면 저장된 기록(없으면 전원 출석)에서 다시 시작 */
+function attChk(c) {
+  const d = (view.achk && view.achk.cls === c.key && view.achk.d) || today();
+  if (!view.achk || view.achk.cls !== c.key || view.achk.d !== d) {
+    const old = ATT()[attKey(c.key, d)];
+    view.achk = { cls: c.key, d, ids: old ? old.ids.slice() : membersOf(c.key).map(s => s.id), abs: old ? old.abs.slice() : [], saved: !!old };
+  }
+  return view.achk;
+}
+
+/* PL 시간 보강: 보강 칸에 PL 반·시간을 적으면 그 PL 반 화면(한눈에 표 위)에 '보강 오는 학생'으로 뜬다 */
+function attPlOptions(sel) {
+  return Object.values(db.classes).filter(c => c.active && typeof msgKind === 'function' && msgKind(c) === 'pl')
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }))
+    .map(c => `<option value="${esc(c.key)}" ${c.key === sel ? 'selected' : ''}>${esc(classLabel(c))}${rosterOf(c.key) && rosterOf(c.key).days ? ' ' + esc(rosterOf(c.key).days) : ''} · ${esc(c.teacher)}</option>`).join('');
+}
+function attPlGuests(clsKey, date) {
+  const out = [];
+  Object.entries(ATT()).forEach(([k, v]) => {
+    const p = k.split('||');
+    if (p.length === 4 && p[0] === 'att' && v && v.pl && v.pl.c === clsKey && v.d === date) out.push({ sid: p[3], from: p[1], absDate: p[2], f: v.pl.f, t: v.pl.t });
+  });
+  return out;
+}
+
 function viewAtt() {
   const list = attClasses();
   if (!list.some(c => c.key === view.acls)) view.acls = list.length ? list[0].key : null;
@@ -170,8 +195,16 @@ function viewAtt() {
     if (s && r.shown.includes(d)) edit = `<div class="abox"><b>${esc(s.name)}</b> · ${attMd(d)}(${attWeek(d)}) 결석 보강
       <label>보강한 날 <input type="date" id="amkd" value="${esc(m.d || '')}"></label>
       <label><input type="checkbox" id="amkv" ${m.v ? 'checked' : ''}> 영상 보강</label>
+      <span class="amkpl"><label>PL 시간에 보강 <select id="amkpl"><option value="">안 함</option>${attPlOptions((m.pl || {}).c)}</select></label>
+        <input type="time" id="amkf" value="${esc((m.pl || {}).f || '')}"> ~ <input type="time" id="amkt" value="${esc((m.pl || {}).t || '')}"> <small>고른 PL 반 선생님 화면에 '보강 오는 학생'으로 뜹니다</small></span>
       <button class="primary" data-amksave>저장</button> <button data-amkdel>보강 지우기</button> <button data-amkclose>닫기</button></div>`;
   }
+  /* 출석 체크: 날짜를 고르고 이름을 눌러 결석을 표시 → 저장하면 출석부·문자 화면의 결석 표시에 같이 반영 */
+  const ck = attChk(c);
+  const chkBox = `<div class="abox achk"><h3>출석 체크 <small>이름을 누르면 결석(빨강) · 다시 누르면 출석 · 저장해야 반영됩니다</small></h3>
+    <p><input type="date" id="achkd" value="${esc(ck.d)}"> <span class="hint">${ck.saved ? '이 날은 이미 기록됨(고쳐서 다시 저장 가능)' : '아직 기록 없음'}</span></p>
+    <p class="achips">${ck.ids.map(id => { const s = db.students[id]; return s ? `<button data-achk="${esc(id)}" class="chip ${ck.abs.includes(id) ? 'absent on' : ''}">${ck.abs.includes(id) ? '결석 ' : '✓ '}${esc(s.name)}</button>` : ''; }).join('') || '<span class="empty">학생이 없습니다</span>'}</p>
+    <p><button class="primary" data-achksave>출석 저장 <small>(출석 ${ck.ids.length - ck.abs.length} · 결석 ${ck.abs.length})</small></button></p></div>`;
   const memos = attMemos(c.key, r.shown);
   const memoBox = `<h3>특이사항 <small>지각·조퇴 등 · 인쇄 아래칸에 나옵니다</small></h3>
     ${memos.map(x => `<p class="amemo">${attMd(x.d)} <b>${esc((db.students[x.sid] || {}).name || '')}</b> ${esc(x.t)} <button data-amemodel="${esc(x.id)}">지우기</button></p>`).join('') || '<p class="empty">없음</p>'}
@@ -184,7 +217,7 @@ function viewAtt() {
     : `<div class="awrap">${attTable(c, r.shown, true, [{ label: '이달<br>출석', dates: r.shown }, { label: '누적<br>출석', dates: attUpTo(r, view.amonth) }])}</div>`;
   return `<div class="cols"><aside><h3>반</h3>${left}</aside><section>
     <h2>${esc(classLabel(c))} 출석부 <small>${esc(c.teacher)} · ${esc(r.label)}</small></h2>
-    ${pick}${attLegend}<p class="hint">X 나 결석 칸을 누르면 보강한 날·영상 보강을 적습니다. 결석 자체는 업무보고(문자 화면의 결석 표시)를 따릅니다.</p>
+    ${chkBox}${pick}${attLegend}<p class="hint">X 나 결석 칸을 누르면 보강한 날·영상 보강을 적습니다. 결석 자체는 업무보고(문자 화면의 결석 표시)를 따릅니다.</p>
     ${table}${edit}${memoBox}</section></div>`;
 }
 
@@ -251,21 +284,56 @@ function attXlsx() {
     xlsx('출석부', rows, [5, 9, 6, ...dates.map(() => 7.5), ...sums.map(() => 9)], merges, [30, 20, 32], true));
 }
 
+/* 이름 옆 오늘 출결 버튼(반 화면): 누른 쪽이 켜지고, 다시 누르면 지움. 업무보고가 없는 반(PL 등)도 여기서 직접 체크 */
+function attMarkOf(cls, sid, date) {
+  const r = ATT()[attKey(cls, date)];
+  return r && r.ids.includes(sid) ? (r.abs.includes(sid) ? 'x' : 'o') : null;
+}
+function attKidBtns(cls, sid, date, shown) {
+  date = date || today();
+  const m = shown !== undefined ? shown : attMarkOf(cls, sid, date);
+  return ` <span class="kmk"><button data-kmark="${esc(sid)}|o|${date}" class="${m === 'o' ? 'on o' : ''}">출석</button><button data-kmark="${esc(sid)}|x|${date}" class="${m === 'x' ? 'on x' : ''}">결석</button></span>`;
+}
+/* 출석 한 칸 저장(v: 'o' 출석 · 'x' 결석 · null 지움). 출석부·문자 화면의 결석 표시가 같이 바뀐다 */
+function attSet(cls, date, sid, v) {
+  const key = attKey(cls, date), k = cls + '||' + date, old = ATT()[key] || { ids: [], abs: [] };
+  const ids = old.ids.filter(x => x !== sid), abs = old.abs.filter(x => x !== sid);
+  if (v) { ids.push(sid); if (v === 'x') abs.push(sid); MSG().absent[k + '||' + sid] = v === 'x'; } else delete MSG().absent[k + '||' + sid];
+  if (ids.length) ATT()[key] = { ids, abs }; else delete ATT()[key];
+}
 document.addEventListener('click', ev => {
-  const t = ev.target.closest && ev.target.closest('[data-acls],[data-amonth],[data-aprint],[data-axlsx],[data-amk],[data-amksave],[data-amkdel],[data-amkclose],[data-amemoadd],[data-amemodel]');
+  const b = ev.target.closest && ev.target.closest('[data-kmark]');
+  if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const cls = view.cls; if (!cls || !db.classes[cls]) return;
+  const [sid, v, dt] = b.dataset.kmark.split('|'), date = dt || today();
+  attSet(cls, date, sid, attMarkOf(cls, sid, date) === v ? null : v);
+  save(); render();
+}, true);
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-acls],[data-amonth],[data-aprint],[data-axlsx],[data-amk],[data-amksave],[data-amkdel],[data-amkclose],[data-amemoadd],[data-amemodel],[data-achk],[data-achksave]');
   if (!t || view.page !== 'att') return;
   const d = t.dataset, c = db.classes[view.acls];
   if (d.acls) { view.acls = d.acls; view.amk = null; view.amonth = null; view.aterm = null; }
   else if (d.amonth) { view.amonth = d.amonth; view.amk = null; }
   else if ('aprint' in d) return attPrint();
   else if ('axlsx' in d) return attXlsx();
+  else if (d.achk) { const ck = attChk(c), i = ck.abs.indexOf(d.achk); if (i < 0) ck.abs.push(d.achk); else ck.abs.splice(i, 1); }
+  else if ('achksave' in d) {
+    const ck = attChk(c), k = c.key + '||' + ck.d;
+    ATT()[attKey(c.key, ck.d)] = { ids: ck.ids.slice(), abs: ck.abs.filter(id => ck.ids.includes(id)) };
+    ck.ids.forEach(id => { MSG().absent[k + '||' + id] = ck.abs.includes(id); });   // 문자 화면의 결석 표시와 같은 값
+    ck.saved = true; view.amonth = view.amonth || null; save();
+  }
   else if (d.amk) view.amk = view.amk === d.amk ? null : d.amk;
   else if ('amkclose' in d) view.amk = null;
   else if ('amksave' in d || 'amkdel' in d) {
     const [date, sid] = view.amk.split('||'), k = attKey(c.key, date, sid);
     const dv = ($('#amkd') || {}).value || '', vv = !!($('#amkv') || {}).checked;
-    if ('amkdel' in d || (!dv && !vv)) delete ATT()[k];
-    else ATT()[k] = Object.assign({}, dv ? { d: dv } : {}, vv ? { v: 1 } : {});
+    const pc = ($('#amkpl') || {}).value || '', pf = ($('#amkf') || {}).value || '', pt = ($('#amkt') || {}).value || '';
+    if (pc && !dv) { alert('PL 시간에 보강하려면 보강한 날을 먼저 적어 주세요.'); return; }
+    if ('amkdel' in d || (!dv && !vv && !pc)) delete ATT()[k];
+    else ATT()[k] = Object.assign({}, dv ? { d: dv } : {}, vv ? { v: 1 } : {}, pc ? { pl: { c: pc, f: pf, t: pt } } : {});
     view.amk = null; save();
   }
   else if ('amemoadd' in d) {
@@ -278,6 +346,7 @@ document.addEventListener('click', ev => {
   render();
 });
 document.addEventListener('change', ev => {
+  if (view.page === 'att' && ev.target.id === 'achkd' && ev.target.value) { view.achk = { cls: view.acls, d: ev.target.value }; render(); return; }
   if (view.page === 'att' && ev.target.matches('[data-aterm]')) { view.aterm = ev.target.value; view.amonth = null; view.amk = null; render(); }
 });
 

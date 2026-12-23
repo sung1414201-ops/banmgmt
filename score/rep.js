@@ -7,7 +7,7 @@
    내신 세부 유형은 window.WEAK(약점기록.js, 데이터 파일에만) · 지난 모의·일일은 window.PAST(지난모의기록.js) · 학원 시험 구멍은 지금 점수에서 그때그때 계산한다. */
 const REP_LV = ['초3-1', '초3-2', '초4-1', '초4-2', '초5-1', '초5-2', '초6-1', '초6-2', '1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '공수1', '공수2', '대수', '미적1', '미적2'];
 const REP_CATS = ['학습', '태도', '상담', '과제', '건강'];
-const REP_SRC = ['메모', '문자', '업무보고', '결석', '출석부'];
+const REP_SRC = ['메모', '문자', '업무보고', '결석', '출석부', '진도'];
 let repGraphNow = null;
 
 const repCare = () => slot('care');
@@ -101,6 +101,11 @@ function repEvents(s, names) {
     out.push({ d: date, src: '문자', t: repShort(v), full: v, by: (db.classes[cls] || {}).teacher || '' });
   });
   out.push(...repReports(s, names), ...repAbsences(s));
+  /* PL·단과·개별: 수업마다 적은 진도·과제(반을 옮겨도 학생 기준으로 이어짐) */
+  Object.entries(slot('form')).forEach(([k, v]) => {
+    const p = k.split('||'); if (p.length !== 3 || p[2] !== s.id || !v || !(v.progress || v.homework)) return;
+    out.push({ d: p[1], src: '진도', t: [v.progress, v.homework ? '과제 ' + v.homework : ''].filter(Boolean).join(' / '), by: (db.classes[p[0]] || {}).teacher || '' });
+  });
   s.classes.forEach(cls => {
     const pre = attKey(cls, 'memo') + '||';
     Object.entries(ATT()).forEach(([k, v]) => { if (k.startsWith(pre) && v && v.sid === s.id) out.push({ d: v.d, src: '출석부', t: v.t, by: '' }); });
