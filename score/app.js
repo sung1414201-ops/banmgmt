@@ -232,7 +232,7 @@ function ansFrame(show) {
 
 function classList() {
   return Object.values(db.classes)
-    .filter(c => !c.hist && (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || teaches(db, c, teacher)))   // 개강명단으로 되살린 '그때 반'(hist)은 목록에 따로 두지 않는다: 지금 반의 분기 탭·지난 기록으로 본다
+    .filter(c => !c.hist && (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || c.virtual || teaches(db, c, teacher)))   // 개강명단으로 되살린 '그때 반'(hist)은 목록에 따로 두지 않는다: 지금 반의 분기 탭·지난 기록으로 본다
     .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
 
@@ -1135,7 +1135,7 @@ document.addEventListener('click', ev => {
        무조건 비우면 화면이 확 줄어 스크롤이 위로 튀어 보였다(2026-12-17 실장 지적). */
     if (view.cls) {
       const c = db.classes[view.cls];
-      if (!c || !(!teacher || teaches(db, c, teacher))) view.cls = null;
+      if (!c || !(!teacher || c.virtual || teaches(db, c, teacher))) view.cls = null;
     }
     localStorage.setItem('seochoScore.teacher', teacher);
     view.exam = null;

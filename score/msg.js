@@ -264,7 +264,7 @@ function lessonText(s, room) {
 
 /* ---- 화면 ---- */
 function msgClasses() {
-  return Object.values(db.classes).filter(c => c.active && (!teacher || teaches(db, c, teacher)))
+  return Object.values(db.classes).filter(c => c.active && (!teacher || c.virtual || teaches(db, c, teacher)))
     .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
 
