@@ -351,6 +351,42 @@ const BTN3 = {
   },
 };
 for (const k in BTN3) Object.assign(BTN[k], BTN3[k]);
+/* 문장 더 늘리기(2026-12-24). 말 → [요체들, 습니다체(관리 말투)들] */
+const MORE = {
+  good: {
+    '개념 이해 잘함': [['설명한 개념을 금방 자기 것으로 만들었어요'], ['설명한 개념을 정확하게 이해했습니다']],
+    '집중 잘함': [['흐트러짐 없이 끝까지 집중했어요'], ['수업 시간 동안 집중도가 좋았습니다']],
+    '열심히 함': [['오늘도 성실하게 수업에 임했어요'], ['성실하게 수업에 임했습니다']],
+    '스스로 풀려고 함': [['어려운 문제도 먼저 도전해 보았어요'], ['어려운 문제에도 스스로 도전했습니다']],
+    '오답 스스로 고침': [['틀린 문제를 다시 보고 스스로 바로잡았어요'], ['오답을 스스로 점검해 바로잡았습니다']],
+    '적극적으로 질문함': [['궁금한 것은 바로바로 물어봐 주었어요'], ['이해가 안 되는 부분은 바로 질문해 해결했습니다']],
+  },
+  hard: {
+    '계산 실수': [['계산에서 아깝게 틀린 문제가 있었어요'], ['계산 실수가 있어 검산 습관을 점검하겠습니다']],
+    '개념 헷갈림': [['헷갈려 하는 개념이 있어 한 번 더 살펴볼게요'], ['헷갈리는 개념이 있어 다시 확인하겠습니다']],
+    '응용 문제 어려워함': [['응용 문제에서는 조금 고민이 길었어요'], ['응용 문제는 풀이 방향을 함께 잡아 주겠습니다']],
+    '문장제 어려워함': [['글로 된 문제는 식 세우기를 어려워했어요'], ['문장제는 식 세우는 단계를 점검하겠습니다']],
+  },
+};
+BTN.next = {
+  '오답 복습': ['다음 시간에는 틀린 문제를 다시 풀어 볼게요', '다음 시간에는 오답을 한 번 더 같이 볼게요', '다음 시간에 오늘 틀린 문제부터 챙겨 볼게요',
+              '다음 시간에는 오답을 다시 점검하겠습니다', '다음 시간에 틀린 문제를 다시 확인하겠습니다', '다음 수업에서 오답부터 챙기겠습니다'],
+  '개념 복습': ['다음 시간에는 개념을 한 번 더 짚어 볼게요', '다음 시간에는 개념부터 다시 살펴볼게요', '다음 시간에 배운 개념을 같이 복습할게요',
+              '다음 시간에는 개념을 다시 점검하겠습니다', '다음 시간에 개념을 복습하고 확인하겠습니다', '다음 수업에서 개념부터 다시 확인하겠습니다'],
+  '유형 연습': ['다음 시간에는 비슷한 유형을 더 풀어 볼게요', '다음 시간에는 유형 문제를 연습해 볼게요', '다음 시간에 같은 유형을 한 번 더 해 볼게요',
+              '다음 시간에는 유형별 연습을 진행하겠습니다', '다음 시간에 비슷한 유형으로 더 연습시키겠습니다', '다음 수업에서 유형 연습을 이어 가겠습니다'],
+  '새 단원': ['다음 시간에는 새 단원을 시작해요', '다음 시간부터 새 단원에 들어갈게요', '다음 시간에는 새 단원을 함께 만나 볼게요',
+            '다음 시간에는 새 단원을 시작하겠습니다', '다음 수업부터 새 단원을 진행하겠습니다', '다음 시간에 새 단원으로 넘어가겠습니다'],
+  '단원평가': ['다음 시간에는 단원평가를 볼 거예요', '다음 시간에는 단원평가로 배운 것을 확인해 볼게요', '다음 시간에 단원평가를 준비해 둘게요',
+            '다음 시간에는 단원평가를 실시하겠습니다', '다음 시간에 단원평가로 이해도를 점검하겠습니다', '다음 수업에서 단원평가를 보겠습니다'],
+};
+['good', 'hard'].forEach(g => Object.entries(MORE[g]).forEach(([k, [s, f]]) => { const v = BTN[g][k], h = v.length / 2; BTN[g][k] = [...v.slice(0, h), ...s, ...v.slice(h), ...f]; }));
+BTN.hard['문장제 어려워함'] = BTN.hard['문장제 어려워함'].map(x => x.replace('문장제 문제는', '문장제는'));
+/* 반 종류별 기본 말투: GS·중대 = 관리, MM = 칭찬, FIT·PL = 긍정. 고른 말투는 반 종류별로 기억 */
+const clsKind = () => { const n = ((db.classes[view.cls] || {}).name) || ''; return /^(MM|BM)/.test(n) ? 'mm' : /^(GS|중대)/.test(n) ? 'gs' : /^FIT/.test(n) ? 'fit' : 'pl'; };
+const KIND_PROF = { gs: 'hyowon', mm: 'hyun', fit: 'eun', pl: 'eun' };
+const profOf = () => { const k = clsKind(); let p = ''; try { p = localStorage.getItem('seochoScore.mjprof.' + k) || ''; } catch (e) {} return SHOWN.includes(p) ? p : KIND_PROF[k]; };
+const keepProf = p => { try { localStorage.setItem('seochoScore.mjprof.' + clsKind(), p); } catch (e) {} };
 const btnOf = (key, t) => BTN[key] && Object.keys(BTN[key]).find(k => items(k)[0] === t);
 /* ---------- 사건·생활 말: 있는 사실만 한 문장으로. 셋째 값 1 = 예민(전화 권함) ---------- */
 const EVENTS = [
@@ -504,7 +540,7 @@ function recLine(key, nameRaw, raw, ctx, typed) {
   }
   if (key === 'todo') { const x = joinNoun(its); return end(s ? pick([`오늘은 ${n}랑 ${obj(x)} 함께 공부했어요`, `오늘은 ${n}랑 ${obj(x)} 차근차근 살펴봤답니다`, `이번 시간에는 ${obj(x)} 같이 풀어 봤어요`, `오늘 수업에서는 ${obj(x)} 다뤘어요`, `${n}와 오늘은 ${obj(x)} 공부했답니다`, `오늘은 ${obj(x)} 중심으로 수업했어요`, `이번에는 ${obj(x)} 함께 익혀 봤어요`])
     : pick([`오늘은 ${n}와 ${obj(x)} 함께 공부했습니다`, `이번 시간에는 ${obj(x)} 차근차근 살펴보았습니다`, `오늘은 ${obj(x)} 중심으로 수업했습니다`, `오늘 수업에서는 ${obj(x)} 다루었습니다`, `이번 수업에서는 ${obj(x)} 학습했습니다`, `${obj(x)} 중점적으로 살펴보았습니다`])); }
-  if (key === 'next') { const x = joinNoun(its), t = c.hard ? pick(['그래서 다음 시간에는', '이 부분을 챙기면서 다음 시간에는', '다음 시간에는']) : c.good ? pick(['다음 시간에는', '이 흐름을 이어 다음 시간에는']) : pick(['다음 시간에는', '다음 수업에서는']); return end(s ? pick([`${t} ${obj(x)} 함께 해 보려고 해요`, `${t} ${obj(x)} 이어서 차근차근 해 볼게요`, `${t} ${obj(x)} 같이 살펴볼게요`, `${t} ${obj(x)} 시작해 보려고 해요`, `${t} ${obj(x)} 준비해 두겠습니다`]) : pick([`${t} ${obj(x)} 진행하려고 합니다`, `${t} ${obj(x)} 이어서 살펴보겠습니다`, `${t} ${obj(x)} 학습할 예정입니다`, `${t} ${obj(x)} 다루겠습니다`])); }
+  if (key === 'next') { const x = joinNoun(its), t = pick(['다음 시간에는', '다음 수업에서는']); return end(s ? pick([`${t} ${obj(x)} 함께 해 보려고 해요`, `${t} ${obj(x)} 이어서 차근차근 해 볼게요`, `${t} ${obj(x)} 같이 살펴볼게요`, `${t} ${obj(x)} 시작해 보려고 해요`, `${t} ${obj(x)} 준비해 두겠습니다`]) : pick([`${t} ${obj(x)} 진행하려고 합니다`, `${t} ${obj(x)} 이어서 살펴보겠습니다`, `${t} ${obj(x)} 학습할 예정입니다`, `${t} ${obj(x)} 다루겠습니다`])); }
   if (key === 'ask' && its.some(t => /기를(\s*바람)?$/.test(t))) {
     const wish = its.filter(t => /기를(\s*바람)?$/.test(t)), rest = its.filter(t => !wish.includes(t));
     return (rest.length ? recLine(key, nameRaw, rest.join(', '), ctx) + ' ' : '') + wish.map(t => end(t.replace(/(\s*바람)?$/, '') + (s ? ' 바랄게요' : ' 바랍니다'))).join(' ');
@@ -640,12 +676,14 @@ function buildIn() {
   const note = noticeText();
   if (!lines.length && !note) { draft = null; $('final').value = ''; $('lines').innerHTML = ''; checks(); if (!KEYS.some(k => get(k))) alert('칸에 짧은 말을 하나라도 적어 주세요.'); else { const b = $('check'); b.innerHTML += (b.innerHTML ? '<br>' : '') + '⚠ 적은 말로는 문자에 넣을 내용이 없어요. 수업 이야기를 한 가지 더 적어 주세요.'; b.style.display = 'block'; } return; }
   relink(lines);
+  if (/개념/.test(get('hard')) && /개념 복습/.test(get('next'))) lines.forEach(l => { if (l.k === 'next') l.text = soft() ? '다음 시간에 그 부분을 다시 짚어 볼게요.' : '다음 시간에 그 부분을 다시 확인하겠습니다.'; });
   const sig = sigLine(lines);
   if (sig) { let i = -1; lines.forEach((l, n) => { if (['todo', 'good', 'mood', 'hard'].includes(l.k)) i = n; }); lines.splice(i + 1, 0, sig); }
   if (lines.length) lines[0].text = lines[0].text.replace(/^(특히|다만|그런데|한편) /, '');
   if (PROFILES[prof].plain) lines.forEach(l => { l.text = l.text.replace(/(^|[.!] )(그리고|또한|또|더불어|아울러|특히|수업하면서 보니|수업 시간에도) /g, '$1'); });
   draft = { open: { text: fresh(() => pick(PROFILES[prof].open)), on: true }, close: { text: fresh(closeFor), on: true }, lines };
   if (note) draft.notice = { text: note, on: true };
+  if (BRIEF && clsKind() === 'mm' && lines.length && !EV_HOT) { const n = callName($('name').value); draft.praise = pick([`오늘도 열심히 한 ${n}에게 칭찬 부탁드립니다^^`, `${n}에게 칭찬 많이 해 주세요^^`, `오늘 애쓴 ${n}에게 칭찬 한마디 부탁드려요^^`]); }
   if (!lines.length) draft.close.on = false;
   if (EV_HOT) draft.close.text = '궁금하신 점은 편하게 말씀해 주세요.';   // 사건이 있는 날은 「칭찬 부탁」을 붙이지 않는다
   remember([draft.open, draft.close, ...lines].map(l => l.text).filter(Boolean).map(shape));
@@ -682,7 +720,7 @@ function compose() {
   const paras = [smooth(pickK(['todo', 'good', 'mood', 'sigc'])), pickK(['hard', 'sigh']), pickK(['next', 'ask'])].filter(Boolean);
   const mid = paras.join(' ').length > 130 ? paras.join('\n') : paras.join(' ');
   const note = draft.notice && draft.notice.on ? draft.notice.text.trim() : '';
-  $('final').value = [!BRIEF && draft.open.on ? draft.open.text : '', mid, note && '\n' + note + '\n', !BRIEF && draft.close.on ? draft.close.text : ''].filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  $('final').value = [!BRIEF && draft.open.on ? draft.open.text : '', mid, note && '\n' + note + '\n', BRIEF ? draft.praise || '' : draft.close.on ? draft.close.text : ''].filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 function renderLines() {
   const row = (id, tag, o) => `<div class="ln${o.on === false ? ' off' : ''}"><div class="h"><span>${tag}</span><span><button data-ma="re" data-i="${id}">↻ 다시</button><button data-ma="x" data-i="${id}">${o.on === false ? '＋ 넣기' : '✕ 빼기'}</button></span></div><textarea data-mt="${id}" rows="${Math.max(2, Math.ceil(o.text.length / 28))}"${o.on === false ? ' disabled' : ''}>${esc(o.text)}</textarea></div>`;
@@ -744,11 +782,9 @@ try { const p = localStorage.getItem('seochoScore.mjprof'); if (p && SHOWN.inclu
 
 /* 특이사항 펼침 칸(정규·고등·MM 등): 진도·과제는 이미 문자에 있으니 아래 칸만. 인사·마무리 없이 담담한 문장 */
 let BRIEF = false, briefOpen = '';
-const BRIEF_PROF = 'hyowon';   // 기본 말투 = 정보전달형(고등라인). 다른 말투는 골라 쓴다
-let briefProf = BRIEF_PROF;
-try { const p = localStorage.getItem('seochoScore.mjbrief'); if (p && SHOWN.includes(p)) briefProf = p; } catch (e) {}
+let briefProf = 'hyowon';
 function brief(name, id) {
-  cur = { id, name, brief: true }; draft = drafts[id] || null; chipFor = ''; shownFor = '';
+  cur = { id, name, brief: true }; draft = drafts[id] || null; chipFor = ''; shownFor = ''; briefProf = profOf();
   const r = slot('rec')[id] || {}, wrote = [...UI_KEYS, 'notice'].some(k => String(r[k] || '').trim());
   const field = (k, label, hint) => `<div class="mjfr"><label for="mj_${fid(k)}">${label}</label><input type="text" id="mj_${fid(k)}" data-mk="${k}" value="${esc(r[k] || '')}" placeholder="${esc(hint)}" autocomplete="off">${k in CHIPS ? `<button type="button" class="mjpick" data-mpick="${k}">고르기 ▾</button>` : ''}</div>`;
   return `<details class="mj mjbrief" id="mj" data-bid="${esc(id)}" ${briefOpen === id ? 'open' : ''}><summary>✏️ 특이사항 쓰기${wrote ? ' <em class="b ok">적음</em>' : ''}</summary>
@@ -774,7 +810,7 @@ document.addEventListener('input', e => {
   const v = String(e.target.value).split('\n').map(tidy).filter(Boolean).join(' / '); f.value = v; f.dataset.auto = v;
 });
 function html(name, id) {
-  cur = { id, name }; draft = drafts[id] || null; chipFor = ''; shownFor = '';
+  cur = { id, name }; draft = drafts[id] || null; chipFor = ''; shownFor = ''; prof = profOf();
   const r = slot('rec')[id] || {}, me = PROFILES[prof];
   const field = (k, label, hint) => `<div class="mjfr"><label for="mj_${fid(k)}">${label}</label><input type="text" id="mj_${fid(k)}" data-mk="${k}" value="${esc(r[k] || '')}" placeholder="${esc(hint)}" autocomplete="off">${k in CHIPS || k === 'todo' || k === 'motto' ? `<button type="button" class="mjpick" data-mpick="${k}">고르기 ▾</button>` : ''}</div>`;
   return `<div id="mj" class="mj">
@@ -808,7 +844,7 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.mclose) return closeChips();
   if (d.mbp) {
-    briefProf = d.mbp; try { localStorage.setItem('seochoScore.mjbrief', d.mbp); } catch (x) {}
+    briefProf = d.mbp; keepProf(d.mbp);
     b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return;
   }
   if (d.mpick) { chipFor = d.mpick; return drawChips(); }
@@ -824,8 +860,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (d.mp) {
-    prof = prof === d.mp ? 'base' : d.mp;
-    try { localStorage.setItem('seochoScore.mjprof', prof); } catch (x) {}
+    prof = d.mp; keepProf(d.mp);
     closeChips(); render(); return;
   }
   if (b.id === 'mj_clr') { delete slot('rec')[cur.id]; delete drafts[cur.id]; draft = null; save(); render(); return; }
