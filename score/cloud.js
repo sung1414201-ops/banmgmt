@@ -429,7 +429,7 @@ function readLog(id, d) {
 }
 
 /* ── 문자에 직접 넣은 내용: 반·날짜마다 한 문서. 담임과 심화 선생님이 같이 보고, 바꾼 칸만 쓴다 ── */
-const MSG_FIELDS = ['rec', 'edit', 'note', 'absent', 'video', 'copied', 'exams', 'handName', 'handScore', 'text', 'card', 'form', 'kakao', 'ntc', 'ntcSent', 'sc', 'mk', 'att', 'done', 'board', 'bread', 'care'];
+const MSG_FIELDS = ['rec', 'edit', 'note', 'absent', 'video', 'copied', 'exams', 'handName', 'handScore', 'text', 'card', 'form', 'kakao', 'ntc', 'ntcSent', 'sc', 'mk', 'att', 'done', 'desk', 'board', 'bread', 'care'];
 const MSG_SYNC = { base: null, prev: null, timer: null, since: 0 };
 const classDay = key => key.split('||').slice(0, 2).join('||');
 function msgDocId(day) {

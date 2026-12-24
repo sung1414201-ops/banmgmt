@@ -1234,3 +1234,8 @@ em.days { display: inline-block; width: auto; }
   .dsheet table { border-collapse: collapse; width: 100%; font-size: 12px; } .dsheet th, .dsheet td { border: 1px solid #000; padding: 3px 5px; text-align: center; color: #000; }
 }
 @media (max-width: 760px) { .dcls table { min-width: 520px; } }
+.dmemobox { margin-top: 4px; } .dadd { font-size: 12px; }
+.dform { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: #f5f8fb; border: 1px solid #dde3ea; border-radius: 8px; padding: 6px; margin-top: 4px; }
+.dform input[type=text] { flex: 1; min-width: 160px; }
+.dsent { font-size: 12px; margin: 2px 0; } .dkind { color: #1968b3; } .dwait { color: #c26b00; font-weight: bold; }
+.desk-in button { margin-left: 6px; }

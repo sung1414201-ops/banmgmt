@@ -66,7 +66,7 @@ const doneBtn = key => key ? `<button class="tdone" data-todone="${esc(key)}">�
 
 function todoHtml() {
   const t = teacher ? plainTeacher(teacher) : '';
-  if (!t) return '';
+  if (!t) { const d = deskInbox(''); return d ? `<div class="todo"><section class="tcard">${d}</section></div>` : ''; }
   const now = today(), s = todoScan(t), evs = todoEvents(t), nt = typeof noticeNow === 'function' ? noticeNow() : null;
   const bar = [
     nt ? `<span class="evchip notice"><b>📢 공지사항이 있습니다</b> <small>${md(nt.to)}까지 · 문자에 함께 나갑니다</small></span>` : '',
@@ -90,7 +90,7 @@ function todoHtml() {
     <div class="tgrid">
       <section class="tcard"><h3>오늘 할 일 <small>${md2(now)}</small> <button class="primary tbig" data-page="msg">💬 문자 보내기</button></h3>
         ${todayRows || '<p class="empty">오늘 수업 반이 없거나 휴강입니다.</p>'}${report}${pend ? `<h4>성적 입력</h4>${pend}` : ''}${week}</section>
-      <section class="tcard"><h3>특이사항 <small>빠진 것만 · 하면 저절로 사라집니다</small></h3>
+      <section class="tcard">${deskInbox(t)}<h3>특이사항 <small>빠진 것만 · 하면 저절로 사라집니다</small></h3>
         ${notes || '<p class="empty">지난 2주 동안 빠진 것이 없습니다.</p>'}</section>
     </div></div>`;
 }
