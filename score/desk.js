@@ -308,5 +308,6 @@ function deskFeed() {
   });
   const html = Object.keys(box).sort((a, b) => a.localeCompare(b, 'ko')).map(t =>
     `<details class="dtch" open><summary><b>${esc(t)}${t === '미정' ? '' : ' 선생님'}</b> <small>${box[t].length}건</small></summary><ul class="dfeed">${box[t].sort((a, b) => b.sort.localeCompare(a.sort)).map(x => x.html).join('')}</ul></details>`).join('');
+  if (!html) return '<p class="hint">🔔 지금 선생님별 특이사항은 없습니다</p>';   // 빈 칸은 접어 반 목록이 바로 보이게
   return `<section class="dcls"><header><b class="dname">🔔 선생님별 특이사항</b></header><div class="dscroll">${html || '<p class="dnone">지금 특이사항이 없습니다</p>'}</div></section>`;
 }
