@@ -64,9 +64,9 @@ function deskClass(c, day) {
   const room = membersOf(c.key), t = deskTime(c, day), kind = deskKind(c);
   const rows = room.map(s => {
     const others = deskActive().filter(o => o.key !== c.key && s.classes.includes(o.key));
-    return `<tr><td class="nm"><button type="button" data-dstu="${esc(s.name)}">${esc(s.name)}</button></td><td>${deskToday(c, s.id)}</td><td>${deskAtt(c, s.id)}</td>
+    return `<tr><td class="nm"><button type="button" data-dstu="${esc(s.name)}">${esc(s.name)}</button> <small class="dsch">${esc([deskGrade(s.grade), deskSchool(s)].filter(Boolean).join(' '))}</small></td><td>${deskToday(c, s.id)}</td><td>${deskAtt(c, s.id)}</td>
       <td>${others.map(o => `<span class="dother">${esc(classLabel(o))} <small>${esc(daysOf(o.key))} ${esc(o.teacher)}</small></span>`).join(' ') || '<span class="dnone">-</span>'}</td>
-      <td>${msgKind(c) === 'pl' ? deskLessons(c, s.id, 1) : ''}${deskNotes(c, s.id)}</td></tr>`;
+      <td>${msgKind(c) === 'pl' ? deskLessons(c, s.id, 1) : ''}${deskNotes(c, s.id)}${deskMemos().filter(m => m.ck === c.key && m.sid === s.id && !(m.done && m.at.slice(0, 10) < deskAgo(7))).map(m => `<div class="dsent">${deskWhat(m)} ${m.done ? '<span class="ao">담임 확인</span>' : '<span class="dwait">담임 확인 전</span>'}</div>`).join('')}</td></tr>`;
   }).join('');
   return `<section class="dcls" data-ck="${esc(c.key)}"><header><span class="dtime">${esc(t || '시간 미정')}</span><span class="dk k-${kind}">${kind}</span><b class="dname">${esc(classLabel(c))}</b>
       <span>${deskTeach(c)}</span><span>${room.length}명 · ${esc(daysOf(c.key))}</span><button type="button" data-dprint="${esc(c.key)}">🖨 분기 출석 인쇄</button></header>
@@ -79,12 +79,20 @@ function deskDayList() {
   return `<p class="hint">${day}${day.length === 1 ? '요일' : ''} ${list.length}개 반</p>` + list.map(c => deskClass(c, day)).join('');
 }
 const deskGrade = g => { const n = +g; return !n ? String(g || '') : n <= 6 ? '초' + n : n <= 9 ? '중' + (n - 6) : '고' + (n - 9); };
+function deskSchool(s) {
+  if (s.school) return s.school;
+  const n = +s.grade, end = n >= 7 && n <= 9 ? '중' : n >= 10 ? '고' : '';
+  if (!end || !window.NAESIN) return '';
+  if (Object.values(db.students).filter(o => o.status === '재원' && o.name === s.name && +o.grade === n).length > 1) return '';
+  const hit = [...new Set((NAESIN.rows || []).filter(r => r[1] === s.name && String(r[0]).endsWith(end)).map(r => r[0]))];
+  return hit.length === 1 ? hit[0] : '';
+}
 function deskStudents(q) {
   const list = Object.values(db.students).filter(s => s.name.includes(q)).sort((a, b) => (a.status !== '재원') - (b.status !== '재원') || a.name.localeCompare(b.name, 'ko')).slice(0, 20);
   if (!list.length) return '<p class="empty">찾는 학생이 없습니다</p>';
   return list.map(s => {
     const cls = deskActive().filter(c => s.classes.includes(c.key));
-    return `<section class="dcls dstud" data-sk="${esc(s.id)}"><header><b class="dname">${esc(s.name)}</b><span>${esc(deskGrade(s.grade))}${s.school ? ' · ' + esc(s.school) : ''}</span><span>${s.status === '재원' ? `다니는 반 ${cls.length}개` : `<span class="dabs">${esc(s.status || '퇴원')}</span>`}</span><button type="button" data-dprints="${esc(s.id)}">🖨 이 학생 출석 인쇄</button></header>
+    return `<section class="dcls dstud" data-sk="${esc(s.id)}"><header><b class="dname">${esc(s.name)}</b><span>${esc(deskGrade(s.grade))} · ${deskSchool(s) ? esc(deskSchool(s)) : '<span class="dnone">학교 미등록</span>'}</span><span>${s.status === '재원' ? `다니는 반 ${cls.length}개` : `<span class="dabs">${esc(s.status || '퇴원')}</span>`}</span><button type="button" data-dprints="${esc(s.id)}">🖨 이 학생 출석 인쇄</button></header>
       ${cls.length ? `<table><thead><tr><th>반</th><th>요일·시간</th><th>선생님</th><th>오늘</th><th>이번 분기 출석</th><th>최근 진도·과제 · 전달사항</th></tr></thead><tbody>${cls.map(c => `<tr><td><span class="dk k-${deskKind(c)}">${deskKind(c)}</span> <b>${esc(classLabel(c))}</b></td><td>${deskWhere(c)}</td><td>${deskTeach(c)}</td><td>${deskToday(c, s.id)}</td><td>${deskAtt(c, s.id)}</td><td>${deskLessons(c, s.id, 3)}${deskNotes(c, s.id)}${deskMemoArea(c, s.id)}</td></tr>`).join('')}</tbody></table>` : '<p class="dnone">지금 다니는 반이 없습니다</p>'}</section>`;
   }).join('');
 }
@@ -95,6 +103,7 @@ function viewDesk() {
   return `<div class="desk"><div class="dbar"><input id="dq" type="search" placeholder="🔍 학생 이름" value="${esc(DESK.q)}" autocomplete="off">
       <span class="ddays">${['월', '화', '수', '목', '금', '토', '일', '전체'].map(d => `<button type="button" data-dday="${d}" class="${d === day ? 'on' : ''}">${d}</button>`).join('')}</span></div>
     ${n ? `<p class="dnotice">📢 ${esc(n.text)}</p>` : ''}
+    <div class="dtop">${deskBoard()}${deskFeed()}</div>
     <div id="dbody">${DESK.q ? deskStudents(DESK.q) : deskDayList()}</div></div>`;
 }
 /* 분기 출석 인쇄: 학생 × 수업한 날 */
@@ -185,3 +194,27 @@ document.addEventListener('click', ev => {
   slot('desk')[b.dataset.dapply] = Object.assign({}, m, { done: { by: window.ME || '실장', at: new Date().toISOString() } });
   save(); render();
 });
+
+const deskAgo = n => new Date(Date.parse(today() + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+/* 공지 게시판(일정·공지 → 공지): 읽기만 */
+function deskBoard() {
+  const list = typeof boardAll === 'function' ? boardAll().slice(0, 5) : [];
+  return `<section class="dcls"><header><b class="dname">📌 공지</b></header>${list.length ? list.map(b => `<details class="dpost"><summary>${b.pin ? '📌 ' : ''}${esc(b.title || '(제목 없음)')} <small>${md(b.d)} ${esc(b.by || '')}</small></summary><div>${esc(b.text || '').replace(/\n/g, '<br>')}</div></details>`).join('') : '<p class="dnone">공지가 없습니다</p>'}</section>`;
+}
+/* 전달·특이사항 모아보기: 데스크 메모(확인 전 전부 + 최근 7일) · 오늘 결석 · 잡힌 보강 · 출석부 메모(최근 14일) */
+function deskFeed() {
+  const now = today(), who = id => (db.students[id] || {}).name || '', cls = k => db.classes[k] ? classLabel(db.classes[k]) : '';
+  const memos = deskMemos().filter(m => db.classes[m.ck] && (!m.done || m.at.slice(0, 10) >= deskAgo(7)))
+    .map(m => `<li><b>${esc(cls(m.ck))}</b> <button type="button" data-dstu="${esc(who(m.sid))}">${esc(who(m.sid))}</button> ${deskWhat(m)} ${m.done ? '<span class="ao">담임 확인</span>' : '<span class="dwait">담임 확인 전</span>'}</li>`);
+  const abs = [], mks = [], notes = [];
+  Object.entries(ATT()).forEach(([key, v]) => {
+    const p = key.split('||'), ck = p[1];
+    if (!db.classes[ck] || !db.classes[ck].active || !v) return;
+    if (p.length === 3 && p[2] === now) (v.abs || []).forEach(id => abs.push(`<li><b>${esc(cls(ck))}</b> <button type="button" data-dstu="${esc(who(id))}">${esc(who(id))}</button> <span class="dabs">오늘 결석</span></li>`));
+    else if (p.length === 4 && p[2] !== 'memo' && v.d >= now) mks.push([v.d, `<li><b>${esc(cls(ck))}</b> <button type="button" data-dstu="${esc(who(p[3]))}">${esc(who(p[3]))}</button> <span class="dmk">${attMd(p[2])} 결석 → ${attMd(v.d)} 보강</span></li>`]);
+    else if (p.length === 4 && p[2] === 'memo' && v.d >= deskAgo(14)) notes.push([v.d, `<li><b>${esc(cls(ck))}</b> ${v.sid ? esc(who(v.sid)) + ' ' : ''}<small>${attMd(v.d)}</small> ${esc(v.t)}</li>`]);
+  });
+  const part = (title, rows) => rows.length ? `<h4>${title} <small>${rows.length}</small></h4><ul class="dfeed">${rows.join('')}</ul>` : '';
+  const html = part('데스크 전달', memos) + part('오늘 결석', abs) + part('잡힌 보강', mks.sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1])) + part('출석부 메모', notes.sort((a, b) => b[0].localeCompare(a[0])).map(x => x[1]));
+  return `<section class="dcls"><header><b class="dname">🔔 전달 · 특이사항</b></header><div class="dscroll">${html || '<p class="dnone">지금 전달·특이사항이 없습니다</p>'}</div></section>`;
+}
