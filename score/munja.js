@@ -34,12 +34,13 @@ let prof = 'base';
 
 const FIELDS = [
   ['todo', '오늘 한 것', '예: 4단원 약분과 통분 마무리'],
-  ['good', '잘한 점', '예: 개념 이해가 빠름'],
+  ['good', '잘한 점', '예: 개념 이해 잘함, 집중 잘함'],
   ['hard', '어려워한 점·실수', '예: 분수 연산, 계산 실수'],
   ['mood', '태도·컨디션', '예: 집중 잘함, 오늘은 피곤해 보임'],
   ['next', '다음 계획', '예: 5단원 시작, 오답 복습'],
   ['ask', '가정에 부탁', '예: 오답 다시 풀어보기'],
 ];
+const UI_KEYS = ['good', 'hard', 'next'];   // 화면에 적는 칸 + 특이(2026-12-24). 태도는 「잘한 점」에, 한 것·부탁은 진도·과제에서 자동
 const SHORT = { todo: '한 것', good: '잘한 점', hard: '어려움', mood: '태도', next: '다음', ask: '부탁' };
 const KEYS = FIELDS.map(f => f[0]), LABEL = Object.fromEntries(FIELDS.map(f => [f[0], f[1]]));
 /* 칸 이름을 사이트 화면의 것으로 바꿔 찾는다. 완성 글 = 코멘트 칸 */
@@ -551,6 +552,7 @@ const remember = list => { try { localStorage.setItem(HKEY, JSON.stringify(loadH
 function fresh(gen, n) { let best = '', score = 1e9; for (let i = 0; i < (n || 6); i++) { const t = gen(); if (!t) return t; const c = used(shape(t)) + Math.random() * 0.5; if (c < score) { best = t; score = c; } } return best; }
 function makeLine(k, prev) { return fresh(() => makeOne(k, prev), 6); }
 function makeOne(k, prev) {
+  if (k === 'todo' && isAutoTodo()) return fromProgress(record().progress);
   const ctx = Object.fromEntries(KEYS.map(x => [x, items(get(x)).join(', ')]));
   let t = '';
   for (let i = 0; i < 15; i++) { t = recLine(k, $('name').value, get(k), ctx); if (!prev || tail(t) !== tail(prev)) break; }
@@ -615,7 +617,7 @@ function sigLine(lines) {
 const record = () => { try { return slot('form')[keyNow() + '||' + view.mstu] || {}; } catch (e) { return {}; } };
 function fromProgress(text) {
   const a = String(text || '').split(/\n|\d{1,2}\)\s*|(?:^|\s)\d{1,2}\.\s+|\s\/\s/)
-    .map(x => x.replace(/\s*(전체\s*)?(개념\s*)?(설명|풀이|학습|진행|시행)?\s*완료\.?$/, '').replace(/\s*(시행|진행)$/, '').trim()).filter(Boolean);
+    .map(x => x.replace(/^\s*\d{1,2}[.)]\s*/, '').replace(/\s*(전체\s*)?(개념\s*)?(설명|풀이|학습|진행|시행)?\s*완료\.?$/, '').replace(/\s*(시행|진행)$/, '').trim()).filter(Boolean);
   if (!a.length) return '';
   const last = a[a.length - 1];
   if (a.length === 1) return `오늘은 ${last}${josa(last, '을', '를')} ${soft() ? '공부했어요' : '공부했습니다'}.`;
@@ -697,12 +699,10 @@ const TOPICS = {
   '식·방정식': ['문자와 식', '일차방정식', '일차부등식', '연립방정식', '인수분해', '이차방정식', '곱셈공식', '제곱근'],
   '규칙·함수': ['규칙 찾기', '비와 비율', '비례식', '일차함수', '확률'],
 };
-const CHIPS = {   // 자주 쓰는 말만
-  good: ['열심히 함', '개념 이해 잘함', '집중 잘함', '과제 잘 해옴', '오답 스스로 고침', '적극적으로 질문함'],
-  hard: ['계산 실수', '개념 헷갈림', '응용 문제 어려워함', '문장제 어려워함', '과제 미흡'],
-  mood: ['적극적', '즐거워함', '피곤해 보임', '산만함', '지각'],
-  next: ['새 단원', '오답 복습', '개념 복습', '단원평가', '유형 연습', '과제 점검'],
-  ask: ['과제 확인', '오답 다시 풀기', '개념 복습', '교재 준비'],
+const CHIPS = {   // 자주 쓰는 말만 (칸을 셋으로 합치며 줄임)
+  good: ['개념 이해 잘함', '집중 잘함', '열심히 함', '스스로 풀려고 함', '오답 스스로 고침', '적극적으로 질문함'],
+  hard: ['계산 실수', '개념 헷갈림', '응용 문제 어려워함', '문장제 어려워함'],
+  next: ['오답 복습', '개념 복습', '유형 연습', '새 단원', '단원평가'],
 };
 let chipFor = '', topic = '공통';
 let shownFor = '';
@@ -749,18 +749,30 @@ let briefProf = BRIEF_PROF;
 try { const p = localStorage.getItem('seochoScore.mjbrief'); if (p && SHOWN.includes(p)) briefProf = p; } catch (e) {}
 function brief(name, id) {
   cur = { id, name, brief: true }; draft = drafts[id] || null; chipFor = ''; shownFor = '';
-  const r = slot('rec')[id] || {}, wrote = ['good', 'hard', 'mood', 'ask', 'notice'].some(k => String(r[k] || '').trim());
+  const r = slot('rec')[id] || {}, wrote = [...UI_KEYS, 'notice'].some(k => String(r[k] || '').trim());
   const field = (k, label, hint) => `<div class="mjfr"><label for="mj_${fid(k)}">${label}</label><input type="text" id="mj_${fid(k)}" data-mk="${k}" value="${esc(r[k] || '')}" placeholder="${esc(hint)}" autocomplete="off">${k in CHIPS ? `<button type="button" class="mjpick" data-mpick="${k}">고르기 ▾</button>` : ''}</div>`;
   return `<details class="mj mjbrief" id="mj" data-bid="${esc(id)}" ${briefOpen === id ? 'open' : ''}><summary>✏️ 특이사항 쓰기${wrote ? ' <em class="b ok">적음</em>' : ''}</summary>
     <input type="hidden" id="mj_name" value="${esc(name)}">
     <div class="mjprof">${SHOWN.map(k => `<button type="button" data-mbp="${k}" class="${k === briefProf ? 'on' : ''}">${PROFILES[k].motto}</button>`).join('')}</div>
-    ${FIELDS.filter(f => ['good', 'hard', 'mood', 'ask'].includes(f[0])).map(f => field(f[0], SHORT[f[0]], f[2])).join('')}
+    ${FIELDS.filter(f => UI_KEYS.includes(f[0])).map(f => field(f[0], SHORT[f[0]], f[2])).join('')}
     ${field('notice', '특이', '그대로 들어갑니다. 예) 25일 쉰다')}
     <p class="mjgo"><button type="button" class="mjmain" id="mj_gen">✨ 문장으로 만들기</button> <button type="button" id="mj_clr">칸 비우기</button></p>
     <div id="mj_check" class="mjwarn" style="display:none"></div>
   </details>`;
 }
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('mjbrief')) briefOpen = e.target.open ? e.target.dataset.bid : ''; }, true);
+/* 「한 것」 = L-Class 진도 그대로. 직접 고치면 고친 글이 우선 */
+const progressText = () => String(record().progress || '').split('\n').map(tidy).filter(Boolean).join(' / ');
+function todoField(r) {
+  const auto = progressText(), own = String(r.todo || '');
+  return `<div class="mjfr"><label for="mj_f_todo">한 것</label><input type="text" id="mj_f_todo" data-mk="todo" data-auto="${esc(own ? '' : auto)}" value="${esc(own || auto)}" placeholder="L-Class 진도를 쓰면 여기에 그대로 들어갑니다" autocomplete="off"><button type="button" class="mjpick" data-mpick="todo">고르기 ▾</button></div>`;
+}
+const isAutoTodo = () => { const e = document.getElementById('mj_f_todo'); return !!e && !!e.value && e.value === e.dataset.auto; };
+document.addEventListener('input', e => {
+  if (!e.target.dataset || e.target.dataset.pf !== 's:progress') return;
+  const f = document.getElementById('mj_f_todo'); if (!f || (f.value && f.value !== f.dataset.auto)) return;
+  const v = String(e.target.value).split('\n').map(tidy).filter(Boolean).join(' / '); f.value = v; f.dataset.auto = v;
+});
 function html(name, id) {
   cur = { id, name }; draft = drafts[id] || null; chipFor = ''; shownFor = '';
   const r = slot('rec')[id] || {}, me = PROFILES[prof];
@@ -770,8 +782,8 @@ function html(name, id) {
     <div class="mjtitle">성향 고르기</div>
     <div class="mjprof">${Object.entries(PROFILES).filter(([k]) => SHOWN.includes(k)).map(([k, p]) => `<button type="button" data-mp="${k}" class="${k === prof ? 'on' : ''}">${p.motto}</button>`).join('')}</div>
     ${me && me.about ? `<p class="mjabout">${me.motto}: ${me.about}</p>` : ''}
-    ${FIELDS.map(f => field(f[0], SHORT[f[0]], f[2])).join('')}
-    ${field('motto', '멘트', '눌러서 고르거나 직접 쓰기')}
+    ${todoField(r)}
+    ${FIELDS.filter(f => UI_KEYS.includes(f[0])).map(f => field(f[0], SHORT[f[0]], f[2])).join('')}
     ${field('notice', '특이', '있을 때만. 예) 25일 쉰다 / 토했음')}
     <p class="mjgo"><button type="button" class="mjmain" id="mj_gen">✨ 문장으로 만들기</button> <button type="button" id="mj_clr">칸 비우기</button></p>
   </div>`;
@@ -804,7 +816,7 @@ document.addEventListener('click', e => {
   if (d.mchip) {
     const f = $('f_' + chipFor), a = f.value.split(',').map(t => t.trim()).filter(Boolean), w = d.mchip;
     let v = a.includes(w) ? a.filter(t => t !== w) : a.concat(w), cut = false;
-    const max = { good: 2, mood: 1, hard: 1 }[chipFor];   // 많이 고르면 문장이 어색해진다: 넘치면 먼저 고른 단어가 빠진다
+    const max = { good: 2, hard: 1, next: 1 }[chipFor];   // 많이 고르면 문장이 어색해진다: 넘치면 먼저 고른 단어가 빠진다
     while (max && v.filter(t => CHIPS[chipFor].includes(t)).length > max) { v.splice(v.findIndex(t => CHIPS[chipFor].includes(t)), 1); cut = true; }
     f.value = v.join(', ');
     rec(cur.id)[chipFor] = f.value; save(); drawChips();
@@ -819,7 +831,6 @@ document.addEventListener('click', e => {
   if (b.id === 'mj_clr') { delete slot('rec')[cur.id]; delete drafts[cur.id]; draft = null; save(); render(); return; }
   if (b.id === 'mj_gen') {
     const old = $('final').value;
-    if (old.trim() && !confirm('코멘트 칸에 이미 글이 있습니다. 새 글로 바꿀까요?\n(되돌리기로 돌아갈 수 있습니다)')) return;
     closeChips(); build();
     if (!draft) return;
     drafts[cur.id] = draft; undo[cur.id] = old;
