@@ -1268,3 +1268,5 @@ em.days { display: inline-block; width: auto; }
 table.dtab { width: 100%; table-layout: fixed; } table.dtab th:first-child, table.dtab td.nm { width: 130px; } table.dtab td { vertical-align: top; }
 .dnames { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
 .ddate { display: inline-flex; gap: 4px; align-items: center; } .ddate input { padding: 8px; font: inherit; } .ddate button:disabled { opacity: .35; }
+.mj .mjfr:has(.mjpick) { grid-template-columns: 58px minmax(0, 1fr) auto; } .mj .mjpick { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
+details.mjbrief { margin-top: 8px; } details.mjbrief > summary { cursor: pointer; font-weight: bold; padding: 6px 0; }

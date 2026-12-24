@@ -241,7 +241,7 @@ function personalBody(cls) {
     const mj = kind !== 'mm' && window.MJ && (!window.ME || window.ME === '성우진'), mid = k + '||' + s.id;
     own = `<div class="compose${mj ? ' mjwrap' : ''}">
       <div class="lesson"><h3>${mj ? '① 적기 · ' : ''}${esc(s.name)} <small>이 학생에게만</small></h3>${mj ? `<details class="mjrec" ${f.progress || f.homework ? '' : 'open'}><summary>수업 기록 (과정·진도·과제·점수)</summary>${fields}</details>${MJ.html(s.name, mid)}` : fields}
-        ${mj ? '' : `<label><span>코멘트</span><textarea id="mnote" rows="6" placeholder="오늘 수업 내용, 칭찬, 주의할 점">${esc(MSG().note[mid] || '')}</textarea></label>`}${kind === 'mm' ? mmChips() : ''}</div>
+        ${mj ? '' : `<label><span>코멘트</span><textarea id="mnote" rows="6" placeholder="오늘 수업 내용, 칭찬, 주의할 점">${esc(MSG().note[mid] || '')}</textarea></label>${window.MJ ? MJ.brief(s.name, mid) : ''}`}${kind === 'mm' ? mmChips() : ''}</div>
       <div>${mj ? `<h3>② 완성된 글 <small>바로 고쳐도 됩니다</small></h3><textarea id="mnote" class="mjfinal" rows="7" placeholder="왼쪽에 적고 [문장으로 만들기]. 직접 써도 됩니다">${esc(MSG().note[mid] || '')}</textarea>${MJ.after()}` : ''}
         <h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 왼쪽 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>

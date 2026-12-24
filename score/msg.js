@@ -387,7 +387,7 @@ function msgBody() {
       <div>${scoreBox(s, room)}
         ${absent ? makeupBox(s, videoBox) : ''}
         <h3>${esc(s.name)} 특이사항 <small>문자에 '전달사항'으로 들어갑니다</small></h3>
-        <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea></div>
+        <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea>${window.MJ ? MJ.brief(s.name, k + '||' + s.id) : ''}</div>
       <div><div class="pvhead"><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3>${noticeCheck(s)}</div><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 위 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
         <p class="sendbar"><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>

@@ -9,8 +9,8 @@ const PROFILES = {
            closes: n => [`오늘도 열심히 한 ${n}에게 칭찬 부탁드립니다^^`, `오늘 열심히 공부한 ${n}에게 칭찬 부탁드려요~`, '궁금하신 점은 편하게 말씀해 주세요^^'] },
   hyun:  { label: '박수현', open: ['안녕하세요^^'], tone: 'soft', bang: 0.5,
            closes: n => [`오늘도 열심히 한 ${n}에게 칭찬 부탁드립니다^^`, `${n}에게 칭찬 많이 해주세요^^`, ''] },
-  hyowon:{ label: '김효원', open: ['안녕하세요~'], tone: 'formal', bang: 0.1,
-           closes: n => [`오늘 열심히 학습하고 간 ${n}에게 칭찬 부탁드립니다.`, `오늘도 열심히 학습한 ${n}에게 칭찬 부탁드립니다.`] },
+  hyowon:{ label: '김효원', open: ['안녕하세요.'], tone: 'formal', bang: 0, plain: true,
+           closes: () => ['감사합니다.', ''] },
   yu:    { label: '김유현', open: ['안녕하세요~', '안녕하세요^^'], tone: 'formal', bang: 0.7,
            closes: n => [`${n}에게 칭찬 많이 해주세요 ^^`, `오늘도 열심히 한 ${n}에게 격려 부탁드립니다.`, ''] },
   eun:   { label: '김은성', open: ['안녕하세요^^'], tone: 'soft', bang: 0,   // 기본형 + 교재 이름 그대로 · 「기본 → 심화」 순서 설명 · 칭찬 부탁 (자료가 적어 시험용)
@@ -23,7 +23,7 @@ const PROFILES = {
 /* ---------- 선생님 컨셉: 버튼에 보이는 이름과 설명 (멘트는 아래 MOTTO 에서 골라 넣는다) ---------- */
 Object.entries({
   hyun:  { motto: '칭찬형', about: '재밌게·열심히, 밝은 칭찬과 다음 수업 약속' },
-  hyowon:{ motto: '관리형', about: '배운 방법을 과제에 적용하도록 구체적으로 안내' },
+  hyowon:{ motto: '정보전달형', about: '꾸밈말 없이 진도·결과·과제를 담담하게 전달' },
   yu:    { motto: '꼼꼼형', about: '확인하고 → 다시 지도하고 → 연습 필요까지 짚어 줌' },
   eun:   { motto: '긍정형', about: '끝까지 해내려는 모습을 좋게 봐 주고 북돋움' },
   yewoon:{ motto: '살핌형', about: '컨디션까지 살피고 신경 써서 챙기겠다는 약속' },
@@ -43,8 +43,7 @@ const FIELDS = [
 const SHORT = { todo: '한 것', good: '잘한 점', hard: '어려움', mood: '태도', next: '다음', ask: '부탁' };
 const KEYS = FIELDS.map(f => f[0]), LABEL = Object.fromEntries(FIELDS.map(f => [f[0], f[1]]));
 /* 칸 이름을 사이트 화면의 것으로 바꿔 찾는다. 완성 글 = 코멘트 칸 */
-const $ = id => document.getElementById(id === 'final' ? 'mnote' : 'mj_' + id) || GHOST;
-const GHOST = document.createElement('textarea');
+const $ = id => document.getElementById(id === 'final' ? 'mnote' : 'mj_' + id) || document.createElement('textarea');   // 없는 칸은 매번 빈 것(값이 섞이지 않게)
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 /* ---------- 한국어 도우미 ---------- */
@@ -352,6 +351,98 @@ const BTN3 = {
 };
 for (const k in BTN3) Object.assign(BTN[k], BTN3[k]);
 const btnOf = (key, t) => BTN[key] && Object.keys(BTN[key]).find(k => items(k)[0] === t);
+/* ---------- 사건·생활 말: 있는 사실만 한 문장으로. 셋째 값 1 = 예민(전화 권함) ---------- */
+const EVENTS = [
+  [/(숙제|과제).{0,4}(안\s*(해|함|했|풀)|미완|못\s*(해|함|했))/, '과제를 해 오지 않아, 다음 시간까지 마칠 수 있도록 가정에서 살펴 주시기 바랍니다.', 0],
+  [/(친구|애들|아이|서로).{0,6}(싸[움웠우]|다툼|다퉜|다투)|^싸[움웠]|^다툼$|말다툼|말싸움|몸싸움|주먹다짐/, '수업 중 친구와 다툼이 있었습니다.', 1],
+  [/(친구|애).{0,6}(때[림렸리]|쳤|찼|꼬집|할퀴|물었|밀었|밀쳤)|^(때렸음|밀쳤음)$/, '친구를 때리거나 미는 일이 있었습니다.', 1],
+  [/(친구|애).{0,4}(한테|에게).{0,6}(맞|밀[렸림]|차[였임]|꼬집|할퀴|물렸)/, '친구와의 사이에서 맞거나 밀리는 일이 있었습니다.', 1],
+  [/욕(을|설)?\s*(했|함|씀)|욕설|비속어|나쁜\s*말/, '수업 중 바르지 않은 말을 사용해 지도했습니다.', 1],
+  [/놀[렸림]|놀리/, '친구와 놀리는 말이 오가 지도했습니다.', 1],
+  [/(친구|애).{0,6}(말\s*안\s*함|서먹|삐[짐졌])/, '친구와 서먹해하는 모습이 있었습니다.', 1],
+  [/(울었|눈물|울음|훌쩍)/, '수업 중 눈물을 보여 마음을 살폈습니다.', 1],
+  [/코피/, '수업 중 코피가 나 쉬게 했습니다.', 1],
+  [/(토했|토함|구토|게웠)/, '수업 중 속이 좋지 않아 토했습니다.', 1],
+  [/(열이|고열|미열|열\s*남|열남)/, '열이 있어 보였습니다.', 1],
+  [/(두통|머리\s*아)/, '머리가 아프다고 했습니다.', 1],
+  [/(복통|배\s*아|배탈|설사|속\s*안\s*좋|속이\s*안|체[함했한])/, '배가 아프거나 속이 불편하다고 했습니다.', 1],
+  [/(목\s*아|기침|콧물|감기|목감기)/, '감기 기운이 있어 보였습니다.', 0],
+  [/(치통|이\s*아|이빨|이가\s*흔|이\s*빠)/, '치아가 불편하다고 했습니다.', 1],
+  [/(눈\s*아|눈이\s*아|안\s*보인다|안경\s*(없|안))/, '눈이 불편하거나 잘 보이지 않는다고 했습니다.', 0],
+  [/(손\s*다|손가락|손목|발목|다리|무릎|팔).{0,4}(다[쳤침]|아[프파픔]|삐|부[러었음]|까[짐졌])/, '손발 쪽이 불편하거나 다친 곳이 있었습니다.', 1],
+  [/(다쳤|다침|베였|베임|긁[혔힘]|멍\s*듦|멍들|피\s*남|피남|피가)/, '수업 중 다친 곳이 있어 살폈습니다.', 1],
+  [/(넘어[졌짐]|미끄러|의자에서\s*떨어|계단)/, '넘어지는 일이 있어 다친 곳이 없는지 살폈습니다.', 1],
+  [/(부딪[혔힘쳤침]|박았|박음|찧)/, '어딘가에 부딪혀 살폈습니다.', 1],
+  [/(어지[러럽]|기운\s*없|쓰러|창백)/, '기운이 없고 어지러워 보였습니다.', 1],
+  [/(알레르|두드러기|가렵|모기|벌레\s*물)/, '피부가 가렵거나 알레르기 반응이 있어 보였습니다.', 1],
+  [/(약\s*(먹|복용)|약\s*챙)/, '약을 챙겨 먹었습니다.', 0],
+  [/(소변|오줌|실례|바지.{0,3}(쌌|지렸))/, '화장실과 관련해 도움이 필요한 일이 있었습니다.', 1],
+  [/(물|음료|우유|주스).{0,4}(흘[렸림]|쏟[았음아])/, '물이나 음료를 흘려 정리했습니다.', 0],
+  [/(옷|바지|양말|신발|가방|교재|책|공책).{0,4}(젖[었음]|물\s*묻)/, '옷이나 소지품이 젖는 일이 있었습니다.', 0],
+  [/(옷|바지|가방|신발).{0,4}(찢[어겼]|뜯[어겼]|터[졌짐])/, '옷이나 가방이 찢어지는 일이 있었습니다.', 0],
+  [/(교재|책|공책|프린트|시험지|숙제).{0,4}(찢[어겼었]|뜯[어겼])/, '교재나 프린트가 찢어졌습니다.', 0],
+  [/(교재|책|공책|프린트|시험지).{0,4}(젖|흘|쏟)/, '교재나 프린트가 젖었습니다.', 0],
+  [/(교재|책).{0,4}(안\s*가[져지]|안\s*챙|없음|놓고|두고|빠[뜨트])/, '교재를 챙겨 오지 못했습니다.', 0],
+  [/(숙제|과제).{0,4}(안\s*가[져지]|놓고|두고)/, '과제를 집에 두고 왔습니다.', 0],
+  [/(숙제|과제).{0,4}(잃|분실|없어[졌짐])/, '과제를 잃어버렸다고 했습니다.', 0],
+  [/(필통|연필|지우개|샤프|필기구|자|컴퍼스|각도기).{0,4}(안\s*가[져지]|없|놓고|두고)/, '필기구를 챙겨 오지 못했습니다.', 0],
+  [/(연필|샤프|샤프심|지우개|자|안경|필통|컴퍼스).{0,4}(부[러서]|깨[졌짐]|고장|망가)/, '쓰던 물건이 부러지거나 고장 났습니다.', 0],
+  [/(안경).{0,4}(부[러서]|깨|휘)/, '안경이 망가지는 일이 있었습니다.', 1],
+  [/(책상|의자|화이트보드|문|창문|유리).{0,4}(부[러서쉈]|깨|고장|망가)/, '학원 물건이 망가지는 일이 있었습니다.', 1],
+  [/(물건|지갑|카드|핸드폰|폰|겉옷|우산|가방).{0,4}(잃|분실|없어[졌짐]|두고)/, '소지품을 두고 갔거나 잃어버렸습니다.', 0],
+  [/(핸드폰|휴대폰|폰).{0,4}(게임|함|봄|만[짐졌]|사용|걸[렸림])/, '수업 중 휴대폰을 사용해 지도했습니다.', 0],
+  [/(간식|과자|젤리|사탕|껌|음식).{0,4}(먹|씹)/, '수업 중 간식을 먹어 지도했습니다.', 0],
+  [/(떠[듦들]|떠들|잡담|시끄)/, '수업 중 이야기를 많이 해 지도했습니다.', 0],
+  [/(돌아다|자리\s*이탈|자주\s*일어)/, '자리에서 자주 일어나 지도했습니다.', 0],
+  [/(장난)/, '수업 중 장난이 있어 지도했습니다.', 0],
+  [/(낙서)/, '교재나 책상에 낙서를 해 지도했습니다.', 0],
+  [/(엎드[려림렸]|잠[듦들]|졸[음았]|^잤)/, '수업 중 졸거나 엎드리는 모습이 있었습니다.', 0],
+  [/(하기\s*싫|안\s*하겠|거부|짜증|화\s*냄|화냈|삐[짐졌])/, '수업 중 하기 싫어하는 마음을 보여 달래며 진행했습니다.', 1],
+  [/(집에\s*가고|일찍\s*가고)/, '집에 가고 싶어 하는 모습이 있었습니다.', 0],
+  [/(속상|서운|시무룩|우울|풀\s*죽|기\s*죽)/, '속상해하는 모습이 있어 격려했습니다.', 1],
+  [/(긴장|불안|겁)/, '긴장하거나 불안해하는 모습이 있었습니다.', 0],
+  [/(베꼈|베낌|답지\s*봄|답지\s*베|컨닝|커닝|보고\s*씀)/, '답을 보고 적은 부분이 있어 다시 풀도록 지도했습니다.', 1],
+  [/(거짓말)/, '사실과 다르게 말한 일이 있어 차분히 이야기 나눴습니다.', 1],
+  [/(지각|늦게\s*옴|늦게\s*왔|늦음)/, '수업에 늦게 도착했습니다.', 0],
+  [/(조퇴|일찍\s*감|일찍\s*갔|먼저\s*감)/, '수업을 일찍 마치고 갔습니다.', 0],
+  [/(연락\s*없이|무단)/, '연락 없이 수업에 오지 않았습니다.', 1],
+  [/(버스|셔틀|차).{0,4}(놓|늦|막)/, '이동 사정으로 늦었습니다.', 0],
+  [/(비\s*맞|비를\s*맞|눈\s*맞)/, '비나 눈을 맞고 와서 몸을 말리게 했습니다.', 0],
+  [/(칭찬\s*스티커|스티커|포인트|선물|상\s*받|상받|1등|일등|만점|백점|100점)/, '오늘 칭찬받을 만한 좋은 결과가 있었습니다.', 0],
+  [/(친구.{0,4}(도와|가르[쳐쳤]|알려)|도와\s*줌|도와줬)/, '친구를 도와주는 모습이 보기 좋았습니다.', 0],
+  [/(청소|정리\s*도|뒷정리)/, '자리를 스스로 정리하는 모습이 좋았습니다.', 0],
+  [/(인사).{0,3}(잘|밝)/, '밝게 인사하는 모습이 좋았습니다.', 0],
+  [/(양보|배려)/, '친구를 배려하는 모습이 좋았습니다.', 0],
+  [/(생일)/, '생일이라 함께 축하해 주었습니다.', 0],
+];
+/* 뜻이 여러 가지인 말: 짐작하지 않고 글에서 빼고 다시 적게 한다 */
+const AMBIG = [
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(맞[았음])(다|어|음|어요|습니다|었음)*$/, '「맞았다」: 문제를 맞힘 / 누구에게 맞음'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(때[렸림])(다|어|음|어요|습니다|었음)*$/, '「때렸다」: 누구를·무엇을'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(틀[었]어짐)(다|어|음|어요|습니다|었음)*$/, '「틀어졌다」: 사이 / 계획 / 자세'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(흘[렸림])(다|어|음|어요|습니다|었음)*$/, '「흘렸다」: 물·음료 / 눈물 / 코피'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(쏟[았음])(다|어|음|어요|습니다|었음)*$/, '「쏟았다」: 물건 / 음료'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(젖[었음])(다|어|음|어요|습니다|었음)*$/, '「젖었다」: 옷 / 교재'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(찢[어겼])(다|어|음|어요|습니다|었음)*$/, '「찢어졌다」: 교재 / 옷 / 상처'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(부러[졌짐])(다|어|음|어요|습니다|었음)*$/, '「부러졌다」: 연필·물건 / 뼈'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(깨[졌짐])(다|어|음|어요|습니다|었음)*$/, '「깨졌다」: 안경·물건 / 다침'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(터[졌짐])(다|어|음|어요|습니다|었음)*$/, '「터졌다」: 코피 / 울음 / 웃음 / 가방'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(떨어[졌짐])(다|어|음|어요|습니다|었음)*$/, '「떨어졌다」: 점수 / 물건 / 넘어짐'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(넘[었김])(다|어|음|어요|습니다|었음)*$/, '「넘겼다」: 페이지 / 시간'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(나[갔감]$)(다|어|음|어요|습니다|었음)*$/, '「나갔다」: 진도 / 교실 밖'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(빠[졌짐])(다|어|음|어요|습니다|었음)*$/, '「빠졌다」: 결석 / 문제 누락 / 이가 빠짐'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(날[렸림])(다|어|음|어요|습니다|었음)*$/, '「날렸다」: 물건 / 시간 / 답 지움'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(박[살])(다|어|음|어요|습니다|었음)*$/, '「박살」: 물건 / 점수'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(죽[겠음])(다|어|음|어요|습니다|었음)*$/, '「죽겠다」: 힘들다는 뜻인지'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(털[림렸])(다|어|음|어요|습니다|었음)*$/, '「털렸다」: 틀림 / 물건'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(잡[혔힘])(다|어|음|어요|습니다|었음)*$/, '「잡혔다」: 개념이 잡힘 / 걸림'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(걸[렸림])(다|어|음|어요|습니다|었음)*$/, '「걸렸다」: 감기 / 시간 / 휴대폰'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(샜)(다|어|음|어요|습니다|었음)*$/, '「샜다」: 물 / 다른 길'],
+  [/^(좀\s*|갑자기\s*|또\s*|계속\s*)?(막[혔힘]$)(다|어|음|어요|습니다|었음)*$/, '「막혔다」: 풀이 / 길'],
+];
+const AMB_HIT = new Set(); let EV_HOT = false;
+const eventOf = x => x.length <= 24 && EVENTS.find(e => e[0].test(x));
+const ambOf = x => AMBIG.find(a => a[0].test(x));
 function btnLine(key, nameRaw, raw, ctx) {
   const its = items(raw), hit = its.filter(t => btnOf(key, t)), rest = its.filter(t => !btnOf(key, t));
   const c = ctx || {}, praised = c.good || (c.mood && !isNeg(c.mood));
@@ -373,6 +464,11 @@ function btnLine(key, nameRaw, raw, ctx) {
   return (head ? [head] : []).concat(out).join(' ');
 }
 function recLine(key, nameRaw, raw, ctx, typed) {
+  if (!typed && key !== 'todo') {
+    const parts = String(raw || '').split(/[,，\/·\n]+/).map(tidy).filter(Boolean), said = [], rest = [];
+    parts.forEach(x => { const e = eventOf(x); if (e) { said.push(e[1]); if (e[2]) EV_HOT = true; return; } const a = ambOf(x); if (a) AMB_HIT.add(a[1]); else rest.push(x); });
+    if (rest.length < parts.length) return (rest.length ? [recLine(key, nameRaw, rest.join(', '), ctx)] : []).concat([...new Set(said)]).filter(Boolean).join(' ');
+  }
   if (!typed && BTN[key] && !(isAbsent() && key !== 'ask') && items(raw).some(t => btnOf(key, t))) return btnLine(key, nameRaw, raw, ctx);
   const n = callName(nameRaw), its = items(raw).filter(t => !isAbsent() || key === 'next' || key === 'ask' || ABSENT.test(t));
   if (!its.length) return '';
@@ -527,11 +623,15 @@ function fromProgress(text) {
 }
 const homeworkLine = () => soft() ? '이번 과제도 잘 챙겨 올 수 있게 가정에서 한 번 살펴 주세요.' : '이번 과제도 잘 챙겨 올 수 있게 가정에서 살펴 주시길 부탁드립니다.';
 function build() {
-  UNSURE.clear();
+  BRIEF = !!(cur && cur.brief); const keep = prof; if (BRIEF) prof = briefProf;
+  try { buildIn(); } finally { prof = keep; }
+}
+function buildIn() {
+  UNSURE.clear(); AMB_HIT.clear(); EV_HOT = false;
   const lines = []; order().filter(k => !(k === 'todo' && isAbsent())).forEach(k => {
     let text = makeLine(k, lines.length ? lines[lines.length - 1].text : '');
-    if (!text && k === 'todo' && !isAbsent()) text = fromProgress(record().progress);
-    if (!text && k === 'ask' && String(record().homework || '').trim()) text = homeworkLine();
+    if (!BRIEF && !text && k === 'todo' && !isAbsent()) text = fromProgress(record().progress);
+    if (!BRIEF && !text && k === 'ask' && String(record().homework || '').trim()) text = homeworkLine();
     if (text && k === 'next' && !/^(다음|이번|앞으로|그래서|이 )/.test(text)) text = '다음 시간에는 ' + text;
     if (text) lines.push({ k, text, on: true });
   });
@@ -545,6 +645,7 @@ function build() {
   draft = { open: { text: fresh(() => pick(PROFILES[prof].open)), on: true }, close: { text: fresh(closeFor), on: true }, lines };
   if (note) draft.notice = { text: note, on: true };
   if (!lines.length) draft.close.on = false;
+  if (EV_HOT) draft.close.text = '궁금하신 점은 편하게 말씀해 주세요.';   // 사건이 있는 날은 「칭찬 부탁」을 붙이지 않는다
   remember([draft.open, draft.close, ...lines].map(l => l.text).filter(Boolean).map(shape));
   prevText = $('final').value;
   renderLines(); compose(); checks(); grow();
@@ -558,6 +659,8 @@ function checks() {
   KEYS.forEach(k => stiffWarn(get(k)).forEach(t => { if (!w.includes(t)) w.push(t); }));
   if (SENSITIVE.test($('notice').value)) w.push('아픔·다툼·다친 일은 문자와 함께 전화도 드리는 것이 좋아요.');
   if (UNSURE.size) w.push('「' + [...UNSURE].slice(0, 3).join('」「') + '」은(는) 처음 보는 말이라 그대로 넣었어요. 어색하면 고쳐 주세요.');
+  AMB_HIT.forEach(a => w.push('뜻이 여러 가지라 글에서 뺐어요. ' + a + ' — 어느 쪽인지 적어 주세요. (예: 「물 흘림」「문제 다 맞음」)'));
+  if (EV_HOT) w.push('다툼·다침·아픔처럼 예민한 일은 문자보다 전화를 먼저 드려 주세요. 다른 학생 이름은 쓰지 마세요.');
   if (isAbsent()) w.push('결석으로 적혀 있어 「오늘 한 것·잘한 점·어려운 점」은 글에서 빼고 칭찬 인사도 바꿨어요.');
   const both = ['집중', '이해', '숙제', '과제', '계산', '속도'].filter(x => good.includes(x) && bad.includes(x));
   if (both.length) w.push('「' + both.join('·') + '」이(가) 잘한 점과 아쉬운 점에 둘 다 있어요. 앞뒤가 맞는지 봐 주세요.');
@@ -577,7 +680,7 @@ function compose() {
   const paras = [smooth(pickK(['todo', 'good', 'mood', 'sigc'])), pickK(['hard', 'sigh']), pickK(['next', 'ask'])].filter(Boolean);
   const mid = paras.join(' ').length > 130 ? paras.join('\n') : paras.join(' ');
   const note = draft.notice && draft.notice.on ? draft.notice.text.trim() : '';
-  $('final').value = [draft.open.on ? draft.open.text : '', mid, note && '\n' + note + '\n', draft.close.on ? draft.close.text : ''].filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  $('final').value = [!BRIEF && draft.open.on ? draft.open.text : '', mid, note && '\n' + note + '\n', !BRIEF && draft.close.on ? draft.close.text : ''].filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 function renderLines() {
   const row = (id, tag, o) => `<div class="ln${o.on === false ? ' off' : ''}"><div class="h"><span>${tag}</span><span><button data-ma="re" data-i="${id}">↻ 다시</button><button data-ma="x" data-i="${id}">${o.on === false ? '＋ 넣기' : '✕ 빼기'}</button></span></div><textarea data-mt="${id}" rows="${Math.max(2, Math.ceil(o.text.length / 28))}"${o.on === false ? ' disabled' : ''}>${esc(o.text)}</textarea></div>`;
@@ -623,7 +726,7 @@ function drawChips() {
   const list = chipFor === 'todo' ? TOPICS[topic] : chipFor === 'motto' ? mottoList() : CHIPS[chipFor];
   const b = (attr, text, on) => `<button type="button" ${attr} class="${on ? 'on' : ''}">${text}</button>`;
   const tabs = chipFor === 'todo' ? `<div class="tabs">${Object.keys(TOPICS).map(t => b(`data-mtopic="${t}"`, t, t === topic)).join('')}</div>` : '';
-  $('f_' + chipFor).parentNode.insertAdjacentHTML('afterend', `<div class="mjchips${isNew ? ' in' : ''}"><div class="head"><b>${$('f_' + chipFor).parentNode.textContent.trim().split('\n')[0]} · 눌러서 고르기</b><button type="button" data-mclose="1">✕</button></div>${tabs}<div class="list">${list.map(t => b(`data-mchip="${t}"`, chipFor === 'motto' && (MOTTO_OF[prof] || []).includes(t) ? '★ ' + t : t, have.includes(t))).join('')}</div></div>`);
+  $('f_' + chipFor).parentNode.insertAdjacentHTML('afterend', `<div class="mjchips${isNew ? ' in' : ''}"><div class="head"><b>${$('f_' + chipFor).parentNode.querySelector('label').textContent} · 눌러서 고르기</b><button type="button" data-mclose="1">✕</button></div>${tabs}<div class="list">${list.map(t => b(`data-mchip="${t}"`, chipFor === 'motto' && (MOTTO_OF[prof] || []).includes(t) ? '★ ' + t : t, have.includes(t))).join('')}</div></div>`);
   placeChips();
   document.querySelector('.mjchips .list').scrollTop = keep;
 }
@@ -639,10 +742,29 @@ const drafts = {};                   // 학생·날짜별 줄 고치기용
 const rec = id => (slot('rec')[id] = slot('rec')[id] || {});
 try { const p = localStorage.getItem('seochoScore.mjprof'); if (p && SHOWN.includes(p)) prof = p; } catch (e) {}
 
+/* 특이사항 펼침 칸(정규·고등·MM 등): 진도·과제는 이미 문자에 있으니 아래 칸만. 인사·마무리 없이 담담한 문장 */
+let BRIEF = false, briefOpen = '';
+const BRIEF_PROF = 'hyowon';   // 기본 말투 = 정보전달형(고등라인). 다른 말투는 골라 쓴다
+let briefProf = BRIEF_PROF;
+try { const p = localStorage.getItem('seochoScore.mjbrief'); if (p && SHOWN.includes(p)) briefProf = p; } catch (e) {}
+function brief(name, id) {
+  cur = { id, name, brief: true }; draft = drafts[id] || null; chipFor = ''; shownFor = '';
+  const r = slot('rec')[id] || {}, wrote = ['good', 'hard', 'mood', 'ask', 'notice'].some(k => String(r[k] || '').trim());
+  const field = (k, label, hint) => `<div class="mjfr"><label for="mj_${fid(k)}">${label}</label><input type="text" id="mj_${fid(k)}" data-mk="${k}" value="${esc(r[k] || '')}" placeholder="${esc(hint)}" autocomplete="off">${k in CHIPS ? `<button type="button" class="mjpick" data-mpick="${k}">고르기 ▾</button>` : ''}</div>`;
+  return `<details class="mj mjbrief" id="mj" data-bid="${esc(id)}" ${briefOpen === id ? 'open' : ''}><summary>✏️ 특이사항 쓰기${wrote ? ' <em class="b ok">적음</em>' : ''}</summary>
+    <input type="hidden" id="mj_name" value="${esc(name)}">
+    <div class="mjprof">${SHOWN.map(k => `<button type="button" data-mbp="${k}" class="${k === briefProf ? 'on' : ''}">${PROFILES[k].motto}</button>`).join('')}</div>
+    ${FIELDS.filter(f => ['good', 'hard', 'mood', 'ask'].includes(f[0])).map(f => field(f[0], SHORT[f[0]], f[2])).join('')}
+    ${field('notice', '특이', '그대로 들어갑니다. 예) 25일 쉰다')}
+    <p class="mjgo"><button type="button" class="mjmain" id="mj_gen">✨ 문장으로 만들기</button> <button type="button" id="mj_clr">칸 비우기</button></p>
+    <div id="mj_check" class="mjwarn" style="display:none"></div>
+  </details>`;
+}
+document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('mjbrief')) briefOpen = e.target.open ? e.target.dataset.bid : ''; }, true);
 function html(name, id) {
   cur = { id, name }; draft = drafts[id] || null; chipFor = ''; shownFor = '';
   const r = slot('rec')[id] || {}, me = PROFILES[prof];
-  const field = (k, label, hint) => `<div class="mjfr"><label for="mj_${fid(k)}">${label}</label><input type="text" id="mj_${fid(k)}" data-mk="${k}" value="${esc(r[k] || '')}" placeholder="${esc(hint)}" autocomplete="off"></div>`;
+  const field = (k, label, hint) => `<div class="mjfr"><label for="mj_${fid(k)}">${label}</label><input type="text" id="mj_${fid(k)}" data-mk="${k}" value="${esc(r[k] || '')}" placeholder="${esc(hint)}" autocomplete="off">${k in CHIPS || k === 'todo' || k === 'motto' ? `<button type="button" class="mjpick" data-mpick="${k}">고르기 ▾</button>` : ''}</div>`;
   return `<div id="mj" class="mj">
     <input type="hidden" id="mj_name" value="${esc(name)}">
     <div class="mjtitle">성향 고르기</div>
@@ -662,7 +784,7 @@ function after() {
 }
 /* 만든 글을 코멘트 칸에 반영: 사이트의 입력 처리(저장·미리보기)를 그대로 탄다 */
 function commit() {
-  const n = $('final'); if (n === GHOST) return;
+  const n = document.getElementById('mnote'); if (!n) return;
   n.dispatchEvent(new Event('input', { bubbles: true }));
 }
 const undo = {};
@@ -673,6 +795,11 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !inBox || !cur) return;
   const d = b.dataset;
   if (d.mclose) return closeChips();
+  if (d.mbp) {
+    briefProf = d.mbp; try { localStorage.setItem('seochoScore.mjbrief', d.mbp); } catch (x) {}
+    b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return;
+  }
+  if (d.mpick) { chipFor = d.mpick; return drawChips(); }
   if (d.mtopic) { topic = d.mtopic; return drawChips(); }
   if (d.mchip) {
     const f = $('f_' + chipFor), a = f.value.split(',').map(t => t.trim()).filter(Boolean), w = d.mchip;
@@ -719,14 +846,13 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('focusin', e => {
   const k = e.target.dataset && e.target.dataset.mk;
-  if (!k || !(k in CHIPS || k === 'todo' || k === 'motto')) { if (k) closeChips(); return; }
-  const id = fid(k); if (chipFor !== id.slice(2)) { chipFor = id.slice(2); drawChips(); }
+  if (k && chipFor && k !== chipFor) closeChips();   // 창은 「고르기」 단추로만 연다. 칸을 누르면 직접 입력
 });
 document.addEventListener('input', e => {
   const d = e.target.dataset; if (!d || !cur) return;
   if (d.mk) { rec(cur.id)[d.mk] = e.target.value; save(); }
   if (d.mt !== undefined && draft) { target(d.mt).text = e.target.value; compose(); commit(); }
 });
-return { html, after, made: id => (slot('rec')[id] || {}).made || '', engine: { build: () => { build(); return draft; }, PROFILES, set: p => { prof = p; } } };
+return { html, brief, after, made: id => (slot('rec')[id] || {}).made || '', engine: { build: () => { build(); return draft; }, PROFILES, set: p => { prof = p; } } };
 
 })();
