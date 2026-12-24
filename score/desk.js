@@ -128,6 +128,20 @@ function deskTeachers() {
   if (DESK.t && !names.includes(DESK.t)) names.unshift(DESK.t);
   return `<div class="ddays dteach">${['', ...names].map(x => `<button type="button" data-dt="${esc(x)}" class="${x === DESK.t ? 'on' : ''}">${x ? esc(x) : '전체 강사'}</button>`).join('')}</div>`;
 }
+/* 맨 위 한 줄 요약: 지금 챙길 것의 수(오늘 기준, 내가 볼 수 있는 반만) */
+function deskSum() {
+  const now = today(), ok = ck => db.classes[ck] && db.classes[ck].active && deskMine(db.classes[ck]) && deskByT(db.classes[ck]);
+  let abs = 0, mk = 0;
+  Object.entries(ATT()).forEach(([key, v]) => {
+    const p = key.split('||');
+    if (!v || !ok(p[1])) return;
+    if (p.length === 3 && p[2] === now) abs += (v.abs || []).length;
+    else if (p.length === 4 && p[2] !== 'memo' && v.d >= now) mk++;
+  });
+  const wait = deskMemos().filter(m => ok(m.ck) && !m.done).length;
+  const box = (label, n, k) => `<span class="${n ? k : 'zero'}">${label} <b>${n}</b></span>`;
+  return `<div class="dsum">${box('오늘 결석', abs, 'red')}${box('보강 예정', mk, 'blue')}${box('담임 확인 전', wait, 'amber')}</div>`;
+}
 function viewDesk() {
   if (!deskOn()) return '<p class="empty">이 계정은 종합관리를 볼 수 없습니다.</p>';
   attSnapAll();
@@ -137,6 +151,7 @@ function viewDesk() {
       <span class="ddays">${['월', '화', '수', '목', '금', '토', '일', '전체'].map(d => `<button type="button" data-dday="${d}" class="${d === day ? 'on' : ''}">${d}</button>`).join('')}</span></div>
     ${deskTeachers()}
     ${n ? `<p class="dnotice">📢 ${esc(n.text)}</p>` : ''}
+    ${deskSum()}
     <div class="dtop">${deskFeed()}${deskBoard()}</div>
     <div id="dbody">${DESK.q ? deskStudents(DESK.q) : deskDayList()}</div></div>`;
 }
