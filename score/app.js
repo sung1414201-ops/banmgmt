@@ -73,40 +73,9 @@ const PAGES = [['home', '홈'], ['hub', '관리'], ['cls', '반별 성적'], ['c
 const TOPS = [['home', '홈', ['home']], ['cls', '담임반', ['cls', 'grow', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']]];
 const FAB_PAGES = ['hub', 'naesin', 'students', 'paper', 'ans'];
 const FAB_ITEMS = [['naesin', '📊', '내신 성적'], ['students', '🧑‍🎓', '학생별 기록'], ['paper', '📝', '시험범위'], ['ans', '⚡', '정규 빠른정답']];
-const SIDE = [['mf', '📥', '매쏠로지 가져오기'], ['backup', '💾', '백업'], ['vt', '🧪', '가상반(나만)'], ['check', '👑', '간부 관리']];
-const sideItems = () => SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf', 'backup', 'vt'].includes(k) ? !window.ME : true);
+const SIDE = [['mf', '📥', '매쏠로지 가져오기'], ['backup', '💾', '백업'], ['check', '👑', '간부 관리']];
+const sideItems = () => SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf', 'backup'].includes(k) ? !window.ME : true);
 
-/* ───── 가상반(디자인 시험용): 실장 화면에서만, 메모리에만 만든다. 저장·동기화에서 빠져(cloud.js) 선생님·서버에는 없다 ───── */
-const VT = { key: '__test' };
-const vtOn = () => !window.ME && localStorage.getItem('seochoScore.vt') === '1';
-function vtRemove() {
-  delete db.classes[VT.key];
-  Object.keys(db.students).filter(id => id.startsWith('__t')).forEach(id => delete db.students[id]);
-  if (db.msg) Object.keys(db.msg).forEach(f => { const o = db.msg[f]; if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).forEach(k => { if (k.includes(VT.key)) delete o[k]; }); });
-}
-function vtEnsure() {
-  if (typeof db === 'undefined' || !db.classes) return;
-  if (!vtOn()) { if (db.classes[VT.key]) vtRemove(); return; }
-  if (db.classes[VT.key] || typeof MSG !== 'function' || typeof slot !== 'function') return;
-  db.classes[VT.key] = { key: VT.key, block: '중등', name: '테스트PL', no: 999, teacher: '실장', active: true, gid: VT.key, virtual: true };
-  const names = [['가온', 5], ['나래', 5], ['다온', 6], ['라희', 7], ['마루', 8], ['바다', 9]];
-  names.forEach(([n, g], i) => { db.students['__t' + i] = { id: '__t' + i, key: n + g, name: n, grade: g, status: '재원', manual: true, classes: [VT.key], past: [], virtual: true }; });
-  const F = slot('form'), A = slot('att');
-  const day = n => { const d = new Date(Date.now() - n * 864e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
-  const prog = ['분수의 덧셈 p20~24', '소수의 곱셈 p31', '일차방정식 활용 p48', '도형의 닮음 p12', '함수 그래프 p60', '이차방정식 p33'];
-  names.forEach((x, i) => {
-    [14, 7].forEach((back, j) => { F[VT.key + '||' + day(back) + '||__t' + i] = { course: '초' + x[1], session: String(j + 3 + i), progress: prog[i] + (j ? ' (복습)' : ''), homework: '워크북 ' + (i + 2) + '장', score: j ? '' : String(80 - i * 3), max: j ? '' : '100' }; });
-  });
-  A[['att', VT.key, day(7)].join('||')] = { ids: names.map((_, i) => '__t' + i), abs: ['__t2'] };
-  A[['att', VT.key, day(7), '__t2'].join('||')] = { d: day(0), pl: { c: VT.key, f: '17:00', t: '18:30' } };
-}
-function vtToggle() {
-  localStorage.setItem('seochoScore.vt', vtOn() ? '0' : '1');
-  vtEnsure();
-  view = { ...view, page: 'cls', prog: '', sel: '', term: '', cls: vtOn() ? VT.key : null, exam: null, student: null, wd: '', fp: '' };
-  notes = vtOn() ? ['🧪 가상반(테스트PL)이 켜졌습니다. 나만 보이고 저장되지 않습니다. 끄려면 ☰ → 가상반(나만)을 다시 누르세요.'] : [];
-  render();
-}
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
   if (['cls', 'grow', 'card', 'att'].includes(p)) {   // 담임반: 고른 반의 성적·성적표·출석부, 반이 골라져 있으면 그 반 문자로 바로
@@ -169,7 +138,6 @@ function nav() {
 
 let lastPopKey = '';
 function render() {
-  vtEnsure();
   if (window.ME && ['mf', 'backup'].includes(view.page)) view.page = 'home';
   nav();
   $('#print').innerHTML = '';
@@ -232,7 +200,7 @@ function ansFrame(show) {
 
 function classList() {
   return Object.values(db.classes)
-    .filter(c => !c.hist && (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || c.virtual || teaches(db, c, teacher)))   // 개강명단으로 되살린 '그때 반'(hist)은 목록에 따로 두지 않는다: 지금 반의 분기 탭·지난 기록으로 본다
+    .filter(c => !c.hist && (c.active || db.exams.some(e => examInClass(db, e, c.key))) && (!teacher || teaches(db, c, teacher)))   // 개강명단으로 되살린 '그때 반'(hist)은 목록에 따로 두지 않는다: 지금 반의 분기 탭·지난 기록으로 본다
     .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
 
@@ -1112,7 +1080,6 @@ document.addEventListener('click', ev => {
   const e = db.exams.find(x => x.id === view.exam);
   if (d.mytt) { showMyTimetable(d.mytt); return; }
   if (d.ttclose) return;
-  if (d.page === 'vt') { vtToggle(); return; }
   if (d.page) {
     const prev = view.page;
     view = { ...view, page: d.page, exam: null, student: null, pop: prev === 'hub' || d.hub !== undefined }; notes = [];
@@ -1135,7 +1102,7 @@ document.addEventListener('click', ev => {
        무조건 비우면 화면이 확 줄어 스크롤이 위로 튀어 보였다(2026-12-17 실장 지적). */
     if (view.cls) {
       const c = db.classes[view.cls];
-      if (!c || !(!teacher || c.virtual || teaches(db, c, teacher))) view.cls = null;
+      if (!c || !(!teacher || teaches(db, c, teacher))) view.cls = null;
     }
     localStorage.setItem('seochoScore.teacher', teacher);
     view.exam = null;

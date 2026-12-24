@@ -264,7 +264,7 @@ function lessonText(s, room) {
 
 /* ---- 화면 ---- */
 function msgClasses() {
-  return Object.values(db.classes).filter(c => c.active && (!teacher || c.virtual || teaches(db, c, teacher)))
+  return Object.values(db.classes).filter(c => c.active && (!teacher || teaches(db, c, teacher)))
     .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
 
@@ -501,7 +501,7 @@ function copyOne(after) {
       if (mk.t === 'direct' && mk.d && /■ 결석 보강 \(직접 보강\)/.test(text) && !old.d) ATT()[ak] = Object.assign({}, old, { d: mk.d });
     }
     save();
-    return Log.put([{ id: k + '||' + id, date, gid: cls.gid, cls: classLabel(cls), teacher: cls.teacher, sid: id, name: s.name, text, at: stamp() }])
+    return Log.put([{ id: k + '||' + id, date, gid: cls.gid, cls: classLabel(cls), teacher: cls.teacher, sid: id, name: s.name, text, at: stamp(), ...(window.MJ && MJ.made(k + '||' + id) ? { made: MJ.made(k + '||' + id) } : {}) }])
       .then(render, () => alert('복사는 됐지만 기록 저장에 실패했습니다.'));
   }, () => alert('복사하지 못했습니다. 미리보기 글을 끌어서 복사하세요.'));
 }

@@ -1174,3 +1174,34 @@ em.days { display: inline-block; width: auto; }
 .plrec li.older { color: #55606f; }
 .plrec .hw { color: #8a5a00; } .plrec .sc { color: #1c4f9c; }
 .plmore { margin-top: 4px; } .plmore summary { cursor: pointer; font-size: 12px; color: #1c4f9c; }
+
+/* ── PL 문자: 문장 만들기 (2026-12-24 시험판) ── */
+.mjwrap > div { background: #fff; border-radius: 10px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); min-width: 0; }
+.mjrec summary, .mjafter summary { cursor: pointer; color: #1968b3; font-size: 13px; }
+.mjtitle { margin: 12px 0 4px; font-size: 13px; font-weight: bold; color: #35506b; }
+.mjprof { display: flex; flex-wrap: wrap; gap: 6px; }
+.mj .mjprof button { padding: 5px 12px; line-height: 1.3; }
+.mj .mjprof button small { display: block; font-size: 11px; opacity: .75; }
+.mj button, .mjchips button { font: inherit; font-size: 13px; padding: 5px 12px; border: 1px solid #9db2c8; background: #fff; border-radius: 6px; cursor: pointer; color: #14365c; }
+.mj button.on, .mj button.mjmain, .mjchips button.on { background: #1968b3; color: #fff; border-color: #1968b3; }
+.mj button.mjmain { font-weight: bold; padding: 8px 16px; }
+.mjabout { font-size: 12px; color: #6a7f94; margin: 4px 0; }
+.mj .mjfr { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; align-items: center; margin-top: 6px; }
+.mj .mjfr label { margin: 0; font-size: 13px; font-weight: bold; color: #35506b; }
+.mj .mjfr input { width: 100%; box-sizing: border-box; margin: 0; }
+.mjfinal { width: 100%; box-sizing: border-box; background: #fffbe8; line-height: 1.6; resize: vertical; }
+.mjwarn { background: #fff4e5; border: 1px solid #f2c27c; border-radius: 6px; padding: 8px 10px; font-size: 12.5px; margin-top: 8px; }
+.mjafter .ln { margin: 8px 0; } .mjafter .ln .h { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: bold; color: #14365c; }
+.mjafter .ln textarea { width: 100%; box-sizing: border-box; } .mjafter .ln.off textarea { opacity: .45; text-decoration: line-through; }
+.mjchips { margin: 5px 0 6px; min-width: 0; background: #f2f6fb; border-radius: 8px; padding: 7px; }
+.mjchips .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; color: #1968b3; }
+.mjchips .head button { border: none; background: none; }
+.mjchips .list, .mjchips .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.mjchips .tabs { margin-bottom: 6px; } .mjchips .tabs button { border: none; background: none; color: #6a7f94; padding: 2px 6px; }
+.mjchips .tabs button.on { color: #1968b3; font-weight: bold; }
+.mjchips .list { max-height: 180px; overflow-y: auto; overscroll-behavior: contain; }
+.mjchips button { white-space: nowrap; border-radius: 16px; }
+.mjchips.pop { position: fixed; z-index: 30; margin: 0; background: #fff; border: 2px solid #1968b3; border-radius: 14px; box-shadow: 0 10px 30px rgba(20,54,90,.25); }
+.mjchips.pop .list { flex-direction: column; flex-wrap: nowrap; align-items: stretch; max-height: min(320px, 55vh); }
+.mjchips.pop .list button { flex: none; text-align: left; font-size: 14px; padding: 8px 14px; }
+.mjwrap .trio { display: flex; flex-wrap: wrap; gap: 6px; } .mjwrap .trio label { flex: 1 1 96px; min-width: 0; } .mjwrap .trio input { width: 100%; min-width: 0; box-sizing: border-box; }
