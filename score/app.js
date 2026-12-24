@@ -206,6 +206,12 @@ function classList() {
     .sort((a, b) => a.block.localeCompare(b.block, 'ko') || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
 
+/* 이번 분기 화면에 보일 반: 지금 반, 또는 이번 분기 시험이 있는 반. 분기가 끝난 옛 이름 반은 '지난 분기'에서만 본다(2026-12-25) */
+function nowClass(c) {
+  if (c.active) return true;
+  const n = trackOf(db, c).months;
+  return !!n && db.exams.some(e => examInClass(db, e, c.key) && termInfo(e.date, n).key === termInfo(termDay(), n).key);
+}
 const countIn = key => Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(key)).length;
 const scored = e => Object.values(e.scores).filter(v => nums(v).length).length;
 
@@ -268,10 +274,10 @@ function openButton(e, front = '') {
 
 /* 첫 화면: 분기를 눌러 들어간다. GS 는 두 달, FIT 은 석 달이라 줄을 나눠 이번·지난·지지난 분기만 보인다 */
 function recentTerms(months) {
-  const out = [termInfo(today(), months)];
+  const out = [termInfo(termDay(), months)];
   while (out.length < 3) {
     const [y, m] = out[0].key.split('-').map(Number);
-    out.unshift(termInfo(new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10), months));
+    out.unshift(termInfo(new Date(Date.UTC(y, m - 1, -14)).toISOString().slice(0, 10), months));   // 앞 분기 가운데 날(말일은 12-28~31 규칙에 걸린다)
   }
   return out;
 }
@@ -349,12 +355,12 @@ function homeClassBtn(c) {
   const prog = progOf(c), months = trackOf(db, c).months;
   let tag = '';
   if (months) {
-    const cur = termInfo(today(), months).key;
+    const cur = termInfo(termDay(), months).key;
     const ex = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && termInfo(e.date, months).key === cur && examInClass(db, e, c.key));
     const bl = ex.reduce((n, e) => n + blanks(e), 0);
     tag = !ex.length ? '<i>시험 없음</i>' : bl ? `<i class="todo">빈칸 ${bl}</i>` : '<i class="ok">✓ 입력 완료</i>';
   }
-  const sel = months ? termInfo(today(), months).key : '';
+  const sel = months ? termInfo(termDay(), months).key : '';
   return `<button class="hcls${premium(c) ? ' prem' : ''}" data-quarter="${prog}:${sel}" data-pick="${esc(c.key)}"><b>${premium(c) ? '<span class="pstar" title="프리미엄관 · 3개월 분기">⭐</span>' : ''}${esc(classLabel(c))}</b><small>${esc(c.teacher)}${teacher && c.teacher !== teacher ? ' (함께)' : ''} · ${countIn(c.key)}명</small>${classTime(c.key)}${tag}</button>`;
 }
 /* 시간표(12월 시간표에서 만든 window.TIMETABLE): 반 수업 시각 — 요일마다 같으면 한 번만 */
@@ -460,7 +466,7 @@ function homeDays(cls) {
 }
 
 function viewHome() {
-  const cls = classList();
+  const cls = classList().filter(nowClass);
   const prem = cls.filter(premium).length, rare = cls.filter(folded).length;
   const now = cls.filter(c => c.active);
   const tt = teacher && ttMonths().some(m => m.teachers[teacher]) ? `<button data-mytt="${esc(teacher)}">🗓 내 시간표 보기</button>` : '';
@@ -502,7 +508,7 @@ function pickedBar() {
   const name = view.prog === 'premium' ? '프리미엄관' : view.prog === 'etc' ? 'PL·개별' : view.prog === 'fold' ? '중대기·단과' : (view.prog === 'fit' && classList().some(c => premium(c) && progOf(c) === 'fit') ? 'FIT·⭐프리미엄관' : view.prog.toUpperCase()) + ' ' + view.sel.slice(0, 4) + '년 ' + termShort(view.sel, view.prog === 'fit' ? 3 : 2) + ' 분기';
   if (!['gs', 'fit'].includes(view.prog)) return `<p class="picked"><button data-page="home">‹ 분기 고르기</button> <b>${name}</b></p>`;
   /* 이전·다음 분기: 기록이 있는 맨 처음 분기부터 이번 분기까지 */
-  const months = selMonths(), now = termInfo(today(), months).key;
+  const months = selMonths(), now = termInfo(termDay(), months).key;
   const dates = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind)).map(e => e.date).sort();
   const first = dates.length ? termInfo(dates[0], months).key : now;
   const step = n => { const k = termInfo(histAddM(view.sel, n * months) + '-01', months).key; return k < first || k > now ? '' : k; };
@@ -513,7 +519,7 @@ function pickedBar() {
 
 /* 고른 분기가 지난 분기(GS·FIT)인지. 지난 분기는 그때 반 이름·그때 담임으로 보여 준다(hist.js histUnits) */
 const selMonths = () => view.prog === 'fit' ? 3 : 2;
-const pastSel = () => ['gs', 'fit'].includes(view.prog) && !!view.sel && view.sel < termInfo(today(), selMonths()).key && typeof histUnits === 'function';
+const pastSel = () => ['gs', 'fit'].includes(view.prog) && !!view.sel && view.sel < termInfo(termDay(), selMonths()).key && typeof histUnits === 'function';
 const pastUnits = () => histUnits(db, view.prog, view.sel, selMonths()).filter(u => histUnitFor(db, u, teacher))
   .sort((a, b) => GROUPS.indexOf(trackOf(db, a.rep).group) - GROUPS.indexOf(trackOf(db, b.rep).group) || a.names[0].localeCompare(b.names[0], 'ko', { numeric: true }));
 const unitNow = u => u.now && !u.names.includes(classLabel(u.now)) ? ` · 지금 ${esc(classLabel(u.now))}` : u.now ? '' : ' · 지금 없는 반';
@@ -550,7 +556,7 @@ function checkPast(units) {
 
 function viewClass() {
   if (pastSel()) return viewPast();
-  const cls = narrow(classList().filter(c => !view.prog || (view.prog === 'premium' ? premium(c) : progOf(c) === view.prog)), !view.prog);
+  const cls = narrow(classList().filter(c => nowClass(c) || (view.term && c.key === view.cls)).filter(c => !view.prog || (view.prog === 'premium' ? premium(c) : progOf(c) === view.prog)), !view.prog);
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   if (!view.cls && limited() && cls.length) view.cls = cls[0].key;
   const group = {};
@@ -578,7 +584,7 @@ function checkPage(cls) {
   GROUPS.filter(g => now === '전체' || g === now).forEach(g => cls.forEach(c => {
     const t = trackOf(db, c);
     if (t.group !== g || !t.months) return;
-    const term = view.sel || termInfo(today(), t.months).key, room = countIn(c.key);
+    const term = view.sel || termInfo(termDay(), t.months).key, room = countIn(c.key);
     const cells = kinds.map(k => {
       if (!t.kinds.includes(k)) return '<td></td>';
       const list = db.exams.filter(e => e.kind === k && examInClass(db, e, c.key) && termInfo(e.date, t.months).key === term && scored(e));
@@ -586,9 +592,9 @@ function checkPage(cls) {
       const part = list.some(e => scored(e) < room);
       return `<td class="${part ? 'part' : 'done'}">${list.length}회${part ? ' · ✏️ 빈칸 입력 ›' : ' ✓'}</td>`;
     }).join('');
-    rows.push(`<tr data-cls="${esc(c.key)}"><td>${esc(classLabel(c))}${daysTag(c.key)}</td>${now === '전체' ? `<td>${g}</td>` : ''}<td>${esc(c.teacher)}</td><td>${view.sel ? termShort(view.sel, t.months) : termInfo(today(), t.months).label.replace(/^\d{4}년 /, '')}</td>${cells}</tr>`);
+    rows.push(`<tr data-cls="${esc(c.key)}"><td>${esc(classLabel(c))}${daysTag(c.key)}</td>${now === '전체' ? `<td>${g}</td>` : ''}<td>${esc(c.teacher)}</td><td>${view.sel ? termShort(view.sel, t.months) : termInfo(termDay(), t.months).label.replace(/^\d{4}년 /, '')}</td>${cells}</tr>`);
   }));
-  return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} ${view.sel && view.sel !== termInfo(today(), view.prog === 'fit' ? 3 : 2).key ? termShort(view.sel, view.prog === 'fit' ? 3 : 2) : '이번'} 분기 입력 확인</h2>
+  return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} ${view.sel && view.sel !== termInfo(termDay(), view.prog === 'fit' ? 3 : 2).key ? termShort(view.sel, view.prog === 'fit' ? 3 : 2) : '이번'} 분기 입력 확인</h2>
     <p class="hint">줄을 누르면 그 반으로 갑니다. GS 는 두 달, FIT 은 석 달 단위입니다.</p>
     ${tabs}${rows.length ? `<table class="list check"><tr><th>반</th>${now === '전체' ? '<th>구분</th>' : ''}<th>담임</th><th>분기</th>${kinds.map(k => `<th>${KINDS[k].label}</th>`).join('')}</tr>${rows.join('')}</table>` : '<p class="empty">분기별로 입력하는 반이 없습니다.</p>'}`;
 }
@@ -603,7 +609,7 @@ function classPage(c) {
   const months = t.months;
   const terms = {};
   if (months) {
-    const now = termInfo(today(), months);
+    const now = termInfo(termDay(), months);
     terms[now.key] = now.label;
     if (view.term) terms[view.term] = termInfo(view.term + '-01', months).label;
     [c, ...sameCourse(c)].forEach(o => db.exams.filter(e => examInClass(db, e, o.key)).forEach(e => { const x = termInfo(e.date, months); terms[x.key] = x.label; }));
@@ -703,7 +709,7 @@ function termBlock(c, done, title, withTotal) {
   }).join('');
   const cellA = v => done.some(isNamed) ? pill(v) : cell(v);
   /* 지난 분기를 볼 때는 점수 아래에 기본·심화 등수(상담용) */
-  const past = view.term && trackOf(db, c).months && view.term < termInfo(today(), trackOf(db, c).months).key;
+  const past = view.term && trackOf(db, c).months && view.term < termInfo(termDay(), trackOf(db, c).months).key;
   const ranks = (e, id) => {
     if (!past) return '';
     const me = stats(e).of(id);
@@ -953,7 +959,7 @@ function showReports(ids, e = db.exams.find(x => x.id === view.exam)) {
 function stuTermKey(s, ckey) {
   if (ckey && view.term && view.cls === ckey) return view.term;
   const mine = db.exams.filter(e => KINDS[e.kind] && tookExam(e, s.id) && !sideExam(db, e) && (!ckey || examInClass(db, e, ckey))).sort((a, b) => a.date < b.date ? -1 : 1);
-  return mine.length ? termOf(mine[mine.length - 1]) : termInfo(today(), 2).key;
+  return mine.length ? termOf(mine[mine.length - 1]) : termInfo(termDay(), 2).key;
 }
 const studentReportButtons = s => `<p class="sturep"><button data-srep="term:${s.id}:">📄 이번 분기 성적표</button> <button data-srep="all:${s.id}:">📈 전체 분기 누적 성적표</button> <button data-grow="${s.id}:">🎯 성적 분석 보기</button></p>`;
 function showStu(mode, sid, ckey) {
@@ -1185,12 +1191,13 @@ document.addEventListener('click', ev => {
     let day = byClass ? planDay(db, d.new, view.cls) : '';
     const span = byClass ? trackOf(db, db.classes[view.cls]).months : 0;
     /* 지난 분기를 보면서 만들면 그 분기 날짜로 만든다 */
-    const past = span && view.term && view.term < termInfo(today(), span).key;
+    const past = span && view.term && view.term < termInfo(termDay(), span).key;
     if (past) {
       if (!confirm(`지난 분기(${termShort(view.term, span)})에 새 시험을 만듭니다. 계속할까요?`)) return;
       const [y, m] = view.term.split('-').map(Number);
       if (!day || termInfo(day, span).key !== view.term) day = new Date(Date.UTC(y, m - 1 + span - 1, 15)).toISOString().slice(0, 10);
     }
+    if (!past && !day && span && termInfo(today(), span).key !== termInfo(termDay(), span).key) day = termDay();   // 개강 전 며칠: 새 분기 시험으로
     const had = day && db.exams.find(x => x.kind === d.new && x.date === day && examInClass(db, x, view.cls));
     const made = had || newExam(db, d.new, byClass ? { cls: view.cls, date: day } : { grade: view.grade });
     view.exam = made.id;

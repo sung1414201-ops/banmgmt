@@ -258,7 +258,7 @@ function histKidsHtml(db, c) {
   const kids = Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(c.key))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   if (!kids.length) return '';
-  const nowKey = termInfo(today(), 2).key;
+  const nowKey = termInfo(termDay(), 2).key;
   const ids = new Set(kids.map(s => s.id)), took = {};
   db.exams.forEach(e => {
     if (!KINDS[e.kind] || !e.date || termInfo(e.date, 2).key >= nowKey) return;

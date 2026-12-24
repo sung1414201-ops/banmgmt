@@ -531,7 +531,9 @@ function trackOf(db, c) {
   return t;
 }
 
+/* 2027년 1월 분기는 개강 주(2026-12-28)부터. 반 편성은 12-24에 미리 넘겨 「이번 분기」 표시도 그날부터 새 분기(termDay) — 2026-12-25 */
 function termInfo(date, months) {
+  if (months !== 3 && date >= '2026-12-28' && date < '2027-01-01') date = '2027-01-01';
   let y = +date.slice(0, 4);
   const m = +date.slice(5, 7);
   let from;
@@ -544,6 +546,7 @@ function termInfo(date, months) {
 }
 
 const yearOf = e => +e.date.slice(0, 4);
+const termDay = () => { const d = today(); return d >= '2026-12-24' && d < '2026-12-28' ? '2026-12-28' : d; };
 const monthOf = e => +e.date.slice(5, 7);
 /* 누적모의고사는 그 반의 분기(GS 두 달, FIT 석 달) 단위로 누적한다. */
 const termOf = e => termInfo(e.date, e.months || 2).key;
