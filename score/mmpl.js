@@ -159,7 +159,8 @@ function plBoard(cls, date, mode) {
   const line = (x, i) => {
     const f = x.f, other = x.cls !== cls.key && (db.classes[x.cls] || {}).gid !== cls.gid && db.classes[x.cls];
     const parts = [f.progress ? `<b>${esc(f.progress)}</b>` : '', f.homework ? `<span class="hw">과제 ${esc(f.homework)}</span>` : '', f.score ? `<span class="sc">점수 ${esc(f.score)}${f.max ? '/' + esc(f.max) : ''}</span>` : ''].filter(Boolean).join(' · ');
-    return `<li class="${i ? 'older' : 'latest'}"><small>${md(x.d)}</small> ${parts}${other ? ` <small class="from">(${esc(classLabel(other))} ${esc(other.teacher)})</small>` : ''}</li>`;
+    const when = mode === 'msg' && x.cls === cls.key ? `<button type="button" class="dlink" data-m="date" data-d="${x.d}" title="이 날짜로 가기">${md(x.d)}</button>` : `<small>${md(x.d)}</small>`;
+    return `<li class="${i ? 'older' : 'latest'}">${when} ${parts}${other ? ` <small class="from">(${esc(classLabel(other))} ${esc(other.teacher)})</small>` : ''}</li>`;
   };
   const cards = room.map(s => {
     const all = plHist(cls.key, s.id, 999), last = lastForm(cls.key, '9999-12-31', s.id), cur = F[kk + '||' + s.id] || {};
@@ -175,13 +176,27 @@ function plBoard(cls, date, mode) {
   return `<div class="plb">${guestBox}<h3>학생별 기록 <small>${typeof attMd === 'function' ? attMd(date) : ''} · 이름 옆 [출석][결석] · 이름을 누르면 전체 기록</small></h3><div class="plcards">${cards || '<p class="empty">학생이 없습니다</p>'}</div></div>`;
 }
 
+/* 수업일 단추: 반 수업 요일의 최근 6번 + 그 사이에 기록이 있는 날(보강) + 지금 고른 날. 기록이 있으면 ✓ (2026-12-24) */
+function lessonDates(cls) {
+  const days = String(((typeof rosterOf === 'function' && rosterOf(cls.key)) || {}).days || '').replace(/요일/g, '');
+  const out = [], t = Date.parse(today() + 'T00:00:00Z');
+  for (let i = 0; i < 70 && out.length < 6; i++) { const d = new Date(t - i * 864e5); if (days.includes('일월화수목금토'[d.getUTCDay()])) out.push(d.toISOString().slice(0, 10)); }
+  const rec = datesOf(cls.key), from = out[out.length - 1];
+  return [...new Set([...out, ...(out.length ? rec.filter(d => d >= from) : rec.slice(0, 6)), view.date])].sort().reverse().slice(0, 9);
+}
+function dateBar(cls) {
+  const has = new Set(datesOf(cls.key)), list = lessonDates(cls), last = [...has].find(d => d < today() && !list.includes(d));
+  const btn = (d, label) => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${label}</button>`;
+  return `<p class="datebar"><label>수업일 <input type="date" id="mdate" value="${view.date}"></label> ${btn(today(), '오늘')}
+    ${list.filter(d => d !== today()).map(d => btn(d, shortDay(d) + (has.has(d) ? ' ✓' : ''))).join(' ')}${last ? ' ' + btn(last, '지난 기록 ' + shortDay(last) + ' ✓') : ''}</p>`;
+}
+
 function personalBody(cls) {
   const kind = msgKind(cls);
   if (view.msgCls !== view.cls) { view.msgCls = view.cls; view.date = today(); view.mstu = null; }
   const k = keyNow(), room = membersOf(view.cls);
   if (!room.some(s => s.id === view.mstu)) view.mstu = room.length ? room[0].id : null;
   const s = view.mstu && db.students[view.mstu];
-  const dates = datesOf(view.cls).slice(0, 6);
   const input = (scope, name, label, value, hint = '') => `<label><span>${label}</span><input data-pf="${scope}:${name}" value="${esc(value || '')}" placeholder="${hint}"></label>`;
   const area = (scope, name, label, value, hint = '') => `<label><span>${label}</span><textarea rows="2" data-pf="${scope}:${name}" placeholder="${esc(hint)}">${esc(value || '')}</textarea></label>`;
 
@@ -205,7 +220,7 @@ function personalBody(cls) {
         ${input('s', 'testRange', '일일TEST 범위', f.testRange)}
         <div class="trio">${input('s', 'score', '점수', f.score)}${input('s', 'max', '만점', f.max)}${input('s', 'grade', '과제이행 등급', f.grade, 'A')}</div>`;
     done = `<small>${n}/${all}명 복사함</small>`;
-    const mj = kind !== 'mm' && window.MJ && !window.ME, mid = k + '||' + s.id;
+    const mj = kind !== 'mm' && window.MJ && (!window.ME || window.ME === '성우진'), mid = k + '||' + s.id;
     own = `<div class="compose${mj ? ' mjwrap' : ''}">
       <div class="lesson"><h3>${mj ? '① 적기 · ' : ''}${esc(s.name)} <small>이 학생에게만</small></h3>${mj ? `<details class="mjrec" ${f.progress || f.homework ? '' : 'open'}><summary>수업 기록 (과정·진도·과제·점수)</summary>${fields}</details>${MJ.html(s.name, mid)}` : fields}
         ${mj ? '' : `<label><span>코멘트</span><textarea id="mnote" rows="6" placeholder="오늘 수업 내용, 칭찬, 주의할 점">${esc(MSG().note[mid] || '')}</textarea></label>`}</div>
@@ -219,8 +234,7 @@ function personalBody(cls) {
   }
 
   return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)} · ${kind === 'mm' ? '매쓰마일' : '학생별 문자'}</small></h2>
-    <p><label>수업일 <input type="date" id="mdate" value="${view.date}"></label>
-      ${dates.map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
+    ${dateBar(cls)}
     ${kind !== 'mm' ? plBoard(cls, view.date, 'msg') : ''}
     ${common}
     <h3>학생 ${done}</h3>
