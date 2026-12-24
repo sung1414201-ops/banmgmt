@@ -1270,3 +1270,6 @@ table.dtab { width: 100%; table-layout: fixed; } table.dtab th:first-child, tabl
 .ddate { display: inline-flex; gap: 4px; align-items: center; } .ddate input { padding: 8px; font: inherit; } .ddate button:disabled { opacity: .35; }
 .mj .mjfr:has(.mjpick) { grid-template-columns: 58px minmax(0, 1fr) auto; } .mj .mjpick { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
 details.mjbrief { margin-top: 8px; } details.mjbrief > summary { cursor: pointer; font-weight: bold; padding: 6px 0; }
+
+/* 점수 줄: 「과제이행 등급」 칸이 눌려 안 보이던 것 (2026-12-24) */
+.mjwrap .trio label { flex: 1 1 120px; } .mjwrap .trio label:last-child { flex: 1 0 190px; } .mjwrap .trio input { flex: 1 1 64px; min-width: 64px; }
