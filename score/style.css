@@ -1246,3 +1246,10 @@ em.days { display: inline-block; width: auto; }
 .dfeed button { border: none; background: none; padding: 0; font-weight: bold; color: #1968b3; cursor: pointer; }
 .dpost { font-size: 13px; padding: 3px 0; border-bottom: 1px solid #eef1f5; } .dpost div { padding: 4px 0 4px 14px; }
 .dsch { color: #6a7f94; }
+
+/* 월별 시간표 ◀ ▶ */
+.ttnav{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 8px}
+.ttnav b{min-width:170px;text-align:center}
+.ttnav b small{font-weight:600;color:#a0601a}
+.ttnav button{min-width:44px;min-height:36px}
+.ttnav button:disabled{opacity:.35}

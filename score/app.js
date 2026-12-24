@@ -277,7 +277,8 @@ function recentTerms(months) {
 }
 const termShort = (key, months) => { const m = +key.slice(5); return `${m}~${(m + months - 2) % 12 + 1}월`; };
 /* 거의 안 쓰는 중대기·경시·단과는 맨 아래에 접어 둔다 */
-const folded = c => /중대기|경시|단과/.test(c.name);
+/* 일요일 '고등단과'는 PL·개별로 본다(2026-12-24 실장) */
+const folded = c => /중대기|경시|단과/.test(c.name) && !/^고등\s*단과/.test(c.name);
 const foldList = (list, btn) => list.length ? `<details class="fold rare"${list.some(c => c.key === view.cls) ? ' open' : ''}><summary>중대기·단과 <small>${list.length}개 반</small></summary>${list.map(btn).join('')}</details>` : '';
 /* 개별진도·PL(분기 없는 반)은 담당 선생님별로 묶어 보여 준다 */
 const solo = c => !folded(c) && !trackOf(db, c).months;
@@ -366,8 +367,18 @@ function classTime(key) {
 }
 /* 내 시간표: 그 선생님이 직접 수업하는 칸만(반 시간과 다름). 고칠 수 없게 그림(img)으로 보여 준다 */
 function ttMinutes(t) { const [h, m] = t.split(':').map(Number); return (h === 12 || h >= 13 ? h : h + 12) * 60 + m; }
-function myTimetableImage(who) {
-  const T = window.TIMETABLE, ls = (T && T.teachers && T.teachers[who]) || [];
+/* 월별 시간표(TIMETABLE.months, 2026-12-24): ◀ ▶ 로 넘겨 본다. 1월은 12/28(반 적용일)부터 처음 화면 */
+function ttMonths() {
+  const T = window.TIMETABLE;
+  return (T && T.months && T.months.length) ? T.months : T ? [{ key: '', label: '', teachers: T.teachers || {} }] : [];
+}
+function ttNow() {
+  const d = today(), now = d >= '2026-12-28' && d < '2027-01-01' ? '2027-01' : d.slice(0, 7), ms = ttMonths();
+  let at = 0; ms.forEach((m, i) => { if (m.key <= now) at = i; });
+  return at;
+}
+function myTimetableImage(who, at) {
+  const M = ttMonths()[at], ls = (M && M.teachers[who]) || [];
   if (!ls.length) return '';
   const days = [...'월화수목금토일'].filter(d => ls.some(s => s.day === d));
   const st = Math.min(...ls.map(s => ttMinutes(s.time.split('~')[0])));
@@ -379,7 +390,7 @@ function myTimetableImage(who) {
   const F = '"Pretendard","Malgun Gothic",sans-serif';
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#1d2733'; g.font = `700 18px ${F}`; g.fillText(`${who} 선생님 수업 시간표`, 16, 28);
-  g.fillStyle = '#778'; g.font = `12px ${F}`; g.fillText(String(T.sheet).replace(/\s*\(.*?\)\s*/g, '').trim(), 16, 48);
+  g.fillStyle = '#778'; g.font = `12px ${F}`; g.fillText(M.label ? M.label + (M.draft && M.key > today().slice(0, 7) ? ' (예정 · 수정 중)' : '') : '', 16, 48);
   days.forEach((d, i) => { g.fillStyle = '#f3f6f9'; g.fillRect(L + CW * i, TOP - 18, CW - 4, 18); g.fillStyle = '#1d2733'; g.font = `700 12px ${F}`; g.fillText(d, L + CW * i + CW / 2 - 8, TOP - 5); });
   for (let m = t0; m <= t1; m += 60) {
     const y = TOP + (m - t0) * PH; g.strokeStyle = '#e6ebf0'; g.beginPath(); g.moveTo(L - 6, y); g.lineTo(W - 12, y); g.stroke();
@@ -398,10 +409,20 @@ function myTimetableImage(who) {
   return cv.toDataURL('image/png');
 }
 function showMyTimetable(who) {
-  const src = myTimetableImage(who);
+  const ms = ttMonths(); let at = ttNow();
   const box = document.createElement('div'); box.className = 'ttmodal';
-  box.innerHTML = `<div class="ttbox"><p class="tthead"><b>🗓 ${esc(who)} 선생님 시간표</b><button data-ttclose="1">닫기 ✕</button></p>${src ? `<img src="${src}" alt="${esc(who)} 선생님 시간표" draggable="false">` : '<p class="empty">시간표에 이 선생님 수업이 없습니다.</p>'}<small>파란 칸 = 담임 반 · 베이지 칸 = 다른 반에 들어가는 수업. 고치려면 실장님께 말씀해 주세요.</small></div>`;
-  box.addEventListener('click', e => { if (e.target === box || e.target.dataset.ttclose) box.remove(); });
+  const draw = () => {
+    const m = ms[at] || {}, src = myTimetableImage(who, at);
+    box.innerHTML = `<div class="ttbox"><p class="tthead"><b>🗓 ${esc(who)} 선생님 시간표</b><button data-ttclose="1">닫기 ✕</button></p>
+      <p class="ttnav"><button data-ttgo="-1"${at <= 0 ? ' disabled' : ''} aria-label="이전 달">◀</button><b>${esc(m.label || '')}${m.draft && m.key > today().slice(0, 7) ? ' <small>예정 · 수정 중</small>' : ''}</b><button data-ttgo="1"${at >= ms.length - 1 ? ' disabled' : ''} aria-label="다음 달">▶</button></p>
+      ${src ? `<img src="${src}" alt="${esc(who)} 선생님 시간표" draggable="false">` : '<p class="empty">이 달 시간표에 이 선생님 수업이 없습니다.</p>'}<small>파란 칸 = 담임 반 · 베이지 칸 = 다른 반에 들어가는 수업. 고치려면 실장님께 말씀해 주세요.</small></div>`;
+  };
+  draw();
+  box.addEventListener('click', e => {
+    const go = e.target.closest('[data-ttgo]');
+    if (go) { at = Math.min(ms.length - 1, Math.max(0, at + +go.dataset.ttgo)); draw(); return; }
+    if (e.target === box || e.target.dataset.ttclose) box.remove();
+  });
   document.body.appendChild(box);
 }
 const homeDayOpen = {};
@@ -442,7 +463,7 @@ function viewHome() {
   const cls = classList();
   const prem = cls.filter(premium).length, rare = cls.filter(folded).length;
   const now = cls.filter(c => c.active);
-  const tt = teacher && window.TIMETABLE && TIMETABLE.teachers && TIMETABLE.teachers[teacher] ? `<button data-mytt="${esc(teacher)}">🗓 내 시간표 보기</button>` : '';
+  const tt = teacher && ttMonths().some(m => m.teachers[teacher]) ? `<button data-mytt="${esc(teacher)}">🗓 내 시간표 보기</button>` : '';
   const tools = `<p class="others">${tt}${prem ? `<button data-quarter="premium:">⭐ 프리미엄관 ${prem}개 반</button>` : ''}<button data-page="msg">💬 문자 보내기</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button>${rare ? '<button data-quarter="fold:">중대기·단과</button>' : ''}</p>`;
   return `<div class="home wide"><div class="hhead"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>${tools}</div>
     ${typeof homeTop === 'function' ? homeTop() : ''}<h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
