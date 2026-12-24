@@ -70,11 +70,11 @@ const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
 const PAGES = [['home', '홈'], ['hub', '관리'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험범위'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['naesin', '내신 성적'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
 
 /* 맨 위 탭 개편(2026-12-17): 큰 탭 5 + 부록(시험지·정규 빠른정답) + 실장 전용. 반 화면 칸·모의고사·일정공지·성적은 위 막대에서 고른다 */
-const TOPS = [['desk', '데스크', ['desk']], ['home', '홈', ['home']], ['cls', '담임반', ['cls', 'grow', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']]];
+const TOPS = [['home', '홈', ['home']], ['cls', '담임반', ['cls', 'grow', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']]];
 const FAB_PAGES = ['hub', 'naesin', 'students', 'paper', 'ans'];
 const FAB_ITEMS = [['naesin', '📊', '내신 성적'], ['students', '🧑‍🎓', '학생별 기록'], ['paper', '📝', '시험범위'], ['ans', '⚡', '정규 빠른정답']];
-const SIDE = [['mf', '📥', '매쏠로지 가져오기'], ['backup', '💾', '백업'], ['check', '👑', '간부 관리']];
-const sideItems = () => SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf', 'backup'].includes(k) ? !window.ME : true);
+const SIDE = [['desk', '🗂️', '데스크'], ['mf', '📥', '매쏠로지 가져오기'], ['backup', '💾', '백업'], ['check', '👑', '간부 관리']];
+const sideItems = () => SIDE.filter(([k]) => k === 'desk' ? !window.ME || window.ME === '데스크' || FULL_VIEW.includes(window.ME) : k === 'check' ? canCheck() : ['mf', 'backup'].includes(k) ? !window.ME : true);
 
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
@@ -121,7 +121,7 @@ function nav() {
   if (rp) $('#nav').innerHTML = PAGES.filter(([k]) => rp.includes(k)).map(([k, v]) => navBtn(k, v, view.page === k)).join('');
   else {
     const side = sideItems();
-    $('#nav').innerHTML = TOPS.filter(([k]) => k !== 'desk' || !window.ME || ['성우진', '데스크'].includes(window.ME)).map(([k, v, g]) => navBtn(k, v, g.includes(view.page))).join('')
+    $('#nav').innerHTML = TOPS.map(([k, v, g]) => navBtn(k, v, g.includes(view.page))).join('')
       + `<button class="fab${FAB_PAGES.includes(view.page) ? ' on' : ''}" data-fab="1" aria-label="메뉴 더 보기" title="성적 · 시험지 · 빠른정답">☰</button>`
       + (side.length ? `<button class="fab navfab${side.some(([k]) => view.page === k) ? ' on' : ''}" data-sidefab="1" aria-label="관리" title="${side.map(([, , v]) => v).join(' · ')}">관리</button>` : '');
   }

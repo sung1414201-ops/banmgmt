@@ -1,5 +1,5 @@
 /* 데스크 탭: 행정용 한눈 조회(반·학생·진도·과제·특이·출결)와 분기 출석 인쇄. 조회만 하고 아무것도 고치지 않는다. (2026-12-24) */
-const deskOn = () => !window.ME || ['성우진', '데스크'].includes(window.ME);
+const deskOn = () => !window.ME || window.ME === '데스크' || FULL_VIEW.includes(window.ME);   // 간부(FULL_VIEW) + 데스크 직원 계정
 const DESK = { day: '', q: '' };
 const deskDay = () => DESK.day || '일월화수목금토'[new Date(today() + 'T00:00:00Z').getUTCDay()];
 const deskKind = c => /FIT/i.test(c.name) ? 'FIT' : msgKind(c) === 'mm' ? '매쓰마일' : msgKind(c) === 'pl' ? 'PL' : /중대기|경시|단과|특강/.test(c.name) ? '단과' : '정규';
