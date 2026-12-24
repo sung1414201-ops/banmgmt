@@ -29,6 +29,7 @@ Object.entries({
   yewoon:{ motto: '살핌형', about: '컨디션까지 살피고 신경 써서 챙기겠다는 약속' },
   nayeon:{ motto: '기록형', about: '무엇을 했고 다음에 무엇을 할지 담담하고 분명하게' },
 }).forEach(([k, v]) => Object.assign(PROFILES[k], v));
+const SHOWN = ['hyun', 'hyowon', 'yu', 'eun', 'nayeon'];   // 성향 단추 5개, 한 줄(2026-12-24 살핌형만 뺌)
 let prof = 'base';
 
 const FIELDS = [
@@ -593,12 +594,12 @@ const TOPICS = {
   '식·방정식': ['문자와 식', '일차방정식', '일차부등식', '연립방정식', '인수분해', '이차방정식', '곱셈공식', '제곱근'],
   '규칙·함수': ['규칙 찾기', '비와 비율', '비례식', '일차함수', '확률'],
 };
-const CHIPS = {
-  good: ['열심히 함', '재밌게 참여함', '개념 이해 잘함', '과제 잘 해옴', '잘 따라옴', '스스로 풀려고 함', '오답 스스로 고침', '집중 잘함', '적극적으로 질문함'],
-  hard: ['계산 실수', '연산 실수', '개념 헷갈림', '문제 안 읽음', '풀이를 안 씀', '응용 문제 어려워함', '문장제 어려워함', '과제 미흡'],
-  mood: ['열심히 함', '즐거워함', '적극적', '조용함', '피곤해 보임', '졸림', '산만함', '지각', '아파서 결석'],
-  next: ['새 단원', '오답 복습', '개념 복습', '중간평가', '단원평가', '심화 문제', '유형 연습', '테스트', '과제 점검', '선행 진도', '내신 대비', '질문 정리'],
-  ask: ['과제 확인', '오답 다시 풀기', '개념 복습', '교재 준비', '충분한 휴식'],
+const CHIPS = {   // 자주 쓰는 말만
+  good: ['열심히 함', '개념 이해 잘함', '집중 잘함', '과제 잘 해옴', '오답 스스로 고침', '적극적으로 질문함'],
+  hard: ['계산 실수', '개념 헷갈림', '응용 문제 어려워함', '문장제 어려워함', '과제 미흡'],
+  mood: ['적극적', '즐거워함', '피곤해 보임', '산만함', '지각'],
+  next: ['새 단원', '오답 복습', '개념 복습', '단원평가', '유형 연습', '과제 점검'],
+  ask: ['과제 확인', '오답 다시 풀기', '개념 복습', '교재 준비'],
 };
 let chipFor = '', topic = '공통';
 let shownFor = '';
@@ -618,7 +619,6 @@ function drawChips() {
   shownFor = chipFor + topic;
   document.querySelectorAll('.mjchips').forEach(x => x.remove());
   if (!chipFor) return;
-  for (const k in BTN3) BTN3 && Object.keys(BTN3[k]).forEach(w => { if (!CHIPS[k].includes(w)) CHIPS[k].push(w); });
   const have = $('f_' + chipFor).value.split(',').map(t => t.trim());
   const list = chipFor === 'todo' ? TOPICS[topic] : chipFor === 'motto' ? mottoList() : CHIPS[chipFor];
   const b = (attr, text, on) => `<button type="button" ${attr} class="${on ? 'on' : ''}">${text}</button>`;
@@ -637,7 +637,7 @@ const fid = k => k === 'notice' ? 'notice' : 'f_' + k;
 let cur = null;                      // {id, name}
 const drafts = {};                   // 학생·날짜별 줄 고치기용
 const rec = id => (slot('rec')[id] = slot('rec')[id] || {});
-try { const p = localStorage.getItem('seochoScore.mjprof'); if (p && PROFILES[p]) prof = p; } catch (e) {}
+try { const p = localStorage.getItem('seochoScore.mjprof'); if (p && SHOWN.includes(p)) prof = p; } catch (e) {}
 
 function html(name, id) {
   cur = { id, name }; draft = drafts[id] || null; chipFor = ''; shownFor = '';
@@ -646,7 +646,7 @@ function html(name, id) {
   return `<div id="mj" class="mj">
     <input type="hidden" id="mj_name" value="${esc(name)}">
     <div class="mjtitle">성향 고르기</div>
-    <div class="mjprof">${Object.entries(PROFILES).filter(([k]) => k !== 'base').map(([k, p]) => `<button type="button" data-mp="${k}" class="${k === prof ? 'on' : ''}">${p.motto}</button>`).join('')}</div>
+    <div class="mjprof">${Object.entries(PROFILES).filter(([k]) => SHOWN.includes(k)).map(([k, p]) => `<button type="button" data-mp="${k}" class="${k === prof ? 'on' : ''}">${p.motto}</button>`).join('')}</div>
     ${me && me.about ? `<p class="mjabout">${me.motto}: ${me.about}</p>` : ''}
     ${FIELDS.map(f => field(f[0], SHORT[f[0]], f[2])).join('')}
     ${field('motto', '멘트', '눌러서 고르거나 직접 쓰기')}
