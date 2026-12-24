@@ -621,7 +621,7 @@ function html(name, id) {
   return `<div id="mj" class="mj">
     <input type="hidden" id="mj_name" value="${esc(name)}">
     <div class="mjtitle">성향 고르기</div>
-    <div class="mjprof">${Object.entries(PROFILES).filter(([k]) => k !== 'base').map(([k, p]) => `<button type="button" data-mp="${k}" class="${k === prof ? 'on' : ''}">${p.motto}<small>${p.label}</small></button>`).join('')}</div>
+    <div class="mjprof">${Object.entries(PROFILES).filter(([k]) => k !== 'base').map(([k, p]) => `<button type="button" data-mp="${k}" class="${k === prof ? 'on' : ''}">${p.motto}</button>`).join('')}</div>
     ${me && me.about ? `<p class="mjabout">${me.motto}: ${me.about}</p>` : ''}
     ${FIELDS.map(f => field(f[0], SHORT[f[0]], f[2])).join('')}
     ${field('motto', '멘트', '눌러서 고르거나 직접 쓰기')}
