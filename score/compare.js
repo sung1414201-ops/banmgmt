@@ -6,7 +6,7 @@ const CMP_KINDS = ['hl', 'bg'];
 /* 시험지 버전(V1·V2·V3): 시험에 직접 적은 값(e.ver)이 먼저, 없으면 같은 해·달 성적표 자료(PAPERS)에서 읽는다 */
 function examVer(e) {
   if (e.ver) return { ver: e.ver, auto: false };
-  const c = db.classes[e.cls], m = c && c.name.match(/^(GSTOP|GS|G|FIT|MM|BM)/);
+  const c = db.classes[e.cls], m = c && c.name.replace(/^GST(?!OP)/, 'GSTOP').match(/^(GSTOP|GS|G|FIT|MM|BM)/);
   if (!m || (e.kind !== 'hl' && e.kind !== 'bg')) return { ver: 0, auto: true };
   const fam = PFAM[m[1]], kind = e.kind === 'hl' ? '학평' : '분기', y = yearOf(e), mo = monthOf(e), flat = x => String(x).replace(/\s/g, '');
   const by = {};
@@ -29,7 +29,7 @@ const verTag = e => { const v = examVer(e); return v.ver ? 'V' + v.ver : ''; };
    대치평균은 이 시험과 같은 해·달에 본 대치 성적만(없으면 비움) */
 function paperAvg(e, c, daechi) {
   if (!e || !c || (e.kind !== 'hl' && e.kind !== 'bg')) return null;
-  const m = c.name.match(/^(GSTOP|GS|G|FIT|MM|BM)/), fam = m && PFAM[m[1]];
+  const m = c.name.replace(/^GST(?!OP)/, 'GSTOP').match(/^(GSTOP|GS|G|FIT|MM|BM)/), fam = m && PFAM[m[1]];
   const kind = e.kind === 'hl' ? '학평' : '분기', ver = examVer(e).ver, flat = x => String(x).replace(/\s/g, '');
   const all = window.PAPERS || [];
   const per = e.subjects.map(x => {

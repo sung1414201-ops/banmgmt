@@ -70,7 +70,7 @@ document.addEventListener('change', ev => {
 const PFAM = { GSTOP: 'GS', GS: 'GS', G: 'GS', FIT: 'FIT', MM: 'BM', BM: 'BM' };
 function paperTotals(c, e) {
   if (e.kind !== 'hl' && e.kind !== 'bg') return null;
-  const m = c.name.match(/^(GSTOP|GS|G|FIT|MM|BM)/), fam = m && PFAM[m[1]];
+  const m = c.name.replace(/^GST(?!OP)/, 'GSTOP').match(/^(GSTOP|GS|G|FIT|MM|BM)/), fam = m && PFAM[m[1]];
   const kind = e.kind === 'hl' ? '학평' : '분기', year = yearOf(e), month = monthOf(e), flat = x => String(x).replace(/\s/g, '');
   const all = window.PAPERS || [];
   const out = e.subjects.map((s, i) => {

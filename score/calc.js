@@ -441,7 +441,7 @@ function guessTrack(name) {
   const etc = { group: '단과·개별·PL', months: 0, basic: '', deep: '' };
   if (/중대기|경시/.test(name)) return { ...etc, group: '중대기·경시' };
   if (/PL|단과|개진|개별|맞춤|현행|\d부|^\d|^중 /.test(name)) return etc;
-  const m = name.match(/^(GSTOP|GS|G|FIT|MM|BM)\s*(.+)$/);
+  const m = name.replace(/^GST(?!OP)/, 'GSTOP').match(/^(GSTOP|GS|G|FIT|MM|BM)\s*(.+)$/);
   if (!m) return etc;
   const [, head, rest] = m;
   const sem = rest.match(/^(\d)-(\d)/);
