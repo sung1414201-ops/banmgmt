@@ -112,6 +112,21 @@ function termBox(f, id) {
       `<p class="hint">${day(t.from)} ~ ${day(t.to)} · ${esc(t.course || '과정 미입력')}${t.session ? ` · ${esc(t.session)}회차까지` : ''}</p>`).join('')}</details>` : ''}`;
 }
 
+/* MM 코멘트 단계별 버튼(2026-12-24): 잘한 점 → 어려워한 점 → 다음 시간 → 가정 부탁. 누르면 코멘트 끝에 붙고 직접 고칠 수 있다 */
+const MM_STEPS = [
+  ['잘한 점', [['개념 이해', '개념 설명을 잘 이해했습니다.'], ['집중', '끝까지 집중해서 문제를 풀었습니다.'], ['오답 해결', '틀린 문제를 다시 풀어 스스로 해결했습니다.'], ['과제', '과제를 꼼꼼하게 해 왔습니다.'], ['적극적', '모르는 부분을 적극적으로 질문했습니다.']]],
+  ['어려워한 점', [['계산 실수', '다만 계산에서 작은 실수가 있었습니다.'], ['개념 헷갈림', '다만 새로 배운 개념을 조금 헷갈려했습니다.'], ['문장제', '다만 문장제 문제에서 식 세우기를 어려워했습니다.'], ['꼼꼼히 읽기', '다만 문제를 끝까지 읽는 연습이 조금 더 필요합니다.']]],
+  ['다음 시간', [['오답 다시', '다음 시간에 틀린 유형을 한 번 더 확인하겠습니다.'], ['개념 다시', '다음 시간에 개념을 다시 짚고 이어 가겠습니다.'], ['단원 TEST', '다음 시간에는 단원을 마무리하고 TEST를 보겠습니다.'], ['새 단원', '다음 시간에는 새 단원을 시작하겠습니다.']]],
+  ['가정 부탁', [['칭찬', '오늘도 열심히 했으니 칭찬 부탁드립니다.'], ['과제 확인', '과제를 잘 챙겨 올 수 있게 한 번 살펴 주세요.'], ['오답 복습', '집에서 틀린 문제를 한 번 더 풀어 보면 좋겠습니다.']]],
+];
+const mmChips = () => `<div class="mj mmsteps">${MM_STEPS.map(([title, list]) => `<p><b>${title}</b> ${list.map(([k, v]) => `<button type="button" data-mms="${esc(v)}">${k}</button>`).join(' ')}</p>`).join('')}</div>`;
+document.addEventListener('click', ev => {
+  const b = ev.target.closest && ev.target.closest('button[data-mms]'), n = document.getElementById('mnote');
+  if (!b || !n || n.value.includes(b.dataset.mms)) return;
+  n.value = (n.value.trim() ? n.value.trim() + ' ' : '') + b.dataset.mms;
+  n.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
 function personalText(s, cls) {
   const k = keyNow(), f = ownForm(k, s.id), note = (MSG().note[k + '||' + s.id] || '').trim(), out = [];
   if (msgKind(cls) === 'mm') {
@@ -123,7 +138,7 @@ function personalText(s, cls) {
     });
     const test = [c.testCourse, c.testUnit, f.score && f.score + '점', f.score && c.testMax && c.testMax + '점 만점'].filter(Boolean);
     if (c.testUnit || f.score) out.push('■ 일일TEST', test.join(' / '), '');
-    out.push(`오늘 ${s.name}학생의 MATHMILE는?`, note);
+    if (note) out.push(`오늘 ${s.name}학생은`, note);
   } else {
     out.push(shortDay(view.date), `${s.name}학생의 ${[f.course, f.session && f.session + '회차'].filter(Boolean).join(' ')} 수업안내`.replace('  ', ' '), '');
     if (f.progress) out.push('■ L-Class진도', f.progress, '');
@@ -223,7 +238,7 @@ function personalBody(cls) {
     const mj = kind !== 'mm' && window.MJ && (!window.ME || window.ME === '성우진'), mid = k + '||' + s.id;
     own = `<div class="compose${mj ? ' mjwrap' : ''}">
       <div class="lesson"><h3>${mj ? '① 적기 · ' : ''}${esc(s.name)} <small>이 학생에게만</small></h3>${mj ? `<details class="mjrec" ${f.progress || f.homework ? '' : 'open'}><summary>수업 기록 (과정·진도·과제·점수)</summary>${fields}</details>${MJ.html(s.name, mid)}` : fields}
-        ${mj ? '' : `<label><span>코멘트</span><textarea id="mnote" rows="6" placeholder="오늘 수업 내용, 칭찬, 주의할 점">${esc(MSG().note[mid] || '')}</textarea></label>`}</div>
+        ${mj ? '' : `<label><span>코멘트</span><textarea id="mnote" rows="6" placeholder="오늘 수업 내용, 칭찬, 주의할 점">${esc(MSG().note[mid] || '')}</textarea></label>`}${kind === 'mm' ? mmChips() : ''}</div>
       <div>${mj ? `<h3>② 완성된 글 <small>바로 고쳐도 됩니다</small></h3><textarea id="mnote" class="mjfinal" rows="7" placeholder="왼쪽에 적고 [문장으로 만들기]. 직접 써도 됩니다">${esc(MSG().note[mid] || '')}</textarea>${MJ.after()}` : ''}
         <h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 왼쪽 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>

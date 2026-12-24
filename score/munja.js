@@ -12,7 +12,7 @@ const PROFILES = {
   hyowon:{ label: '김효원', open: ['안녕하세요~'], tone: 'formal', bang: 0.1,
            closes: n => [`오늘 열심히 학습하고 간 ${n}에게 칭찬 부탁드립니다.`, `오늘도 열심히 학습한 ${n}에게 칭찬 부탁드립니다.`] },
   yu:    { label: '김유현', open: ['안녕하세요~', '안녕하세요^^'], tone: 'formal', bang: 0.7,
-           closes: n => [`${n}에게 칭찬 많이 해주세요 ^^`, `오늘도 열심히 한 ${n}에게 격려 부탁드립니다!`, ''] },
+           closes: n => [`${n}에게 칭찬 많이 해주세요 ^^`, `오늘도 열심히 한 ${n}에게 격려 부탁드립니다.`, ''] },
   eun:   { label: '김은성', open: ['안녕하세요^^'], tone: 'soft', bang: 0,   // 기본형 + 교재 이름 그대로 · 「기본 → 심화」 순서 설명 · 칭찬 부탁 (자료가 적어 시험용)
            closes: n => [`오늘도 열심히 한 ${n}에게 칭찬 부탁드립니다^^`, `오늘 열심히 공부한 ${n}에게 칭찬 부탁드려요~`] },
   yewoon:{ label: '정예운', open: ['안녕하세요^^'], tone: 'formal', bang: 0.75,
@@ -145,7 +145,7 @@ const stiffWarn = raw => { const out = []; String(raw).split(/[,，\/·\n]+/).fo
 /* 여러 개를 쉼표·슬래시로 적은 칸 → 낱개 */
 const items = raw => String(raw || '').replace(/고\s*[,，]\s*/g, '고 ').replace(/(^|\s)품(?=\s*([,，]|$))/g, '$1풀었음').split(/[,，\/·\n]+/).map(t => tidy(t.replace(/[ㅋㅎㅠㅜ]{1,}|[!~^]+/g, ''))).map(stiff).filter(t => t && !/^(해당\s*)?(없음|없어요?|없었음|x|[-.]+)$|^(그냥\s*)?그럼$|^그냥$/i.test(t)).map(fix);
 /* 느낌표는 선생님 성향에 따라 가끔 붙임 */
-const end = s => { const p = PROFILES[prof]; return s.replace(/[.!]+$/, '') + (Math.random() < p.bang ? '!' : '.'); };
+const end = s => s.replace(/[.!]+$/, '') + '.';   // 느낌표는 붙이지 않는다(2026-12-24)
 const joinNoun = a => a.length > 1 ? a.slice(0, -1).join(', ') + (hasJong(a[a.length - 2]) ? '과 ' : '와 ') + a[a.length - 1] : a[0];
 
 /* ---------- 자주 적는 아쉬운 말 → 상냥한 문장 [패턴, 요체, 습니다체] ---------- */
@@ -356,6 +356,7 @@ function btnLine(key, nameRaw, raw, ctx) {
   const c = ctx || {}, praised = c.good || (c.mood && !isNeg(c.mood));
   const worry = t => key === 'hard' || (key === 'mood' && /피곤|졸|산만|지각/.test(btnOf(key, t)));
   hit.sort((x, y) => worry(x) - worry(y));   // 좋은 이야기를 먼저
+  if (key === 'good') hit.splice(2); else if (key === 'mood' && !hit.some(worry)) hit.splice(1);   // 칭찬은 두세 개만(나열하면 어색)
   const head = rest.length ? recLine(key, nameRaw, rest.join(', '), ctx, true) : '';
   const base = head ? head.split(/[.!]+(\s+|$)/).filter(x => x && x.trim()).length : 0;
   let turned = false, seen = head;
@@ -474,13 +475,20 @@ const closeFor = () => {
 /* 「그리고·또·다만」이 여러 번 나오면 다른 말로 바꾸거나 뺀다 */
 const LINK = () => { const s = soft(), mix = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
   return { add: mix(s ? ['그리고 ', '또 ', '더불어 '] : ['그리고 ', '또한 ', '아울러 ', '더불어 ']), but: mix(s ? ['다만 ', '그런데 ', '한편 '] : ['다만 ', '한편 ']) }; };
+/* 부드럽게 잇기(2026-12-24): 이음말(그리고·또한·더불어)은 빼고, 지난 일 문장 두 개는 「~고,」로 잇는다 */
+const isPast = ch => { const n = ch.charCodeAt(0) - 0xAC00; return n >= 0 && n < 11172 && n % 28 === 20; };
+function smooth(text) {
+  const a = text.split(/(?<=[다요]\.)\s+/).filter(Boolean), out = [];
+  for (let i = 0; i < a.length; i++) {
+    const m = a[i].match(/(.)(습니다|어요|답니다)\.$/);
+    if (i && m && isPast(m[1]) && !a[i].includes(',') && a[i + 1] && !/^(특히|다만|그런데|한편|다음|이번|앞으로|오늘)/.test(a[i + 1]))
+      out.push(a[i].replace(/(습니다|어요|답니다)\.$/, '고, ') + a[++i]);
+    else out.push(a[i]);
+  }
+  return out.join(' ');
+}
 function relink(lines) {
-  const L = LINK(); let ai = 0, bi = 0, prevBlank = false;
-  lines.forEach(l => { l.text = l.text.replace(/(^|[.!] )(그리고|또|다만|그런데) /g, (m, head, w) => {
-    if (w === '다만' || w === '그런데') return head + (L.but[bi++] || '');
-    if (!prevBlank && ai > 0 && Math.random() < 0.4) { prevBlank = true; return head; }   // 가끔은 연결어 없이
-    prevBlank = false; return head + (l.k === 'hard' ? '또 ' : L.add[ai++] || '');
-  }); });
+  lines.forEach(l => { l.text = l.text.replace(/!+/g, '.').replace(/(^|\. )(그리고|또한|또|더불어|아울러|수업하면서 보니|수업 시간에도) /g, '$1'); });
 }
 /* 선생님 성격 멘트: 고른 것만 넣는다. 단어 → [요체 2, 습니다체 2] */
 const MOTTO = {
@@ -506,9 +514,26 @@ function sigLine(lines) {
   const text = picked.some(w => MOTTO[w]) ? picked.reduce((out, w) => { const v = MOTTO[w]; if (v) { typed = false; let c = soft() ? v.slice(0, 2) : v.slice(2); if (get('next')) c = c.filter(t => !/^다음/.test(t)).concat(c).slice(0, 1); return out.concat(end(pick(c))); } if (typed) out[out.length - 1] += ', ' + w; else out.push(w); typed = true; return out; }, []).join(' ') : $('f_motto').value.trim();
   return { k: lines.some(l => l.k === 'hard') ? 'sigh' : 'sigc', text, on: true };
 }
+/* 화면 위 「수업 기록」의 L-Class 진도 → 오늘 한 것, 과제 → 가정 부탁 (한 것·부탁 칸이 비었을 때) */
+const record = () => { try { return slot('form')[keyNow() + '||' + view.mstu] || {}; } catch (e) { return {}; } };
+function fromProgress(text) {
+  const a = String(text || '').split(/\n|\d{1,2}\)\s*|(?:^|\s)\d{1,2}\.\s+|\s\/\s/)
+    .map(x => x.replace(/\s*(전체\s*)?(개념\s*)?(설명|풀이|학습|진행|시행)?\s*완료\.?$/, '').replace(/\s*(시행|진행)$/, '').trim()).filter(Boolean);
+  if (!a.length) return '';
+  const last = a[a.length - 1];
+  if (a.length === 1) return `오늘은 ${last}${josa(last, '을', '를')} ${soft() ? '공부했어요' : '공부했습니다'}.`;
+  return `오늘은 ${a.slice(0, -1).join(', ')}에 이어 ${last}까지 ${soft() ? '진행했어요' : '진행했습니다'}.`;
+}
+const homeworkLine = () => soft() ? '이번 과제도 잘 챙겨 올 수 있게 가정에서 한 번 살펴 주세요.' : '이번 과제도 잘 챙겨 올 수 있게 가정에서 살펴 주시길 부탁드립니다.';
 function build() {
   UNSURE.clear();
-  const lines = []; order().filter(k => !(k === 'todo' && isAbsent())).forEach(k => { const text = makeLine(k, lines.length ? lines[lines.length - 1].text : ''); if (text) lines.push({ k, text, on: true }); });
+  const lines = []; order().filter(k => !(k === 'todo' && isAbsent())).forEach(k => {
+    let text = makeLine(k, lines.length ? lines[lines.length - 1].text : '');
+    if (!text && k === 'todo' && !isAbsent()) text = fromProgress(record().progress);
+    if (!text && k === 'ask' && String(record().homework || '').trim()) text = homeworkLine();
+    if (text && k === 'next' && !/^(다음|이번|앞으로|그래서|이 )/.test(text)) text = '다음 시간에는 ' + text;
+    if (text) lines.push({ k, text, on: true });
+  });
   const note = noticeText();
   if (!lines.length && !note) { draft = null; $('final').value = ''; $('lines').innerHTML = ''; checks(); if (!KEYS.some(k => get(k))) alert('칸에 짧은 말을 하나라도 적어 주세요.'); else { const b = $('check'); b.innerHTML += (b.innerHTML ? '<br>' : '') + '⚠ 적은 말로는 문자에 넣을 내용이 없어요. 수업 이야기를 한 가지 더 적어 주세요.'; b.style.display = 'block'; } return; }
   relink(lines);
@@ -548,7 +573,7 @@ function compose() {
   if (!draft) return;
   const on = draft.lines.filter(l => l.on && l.text.trim()), pickK = ks => on.filter(l => ks.includes(l.k)).map(l => l.text.trim()).join(' ');
   /* 수업 이야기 → 아쉬운 점 → 다음·부탁 으로 문단 나눔. 짧으면 한 문단 */
-  const paras = [pickK(['todo', 'good', 'mood', 'sigc']), pickK(['hard', 'sigh']), pickK(['next', 'ask'])].filter(Boolean);
+  const paras = [smooth(pickK(['todo', 'good', 'mood', 'sigc'])), pickK(['hard', 'sigh']), pickK(['next', 'ask'])].filter(Boolean);
   const mid = paras.join(' ').length > 130 ? paras.join('\n') : paras.join(' ');
   const note = draft.notice && draft.notice.on ? draft.notice.text.trim() : '';
   $('final').value = [draft.open.on ? draft.open.text : '', mid, note && '\n' + note + '\n', draft.close.on ? draft.close.text : ''].filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -651,8 +676,13 @@ document.addEventListener('click', e => {
   if (d.mtopic) { topic = d.mtopic; return drawChips(); }
   if (d.mchip) {
     const f = $('f_' + chipFor), a = f.value.split(',').map(t => t.trim()).filter(Boolean), w = d.mchip;
-    f.value = (a.includes(w) ? a.filter(t => t !== w) : a.concat(w)).join(', ');
-    rec(cur.id)[chipFor] = f.value; save(); return drawChips();
+    let v = a.includes(w) ? a.filter(t => t !== w) : a.concat(w), cut = false;
+    const max = { good: 2, mood: 1, hard: 1 }[chipFor];   // 많이 고르면 문장이 어색해진다: 넘치면 먼저 고른 단어가 빠진다
+    while (max && v.filter(t => CHIPS[chipFor].includes(t)).length > max) { v.splice(v.findIndex(t => CHIPS[chipFor].includes(t)), 1); cut = true; }
+    f.value = v.join(', ');
+    rec(cur.id)[chipFor] = f.value; save(); drawChips();
+    if (cut) document.querySelector('.mjchips .head b').textContent = `최대 ${max}개 · 먼저 고른 것이 빠졌어요`;
+    return;
   }
   if (d.mp) {
     prof = prof === d.mp ? 'base' : d.mp;

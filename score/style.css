@@ -1259,3 +1259,5 @@ em.days { display: inline-block; width: auto; }
 .done1 { border-top: 1px solid #e3edf7; padding-top: 6px; margin-top: 6px; } .done1 p { margin: 0 0 4px; } .dold { font-size: 11px; color: #8a5a00; background: #fff1d6; border-radius: 6px; padding: 1px 6px; }
 .dtch { margin: 4px 0; } .dtch summary { cursor: pointer; padding: 2px 0; }
 .dteach { margin: 0 0 8px; } .dteach button { font-size: 13px; padding: 4px 10px; } .dteach button.on { background: #1968b3; color: #fff; }
+.mj .mjprof { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .mj .mjprof button { width: 100%; padding: 8px 4px; margin: 0; }
+.mmsteps p { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .mmsteps b { min-width: 76px; font-size: 13px; color: #35506b; }
