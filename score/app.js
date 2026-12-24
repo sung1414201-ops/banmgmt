@@ -142,7 +142,7 @@ function render() {
   if (window.ME && ['mf', 'backup'].includes(view.page)) view.page = 'home';
   nav();
   $('#print').innerHTML = '';
-  const banner = notes.map(n => `<div class="banner">${esc(n)}</div>`).join('');
+  const banner = notes.map(n => n.length > 160 ? `<details class="banner"><summary>${esc(n.slice(0, 60))}… (눌러서 전체)</summary>${esc(n)}</details>` : `<div class="banner">${esc(n)}</div>`).join('');
   let h = '';
   if (view.page === 'home') h = viewHome();
   else if (view.page === 'paper') h = viewPaper();
@@ -210,6 +210,7 @@ function classList() {
 function nowClass(c) {
   if (c.active) return true;
   const n = trackOf(db, c).months;
+  if (!n) return db.exams.some(e => examInClass(db, e, c.key)) || Object.keys(slot('form')).some(k => k.startsWith(c.key + '||'));   // PL·개별은 분기가 없어 지난 기록이 있으면 계속 보인다
   return !!n && db.exams.some(e => examInClass(db, e, c.key) && termInfo(e.date, n).key === termInfo(termDay(), n).key);
 }
 const countIn = key => Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(key)).length;
@@ -465,12 +466,117 @@ function homeDays(cls) {
   return rows;
 }
 
+/* 휴대폰 첫 화면(2026-12-25 실장): 아이들 특이사항 → 오늘 수업(출석 → 문자·과제) → 할 일. 성적·분기는 접어 둔다. 태블릿(760px 초과)은 컴퓨터와 같다 */
+const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
+const phName = (ck, sid) => { const s = db.students[sid]; return s ? `<button type="button" class="dlink" data-phmsg="${esc(ck)}@@${esc(sid)}">${esc(s.name)}</button>` : ''; };
+/* 폰 첫 화면에서 보고 있는 날짜(◀ ▶·달력). 비어 있으면 오늘 */
+const phDate = () => view.phdate || today();
+const phShift = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+function phoneNotes(now) {
+  const set = new Set(now.map(c => c.key)), day = phDate(), out = [];
+  const ago = n => { const d = new Date(Date.parse(day) - n * 864e5); return d.toISOString().slice(0, 10); };
+  const add = (ck, sort, html) => out.push({ sort, html: `<li><small>${esc(classLabel(db.classes[ck]))}</small> ${html}</li>` });
+  if (typeof deskMemos === 'function') deskMemos().filter(m => set.has(m.ck) && !m.done)
+    .forEach(m => add(m.ck, '9' + m.at, `${phName(m.ck, m.sid)} ${deskWhat(m)}`));
+  Object.entries(typeof ATT === 'function' ? ATT() : {}).forEach(([key, v]) => {
+    const p = key.split('||'), ck = p[1];
+    if (!v || !set.has(ck)) return;
+    if (p.length === 3 && p[2] === day) (v.abs || []).forEach(id => add(ck, '8' + day, `${phName(ck, id)} <span class="dabs">${day === today() ? '오늘' : attMd(day)} 결석</span>`));
+    else if (p.length === 4 && p[2] !== 'memo' && v.d >= day) add(ck, '7' + v.d, `${phName(ck, p[3])} <span class="dmk">${attMd(p[2])} 결석 → ${attMd(v.d)} 보강</span>`);
+    else if (p.length === 4 && p[2] === 'memo' && v.d >= ago(14)) add(ck, '5' + v.d, `${v.sid ? phName(ck, v.sid) + ' ' : ''}<small>${attMd(v.d)}</small> ${esc(v.t)}`);
+  });
+  out.sort((x, y) => y.sort.localeCompare(x.sort));
+  const li = list => `<ul class="phnotes">${list.map(x => x.html).join('')}</ul>`;
+  return `<h3 class="hsec">아이들 특이사항 <small>${out.length}건 · 이름을 누르면 문자</small></h3>${out.length ? li(out.slice(0, 8)) + (out.length > 8 ? `<details class="fold"><summary>${out.length - 8}건 더 보기</summary>${li(out.slice(8))}</details>` : '') : '<p class="empty">지금 특이사항이 없습니다.</p>'}`;
+}
+function phoneHome(cls, rest) {
+  /* 화면은 스크립트를 읽는 중에도 한 번 그려진다: 출석 기능(att.js)이 아직이면 잠깐 뒤에 다시 그린다 */
+  if (typeof attMarkOf !== 'function' || typeof membersOf !== 'function') { setTimeout(render, 60); return '<p class="empty">불러오는 중…</p>'; }
+  const now = cls.filter(c => c.active), date = phDate(), day = '일월화수목금토'[new Date(date + 'T12:00').getDay()], isToday = date === today(), ahead = date > today();
+  const at = c => (typeof deskTime === 'function' && deskTime(c, day)) || '';
+  const todays = now.filter(c => daysOf(c.key).includes(day)).sort((a, b) => (at(a) && at(b) ? deskMin(at(a)) - deskMin(at(b)) : 0) || classLabel(a).localeCompare(classLabel(b), 'ko'));
+  const card = c => {
+    const [n, all] = typeof sentCount === 'function' && msgKind(c) ? sentCount(c, date) : [0, 0];
+    const kids = membersOf(c.key), marks = kids.map(s => attMarkOf(c.key, s.id, date));
+    const mk = (s, v, m, label) => `<button type="button" data-phk="${esc(c.key)}@@${esc(s.id)}@@${v}" class="${m === v ? 'on ' + v : ''}"${ahead ? ' disabled' : ''}>${label}</button>`;
+    return `<div class="phcard"><div class="phtop"><div><b>${esc(classLabel(c))}</b><small>${[at(c), teacher ? '' : c.teacher, kids.length + '명', n ? '문자 ' + n + '/' + all : ''].filter(Boolean).map(esc).join(' · ')}</small></div>
+      <button type="button" class="primary" data-phmsg="${esc(c.key)}">문자·과제</button></div>
+      <details class="phatt" data-phopen="${esc(c.key)}"${(view.phopen ? view.phopen === c.key : teacher && todays[0] === c) ? ' open' : ''}><summary>출석 체크 <small>${marks.filter(Boolean).length}/${kids.length}${marks.includes('x') ? ' · 결석 ' + marks.filter(m => m === 'x').length : ''}</small></summary>
+      ${kids.map((s, i) => `<p>${phName(c.key, s.id)}<span class="kmk">${mk(s, 'o', marks[i], '출석')}${mk(s, 'x', marks[i], '결석')}</span></p>`).join('')}</details></div>`;
+  };
+  const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  return `<div class="home phone"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>
+    <div class="phdate"><button type="button" data-phday="-1" aria-label="하루 전">◀</button><input type="date" data-phpick value="${date}" aria-label="날짜 고르기"><button type="button" data-phday="1" aria-label="하루 뒤">▶</button></div>
+    <div class="phdays">${[['어제', phShift(today(), -1)], ['오늘', today()]].map(([l, d]) => `<button type="button" data-phgoto="${d}" class="${d === date ? 'on' : ''}">${l}</button>`).join('')}${[...'월화수목금토일'].map(w => {
+      /* 요일 단추: 오늘까지에서 가장 가까운 그 요일 */
+      const back = (new Date(today() + 'T12:00').getDay() - '일월화수목금토'.indexOf(w) + 7) % 7;
+      return `<button type="button" data-phgoto="${phShift(today(), -back)}" class="${w === day ? 'on' : ''}">${w}</button>`;
+    }).join('')}</div>
+    ${phoneNotes(now)}
+    <h3 class="hsec">${isToday ? '오늘' : attMd(date)} 수업 (${day}) <small>${todays.length}개 반</small></h3>
+    ${todays.length ? (teacher ? todays.map(card).join('') : `<details class="fold"${view.phopen ? ' open' : ''}><summary>전체 ${todays.length}개 반 보기</summary>${todays.map(card).join('')}</details>`) : '<p class="empty">이 날은 수업 반이 없습니다.</p>'}
+    <p class="phgo"><button type="button" data-page="msg">💬 문자 보내기</button><button type="button" data-page="cal">📅 일정·공지</button></p>
+    ${typeof homeTop === 'function' ? homeTop() : ''}
+    <details class="fold phmore"><summary>성적·분기·전체 반 보기</summary>${rest}</details>
+    ${installed ? '' : '<p class="hint">📱 브라우저 메뉴의 [홈 화면에 추가]를 누르면 앱처럼 쓸 수 있습니다.</p>'}</div>`;
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest && ev.target.closest('[data-phk],[data-phmsg],[data-phday],[data-phgoto]');
+  if (!t) return;
+  if (t.dataset.phgoto) {
+    view.phdate = t.dataset.phgoto === today() ? '' : t.dataset.phgoto;
+    view.phopen = '';
+    render();
+    return;
+  }
+  if (t.dataset.phday !== undefined) {
+    const n = +t.dataset.phday;
+    view.phdate = n ? phShift(phDate(), n) : '';
+    view.phopen = '';
+    render();
+    return;
+  }
+  if (t.dataset.phk) {
+    ev.preventDefault();
+    const [k, sid, v] = t.dataset.phk.split('@@');
+    view.phopen = k;
+    attSet(k, phDate(), sid, attMarkOf(k, sid, phDate()) === v ? null : v);
+    save();
+    const y = window.scrollY; render(); window.scrollTo(0, y);
+    return;
+  }
+  const [k, sid] = t.dataset.phmsg.split('@@');
+  view = { ...view, page: 'msg', mtab: 'make', cls: k, msgCls: k, date: phDate() > today() ? today() : phDate(), mstu: sid || '', exam: null, back: 'home', wd: '', fp: '' };
+  notes = [];
+  render();
+  window.scrollTo(0, 0);
+});
+/* 휴대폰에서는 앱을 보고 있는 동안 화면이 꺼지지 않게(다른 앱으로 가면 풀린다). 지원 안 하는 기기는 그냥 지나간다 */
+if ('wakeLock' in navigator && isPhone()) {
+  let lock = null;
+  const hold = async () => {
+    if (lock || document.visibilityState !== 'visible') return;
+    try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch (e) { /* 절전 모드 등 */ }
+  };
+  document.addEventListener('visibilitychange', hold);
+  document.addEventListener('click', hold);
+  hold();
+}
+document.addEventListener('change', ev => {
+  if (!ev.target.matches || !ev.target.matches('[data-phpick]')) return;
+  view.phdate = ev.target.value === today() ? '' : ev.target.value;
+  view.phopen = '';
+  render();
+});
 function viewHome() {
   const cls = classList().filter(nowClass);
   const prem = cls.filter(premium).length, rare = cls.filter(folded).length;
   const now = cls.filter(c => c.active);
   const tt = teacher && ttMonths().some(m => m.teachers[teacher]) ? `<button data-mytt="${esc(teacher)}">🗓 내 시간표 보기</button>` : '';
   const tools = `<p class="others">${tt}${prem ? `<button data-quarter="premium:">⭐ 프리미엄관 ${prem}개 반</button>` : ''}<button data-page="msg">💬 문자 보내기</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button>${rare ? '<button data-quarter="fold:">중대기·단과</button>' : ''}</p>`;
+  if (isPhone()) return phoneHome(cls, `${tools}<h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
+    <h3 class="hsec">지난 분기</h3><div class="qrow small">${homeQuarter(cls, 'gs', 2, 1, false)}${homeQuarter(cls, 'fit', 3, 1, false)}${homePL(cls, false)}</div>
+    <h3 class="hsec">지금 ${teacher ? '내 ' : ''}반 <small>${now.length}개</small></h3>${homeDays(now)}${typeof histTeacherHtml === 'function' ? histTeacherHtml(db, teacher) : ''}`);
   return `<div class="home wide"><div class="hhead"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>${tools}</div>
     ${typeof homeTop === 'function' ? homeTop() : ''}<h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
     <h3 class="hsec">지난 분기 <small>그때 반 이름으로 · 더 지난 분기는 반 화면의 ◀ 이전 분기</small></h3><div class="qrow small">${homeQuarter(cls, 'gs', 2, 1, false)}${homeQuarter(cls, 'fit', 3, 1, false)}${homePL(cls, false)}</div>
@@ -511,7 +617,7 @@ function pickedBar() {
   const months = selMonths(), now = termInfo(termDay(), months).key;
   const dates = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind)).map(e => e.date).sort();
   const first = dates.length ? termInfo(dates[0], months).key : now;
-  const step = n => { const k = termInfo(histAddM(view.sel, n * months) + '-01', months).key; return k < first || k > now ? '' : k; };
+  const step = n => { const k = termInfo(histAddM(view.sel || now, n * months) + '-01', months).key; return k < first || k > now ? '' : k; };
   const prev = step(-1), next = step(1);
   const arrow = (k, label) => k ? `<button class="qarrow" data-quarter="${view.prog}:${k}">${label}</button>` : `<button class="qarrow" disabled>${label}</button>`;
   return `<p class="picked"><button data-page="home">‹ 분기 고르기</button> ${arrow(prev, '◀ 이전 분기')} <b>${name}</b> ${arrow(next, '다음 분기 ▶')}</p>`;

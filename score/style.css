@@ -1283,3 +1283,28 @@ details.mjbrief { margin-top: 8px; } details.mjbrief > summary { cursor: pointer
 .dsum .zero { color: #8b9aab; }
 #dbody section.dcls:has(.dabs) { border-left: 5px solid #d05555; }
 #dbody table.dtab tr:has(.dabs) td { background: #fff5f5; }
+/* 휴대폰 첫 화면 (2026-12-25) */
+.home.phone h2 { margin: 4px 0 6px; font-size: 19px; }
+.phnotes { list-style: none; margin: 0 0 8px; padding: 0; }
+.phnotes li { background: #fff; border: 1px solid #dfe5ec; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; }
+.phnotes li > small { display: block; color: #778; }
+#app .phone button.dlink { font-weight: 700; font-size: 15px; padding: 4px 2px; }
+.phcard { background: #fff; border: 1px solid #dfe5ec; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.phtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.phcard b { display: block; font-size: 16px; }
+.phcard small { color: #667; font-size: 13px; }
+#app .phtop button { min-height: 44px; padding: 8px 14px; white-space: nowrap; }
+.phatt > summary { padding: 10px 0 2px; font-weight: 700; color: #14365c; }
+.phatt p { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; border-top: 1px solid #eef1f5; padding-top: 6px; }
+#app .phatt .kmk button { min-width: 62px; min-height: 40px; margin-left: 6px; }
+.phgo { display: flex; gap: 8px; margin: 6px 0 12px; }
+#app .phgo button { flex: 1; min-height: 46px; font-size: 15px; }
+.phmore { margin-top: 14px; }
+.phmore > summary { padding: 12px 0; font-weight: 700; color: #14365c; }
+.phdate { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.phdate input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; text-align: center; border: 1px solid #cfd8e3; border-radius: 10px; }
+#app .phdate button { min-width: 48px; min-height: 44px; }
+.phdays { display: flex; gap: 4px; margin: 0 0 8px; }
+#app .phdays button { flex: 1; min-width: 0; min-height: 40px; padding: 4px 0; }
+#app .phdays button:nth-child(-n+2) { flex: 1.6; }
+#app .phdays button.on { background: #14365c; color: #fff; border-color: #14365c; }
