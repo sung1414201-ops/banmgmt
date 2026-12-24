@@ -1253,3 +1253,9 @@ em.days { display: inline-block; width: auto; }
 .ttnav b small{font-weight:600;color:#a0601a}
 .ttnav button{min-width:44px;min-height:36px}
 .ttnav button:disabled{opacity:.35}
+.dline { border: 1px solid #cfe0f2; border-radius: 10px; padding: 8px 10px; margin: 6px 0; background: #f7fbff; }
+.dnav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .dnav > b { font-size: 16px; min-width: 110px; text-align: center; }
+.dnav button:disabled { opacity: .35; } .dchips { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; } .dchips button { font-size: 12px; padding: 3px 8px; } .dchips button.on { background: #1968b3; color: #fff; }
+.done1 { border-top: 1px solid #e3edf7; padding-top: 6px; margin-top: 6px; } .done1 p { margin: 0 0 4px; } .dold { font-size: 11px; color: #8a5a00; background: #fff1d6; border-radius: 6px; padding: 1px 6px; }
+.dtch { margin: 4px 0; } .dtch summary { cursor: pointer; padding: 2px 0; }
+.dteach { margin: 0 0 8px; } .dteach button { font-size: 13px; padding: 4px 10px; } .dteach button.on { background: #1968b3; color: #fff; }
