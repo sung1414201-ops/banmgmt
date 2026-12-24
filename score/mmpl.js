@@ -162,6 +162,10 @@ function keepForm(id) {
 const sentCount = (c, date) => { const room = membersOf(c.key); return [room.filter(s => MSG().copied[c.key + '||' + date + '||' + s.id]).length, room.length]; };
 
 /* PL·단과·개별 한눈에: 학생마다 오늘 출결 · 과정/회차 · 최근 진도(날짜별) · 과제 · 점수 · 문자 상태. 문자창 위와 반 화면 맨 위에 같은 표 */
+/* 기록은 진도·과제만 두 줄로. 번호(1) 2) …)와 「완료」 말은 덜어 가운뎃점으로 잇는다 (2026-12-24 정리) */
+const tidyRec = s => String(s || '').split(/\n|\d{1,2}\)\s*|(?:^|\s)\d{1,2}\.\s+/)
+  .map(x => x.replace(/\s*(전체\s*)?(개념\s*)?(설명|풀이)?\s*완료\.?$/, '').trim()).filter(Boolean).join(' · ');
+const recRows = f => `<dl class="rrow">${f.progress ? `<dt>진도</dt><dd title="${esc(f.progress)}">${esc(tidyRec(f.progress))}</dd>` : ''}${f.homework ? `<dt>과제</dt><dd title="${esc(f.homework)}">${esc(tidyRec(f.homework))}</dd>` : ''}${f.score ? `<dt>점수</dt><dd>${esc(f.score)}${f.max ? ' / ' + esc(f.max) : ''}</dd>` : ''}</dl>`;
 function plHist(cls, sid, n) {
   /* 반을 옮겨도 인수인계가 되게: 학생 기준으로 모든 반의 기록(진도·과제·점수)을 모은다(다른 반에서 한 것은 반·담임 표시) */
   const F = slot('form');
@@ -173,16 +177,15 @@ function plBoard(cls, date, mode) {
   const room = membersOf(cls.key), F = slot('form'), kk = cls.key + '||' + date;
   const line = (x, i) => {
     const f = x.f, other = x.cls !== cls.key && (db.classes[x.cls] || {}).gid !== cls.gid && db.classes[x.cls];
-    const parts = [f.progress ? `<b>${esc(f.progress)}</b>` : '', f.homework ? `<span class="hw">과제 ${esc(f.homework)}</span>` : '', f.score ? `<span class="sc">점수 ${esc(f.score)}${f.max ? '/' + esc(f.max) : ''}</span>` : ''].filter(Boolean).join(' · ');
     const when = mode === 'msg' && x.cls === cls.key ? `<button type="button" class="dlink" data-m="date" data-d="${x.d}" title="이 날짜로 가기">${md(x.d)}</button>` : `<small>${md(x.d)}</small>`;
-    return `<li class="${i ? 'older' : 'latest'}">${when} ${parts}${other ? ` <small class="from">(${esc(classLabel(other))} ${esc(other.teacher)})</small>` : ''}</li>`;
+    return `<li class="${i ? 'older' : 'latest'}">${when}${other ? ` <small class="from">${esc(classLabel(other))} ${esc(other.teacher)}</small>` : ''}${recRows(f)}</li>`;
   };
   const cards = room.map(s => {
-    const all = plHist(cls.key, s.id, 999), last = lastForm(cls.key, '9999-12-31', s.id), cur = F[kk + '||' + s.id] || {};
+    const all = plHist(cls.key, s.id, 999).filter(x => mode !== 'msg' || x.d <= date), last = lastForm(cls.key, '9999-12-31', s.id), cur = F[kk + '||' + s.id] || {};
     const course = cur.course || last.course || '', no = cur.session || last.session || '';
     const sent = MSG().copied[kk + '||' + s.id];
     const go = mode === 'msg' ? `<button data-m="stu" data-id="${s.id}" class="${view.mstu === s.id ? 'on' : ''}">문자 쓰기</button>` : `<button data-plmsg="${esc(cls.key)}@@${esc(s.id)}">문자 쓰기</button>`;
-    const rec = all.length ? `<ul class="plrec">${all.slice(0, 3).map(line).join('')}</ul>${all.length > 3 ? `<details class="plmore"><summary>더 보기 (${all.length - 3}건)</summary><ul class="plrec">${all.slice(3).map((x, i) => line(x, i + 1)).join('')}</ul></details>` : ''}` : '<p class="empty">기록 없음</p>';
+    const rec = all.length ? `<ul class="plrec">${line(all[0], 0)}</ul>${all.length > 1 ? `<details class="plmore"><summary>지난 기록 ${all.length - 1}건</summary><ul class="plrec">${all.slice(1).map((x, i) => line(x, i + 1)).join('')}</ul></details>` : ''}` : '<p class="empty">기록 없음</p>';
     return `<div class="plcard"><div class="plhead"><button class="plname" data-plcare="${esc(cls.key)}@@${esc(s.id)}">${esc(s.name)}</button>${typeof attKidBtns === 'function' ? attKidBtns(cls.key, s.id, date) : ''}
       <small class="plmeta">${esc(course)}${no ? ' ' + esc(no) + '회' : ''}</small><span class="plgo">${sent ? '<span class="ok">✓ 보냄</span>' : ''} ${go}</span></div>${rec}</div>`;
   }).join('');

@@ -1261,3 +1261,10 @@ em.days { display: inline-block; width: auto; }
 .dteach { margin: 0 0 8px; } .dteach button { font-size: 13px; padding: 4px 10px; } .dteach button.on { background: #1968b3; color: #fff; }
 .mj .mjprof { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .mj .mjprof button { width: 100%; padding: 8px 4px; margin: 0; }
 .mmsteps p { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .mmsteps b { min-width: 76px; font-size: 13px; color: #35506b; }
+.rrow { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 2px 8px; margin: 3px 0 0; font-weight: normal; }
+.rrow dt { font-size: 11px; color: #6a7f94; padding-top: 2px; }
+.rrow dd { margin: 0; font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dles li { margin: 0 0 6px; }
+table.dtab { width: 100%; table-layout: fixed; } table.dtab th:first-child, table.dtab td.nm { width: 130px; } table.dtab td { vertical-align: top; }
+.dnames { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
+.ddate { display: inline-flex; gap: 4px; align-items: center; } .ddate input { padding: 8px; font: inherit; } .ddate button:disabled { opacity: .35; }
