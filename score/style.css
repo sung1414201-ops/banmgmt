@@ -1308,3 +1308,42 @@ details.mjbrief { margin-top: 8px; } details.mjbrief > summary { cursor: pointer
 #app .phdays button { flex: 1; min-width: 0; min-height: 40px; padding: 4px 0; }
 #app .phdays button:nth-child(-n+2) { flex: 1.6; }
 #app .phdays button.on { background: #14365c; color: #fff; border-color: #14365c; }
+
+.tdcard { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid #dfe6ee; border-radius: 12px; background: #fff; }
+#app .tdcard .tdmain { flex: 1 1 220px; display: flex; align-items: center; gap: 14px; text-align: left; border: 0; background: none; padding: 4px 0; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+.tdcard time { font-size: 20px; font-weight: 800; color: #1968b3; min-width: 52px; }
+.tdcard .tdmain span { flex: 1; min-width: 0; }
+.tdcard b { font-size: 17px; }
+.tdcard small { display: block; color: #6b7686; margin-top: 2px; }
+.tdcard em { display: inline-block; margin-top: 4px; font-style: normal; font-size: 12.5px; font-weight: 700; background: #fff0cc; color: #7a4f00; border-radius: 999px; padding: 2px 8px; }
+.tdgo { display: flex; gap: 8px; margin: 0 0 0 auto; }
+#app .tdgo button { min-height: 44px; padding: 8px 16px; font-weight: 700; }
+@media (max-width: 760px) { .tdgo { width: 100%; } #app .tdgo button { flex: 1; } }
+.tdnone { background: #eef1f5; border-radius: 12px; padding: 16px; font-weight: 700; color: #4a5566; }
+.tdnext { margin: 18px 0 8px; font-size: 14px; color: #14365c; }
+
+@media (max-width: 760px) { #app .cols:has(.tdcard, .tdnone) { display: flex; flex-direction: column; } #app .cols:has(.tdcard, .tdnone) > section { order: -1; } }
+
+/* 2026-12-26 폰 정리 */
+.nextday { min-height: 44px; font-weight: 700; }
+.todayh { color: #1968b3 !important; }
+@media (max-width: 760px) { #app .cols.msgcols:not(.listfold) aside { max-height: none; overflow: visible; } }
+.dfilter > summary { min-height: 44px; font-weight: 700; }
+@media (max-width: 600px) {
+  .calday { text-align: left; }
+  #app .calday .ci { display: inline-block; width: 8px; height: 8px; margin: 2px 2px 0 0; padding: 0; border-radius: 50%; font-size: 0; line-height: 0; background: currentColor; pointer-events: none; overflow: hidden; }
+  #app .calday .ci * { display: none; }
+}
+
+/* 2026-12-26 홈·표·관리 메뉴 */
+#app .home .qrow.big .qcard, .home .qrow.big div.qcard { min-height: 0; padding: 10px 14px; }
+.home .qrow.big .qcard b { font-size: 20px; }
+.pastq > summary { margin: 10px 0 8px; }
+#app table.check.input { table-layout: auto; }
+#app table.check.input th, #app table.check.input td { width: auto; white-space: nowrap; }
+.check.input .st { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+.check.input .done .st { background: #e3f4e6; color: #1d6b35; }
+.check.input .part .st { background: #fff0cc; color: #7a4f00; }
+.check.input .none .st { background: #eef0f3; color: #6b7480; }
+@media (max-width: 600px) { #app table.check.input tr > *:nth-last-child(4) { display: none; } #app table.check.input th, #app table.check.input td { padding: 8px 5px; font-size: 12px; white-space: normal; } .check.input .st { padding: 2px 6px; white-space: nowrap; } }
+#sidemenu { flex-wrap: wrap; justify-content: center; max-width: min(340px, calc(100vw - 16px)); }

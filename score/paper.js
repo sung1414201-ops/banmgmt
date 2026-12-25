@@ -19,7 +19,7 @@ function viewPaper() {
 
 function viewAvg() {
   const all = window.PAPERS || [];
-  if (!all.length) return '<p class="empty">평균 자료가 없습니다. 아래 \'새 자료 불러오기\'로 최신 데이터 파일을 넣으세요.</p>';
+  if (!all.length) return '<p class="empty">평균 자료가 없습니다. \'관리 → 새 자료 불러오기\'로 최신 데이터 파일을 넣으세요.</p>';
   db.papers = db.papers || {};
   const groups = PAPER_GROUPS.filter(g => all.some(r => paperGroup(r) === g));
   if (!groups.includes(view.pf)) view.pf = groups[0];

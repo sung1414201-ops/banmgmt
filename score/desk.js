@@ -142,14 +142,17 @@ function deskSum() {
   const box = (label, n, k) => `<span class="${n ? k : 'zero'}">${label} <b>${n}</b></span>`;
   return `<div class="dsum">${box('오늘 결석', abs, 'red')}${box('보강 예정', mk, 'blue')}${box('담임 확인 전', wait, 'amber')}</div>`;
 }
+/* 폰: 요일·강사 단추를 [필터] 안에 접는다 (2026-12-26) */
+const deskFilter = html => typeof isPhone === 'function' && isPhone()
+  ? `<details class="fold dfilter"><summary>필터 · ${esc(deskDay())} · ${esc(DESK.t || '전체 강사')}</summary>${html}</details>` : html;
 function viewDesk() {
   if (!deskOn()) return '<p class="empty">이 계정은 종합관리를 볼 수 없습니다.</p>';
   attSnapAll();
   const n = typeof noticeNow === 'function' ? noticeNow() : null, day = deskDay();
   return `<div class="desk"><div class="dbar"><input id="dq" type="search" placeholder="🔍 학생 이름" value="${esc(DESK.q)}" autocomplete="off">
       <span class="ddate"><button type="button" data-dshift="-1">◀</button><input type="date" id="ddate" value="${deskDate()}" max="${today()}"><button type="button" data-dshift="1" ${deskDate() >= today() ? 'disabled' : ''}>▶</button>${DESK.date ? '<button type="button" data-dshift="0">오늘</button>' : ''}</span>
-      <span class="ddays">${['월', '화', '수', '목', '금', '토', '일', '전체'].map(d => `<button type="button" data-dday="${d}" class="${d === day ? 'on' : ''}">${d}</button>`).join('')}</span></div>
-    ${deskTeachers()}
+    </div>
+    ${deskFilter(`<span class="ddays">${['월', '화', '수', '목', '금', '토', '일', '전체'].map(d => `<button type="button" data-dday="${d}" class="${d === day ? 'on' : ''}">${d}</button>`).join('')}</span>` + deskTeachers())}
     ${n ? `<p class="dnotice">📢 ${esc(n.text)}</p>` : ''}
     ${deskSum()}
     <div class="dtop">${deskFeed()}${deskBoard()}</div>

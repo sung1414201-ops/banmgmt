@@ -82,7 +82,8 @@ function todoHtml() {
   const pend = s.pending.sort((a, b) => a.left.localeCompare(b.left)).map(x =>
     `<div class="trow"><span class="wait">입력 필요</span> 성적 <b>${esc(x.cls)}</b> <small>${md(x.d)} 시험 · 마감 ${md(x.left)}(${dDay(x.left)}) · ${esc(x.note)}${x.names.length ? ': ' + esc(x.names.join(', ')) : ''}</small> ${doneBtn(x.key)}</div>`).join('');
 
-  const notes = s.notes.map(x => `<div class="trow note"><b>${md2(x.d)}</b> ${x.cls ? esc(x.cls) + ' ' : ''}${esc(x.text)}${x.names && x.names.length ? ' <small>' + esc(x.names.join(', ')) + '</small>' : ''} ${doneBtn(x.key || doneKey(x.ck, x.d, x.type, t))}</div>`).join('');
+  const noteRows = s.notes.map(x => `<div class="trow note"><b>${md2(x.d)}</b> ${x.cls ? esc(x.cls) + ' ' : ''}${esc(x.text)}${x.names && x.names.length ? ' <small>' + esc(x.names.join(', ')) + '</small>' : ''} ${doneBtn(x.key || doneKey(x.ck, x.d, x.type, t))}</div>`);
+  const notes = noteRows.slice(0, 3).join('') + (noteRows.length > 3 ? `<details class="fold"><summary>${noteRows.length - 3}건 더 보기</summary>${noteRows.slice(3).join('')}</details>` : '');
 
   const week = `<div class="tweek"><span>이번주 문자 <b>${s.okMsg}</b>회 완료</span><span>성적 입력 <b>${s.okScore}</b>건 완료</span></div>`;
   return `<div class="todo">

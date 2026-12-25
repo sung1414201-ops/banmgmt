@@ -816,10 +816,9 @@ async function startApp() {
 function accountRow() {
   const row = document.querySelector('.datarow');
   const file = row.querySelector('[data-datafile]');
-  if (window.ME) {
-    file.previousSibling.textContent = file.previousSibling.textContent.replace(' · 새 자료 불러오기 ', ' ');
-    file.remove();
-  }
+  /* 2026-12-26: 맨 아래 줄은 저장 상태만. 실장 단추는 [관리] 안, 선생님은 로그아웃만 */
+  file.previousSibling.textContent = file.previousSibling.textContent.replace(' · 새 자료 불러오기 ', ' ');
+  if (window.ME) file.remove(); else file.hidden = true;
   const flush = async () => {
     flushNow();
     if (writing && !navigator.onLine) { alert('인터넷이 끊겨 아직 저장되지 않은 내용이 있습니다. 연결된 뒤에 다시 눌러 주세요.'); return false; }
@@ -841,9 +840,10 @@ function accountRow() {
   pull.onclick = async () => { pull.disabled = true; await pullChanges('manual'); pullLabel(); setTimeout(() => { pull.disabled = false; }, 2000); };
   const pulled = document.createElement('small');
   pulled.id = 'pulled';
-  row.append(' · ', pull, ' ', pulled, ' · ', again, ' ', out);
-  pullLabel();
-  if (!window.ME) row.append(' ', awayButton());
+  const goOut = window.ME ? null : awayButton();
+  if (window.ME) row.append(' · ', out);
+  else window.ADMIN_ITEMS = [['🔄', '새로 받기', () => pull.onclick()], ['♻️', '전체 새로', () => again.onclick()], ['📂', '새 자료 불러오기', () => file.click()],
+    ['🚶', () => away() ? '외출 모드 끄기' : '외출 모드', () => goOut.onclick()], ['🚪', '로그아웃', () => out.onclick()]];
   if (!window.ME && FB.col === 'score') {
     const label = document.createElement('label');
     label.innerHTML = '선생님 로그인 준비(선생님코드.csv) <input type="file" accept=".csv">';
@@ -852,12 +852,7 @@ function accountRow() {
       ev.target.value = '';
       if (f) f.text().then(makeAccounts).catch(e => { gate(''); alert('준비하지 못했습니다. ' + (e.code || e.message)); });
     };
-    /* 어쩌다 한 번 쓰는 것이라 접어 둔다 */
-    const fold = document.createElement('details');
-    fold.style.cssText = 'display:inline-block;margin-left:8px;vertical-align:top';
-    fold.innerHTML = '<summary style="cursor:pointer">⚙ 계정</summary>';
-    fold.append(label);
-    row.append(fold);
+    window.ADMIN_ITEMS.splice(-1, 0, ['⚙️', '로그인 준비', () => label.querySelector('input').click()]);
   }
 }
 

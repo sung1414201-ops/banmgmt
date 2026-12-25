@@ -334,10 +334,15 @@ function viewMake() {
     const [n, all] = sentCount(c, today());
     return `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${n ? ` · 오늘 ${n}/${all}명` : ''}</small></button>`;
   }) + foldList(cls.filter(folded), btn);
-  const left = listTools(true) + (byMode() !== 'group' ? flat() : `${mm ? '<h3>매쓰마일</h3>' + mm : ''}${pl ? '<h3>PL·개별</h3>' + pl : ''}<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}${foldList(cls.filter(folded), btn)}`);
-  return `<div class="cols"><aside>${left}</aside><section>${view.cls ? msgBody() : '<p class="empty">왼쪽에서 반을 고르면 그날의 진도·과제·성적이 채워진 문자를 만듭니다.</p>'}</section></div>`;
+  /* 오늘 수업 반을 맨 위에 (2026-12-26) */
+  const tw = '일월화수목금토'[new Date(today() + 'T12:00').getDay()];
+  const todayCls = typeof offNote === 'function' && offNote(today()) ? [] : cls.filter(c => !folded(c) && daysOf(c.key).includes(tw));
+  const todayList = todayCls.length && byMode() === 'group' ? `<h3 class="todayh">오늘 수업</h3>${todayCls.map(btn).join('')}` : '';
+  const left = listTools(true) + todayList + (byMode() !== 'group' ? flat() : `${mm ? '<h3>매쓰마일</h3>' + mm : ''}${pl ? '<h3>PL·개별</h3>' + pl : ''}<h3>업무보고 있는 반</h3>${withL.map(btn).join('') || '<p class="empty">없음</p>'}<h3>그 밖의 반</h3>${without.map(btn).join('')}${foldList(cls.filter(folded), btn)}`);
+  return `<div class="cols msgcols"><aside>${left}</aside><section>${view.cls ? msgBody() : '<p class="empty">왼쪽에서 반을 고르면 그날의 진도·과제·성적이 채워진 문자를 만듭니다.</p>'}</section></div>`;
 }
 
+document.addEventListener('toggle', ev => { if (ev.target.classList && ev.target.classList.contains('lessonfold')) view.lopen = ev.target.open; }, true);
 function msgBody() {
   const cls = db.classes[view.cls], dates = datesOf(view.cls);
   if (msgKind(cls)) return personalBody(cls);
@@ -376,13 +381,14 @@ function msgBody() {
   return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)}</small> <button data-pop="range:${esc(cls.key)}">📘 시험 범위·진도</button></h2>
     <p><label>수업일 <input type="date" id="mdate" value="${view.date}"></label>
       ${dates.slice(0, 6).map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
-    <div class="lessons">${boxes}</div>
+    ${isPhone() ? '' : `<div class="lessons">${boxes}</div>`}
     <h3>학생 <small>${room.length}명</small></h3>
     ${rawAbsent(k) ? `<p class="hint">업무보고의 결석생 칸: ${esc(rawAbsent(k))}</p>` : ''}
     <div class="chips">${chips}</div>
     ${s ? `<p class="attend"><b>${esc(s.name)}</b> 이 날
       <button data-m="present" class="${isAbsent(k, s, room) ? '' : 'on'}">출석</button>
       <button data-m="absent" class="${isAbsent(k, s, room) ? 'on' : ''}">결석</button></p>` : ''}
+    ${isPhone() ? `<details class="fold lessonfold"${view.lopen ? ' open' : ''}><summary>수업 진도·과제 고치기</summary><div class="lessons">${boxes}</div></details>` : ''}
     ${s ? `<div class="compose">
       <div>${scoreBox(s, room)}
         ${absent ? makeupBox(s, videoBox) : ''}

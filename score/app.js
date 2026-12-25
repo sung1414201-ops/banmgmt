@@ -70,7 +70,7 @@ const limited = () => !!window.ME && !FULL_VIEW.includes(window.ME);
 const PAGES = [['home', '홈'], ['hub', '관리'], ['cls', '반별 성적'], ['card', '성적표'], ['paper', '시험범위'], ['cho', '초등모의고사'], ['jung', '중등모의고사'], ['msg', '문자'], ['att', '출석부'], ['ans', '정규 빠른정답'], ['students', '학생별 기록'], ['naesin', '내신 성적'], ['mf', '매쏠로지 가져오기'], ['backup', '백업'], ['check', '관리']];
 
 /* 맨 위 탭 개편(2026-12-17): 큰 탭 5 + 부록(시험지·정규 빠른정답) + 실장 전용. 반 화면 칸·모의고사·일정공지·성적은 위 막대에서 고른다 */
-const TOPS = [['home', '홈', ['home']], ['cls', '담임반', ['cls', 'grow', 'card', 'att']], ['msg', '문자', ['msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']], ['desk', '종합관리', ['desk']]];
+const TOPS = [['home', '홈', ['home']], ['cls', '내 반', ['cls', 'grow', 'card', 'att', 'msg']], ['cho', '모의고사', ['cho', 'jung']], ['cal', '일정·공지', ['cal', 'board']], ['desk', '종합관리', ['desk']]];
 const FAB_PAGES = ['hub', 'naesin', 'students', 'paper', 'ans'];
 const FAB_ITEMS = [['naesin', '📊', '내신 성적'], ['students', '🧑‍🎓', '학생별 기록'], ['paper', '📝', '시험범위'], ['ans', '⚡', '정규 빠른정답']];
 const SIDE = [['mf', '📥', '매쏠로지 가져오기'], ['backup', '💾', '백업'], ['check', '👑', '간부 관리']];
@@ -78,9 +78,9 @@ const sideItems = () => SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf',
 
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
-  if (['cls', 'grow', 'card', 'att'].includes(p)) {   // 담임반: 고른 반의 성적·성적표·출석부, 반이 골라져 있으면 그 반 문자로 바로
-    const bar = mk([['cls', '성적·기록'], ['card', '성적표'], ['grow', '🎯 학생 리포트'], ['att', '출석부']]);
-    return view.cls ? bar.replace('</p>', `<button data-tomsg="${esc(view.cls)}">💬 문자</button></p>`) : bar;
+  if (['cls', 'grow', 'card', 'att', 'msg'].includes(p) && !(window.ME && ROLE_PAGES[window.ME])) {   // 내 반: 성적·성적표·리포트·출석부·문자(반이 골라져 있으면 그 반 문자)
+    const bar = mk([['cls', '성적·기록'], ['msg', '💬 문자'], ['att', '출석부'], ['card', '성적표'], ['grow', '🎯 학생 리포트']]);
+    return view.cls && p !== 'msg' ? bar.replace('data-page="msg"', `data-tomsg="${esc(view.cls)}"`) : bar;
   }
   if (['cho', 'jung'].includes(p)) return mk([['cho', '초등모의'], ['jung', '중등모의']]);
   if (['cal', 'board'].includes(p)) return mk([['cal', '월간 일정'], ['board', '공지']]);
@@ -467,6 +467,8 @@ function homeDays(cls) {
 }
 
 /* 휴대폰 첫 화면(2026-12-25 실장): 아이들 특이사항 → 오늘 수업(출석 → 문자·과제) → 할 일. 성적·분기는 접어 둔다. 태블릿(760px 초과)은 컴퓨터와 같다 */
+/* 학원 전체 휴강이면 그 이름 */
+const offNote = d => { const o = typeof OFF_DAYS !== 'undefined' && OFF_DAYS.find(o => d >= o.from && d <= o.to && !(o.fam || []).length); return o ? o.note : ''; };
 const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
 const phName = (ck, sid) => { const s = db.students[sid]; return s ? `<button type="button" class="dlink" data-phmsg="${esc(ck)}@@${esc(sid)}">${esc(s.name)}</button>` : ''; };
 /* 폰 첫 화면에서 보고 있는 날짜(◀ ▶·달력). 비어 있으면 오늘 */
@@ -495,6 +497,9 @@ function phoneHome(cls, rest) {
   const now = cls.filter(c => c.active), date = phDate(), day = '일월화수목금토'[new Date(date + 'T12:00').getDay()], isToday = date === today(), ahead = date > today();
   const at = c => (typeof deskTime === 'function' && deskTime(c, day)) || '';
   const todays = now.filter(c => daysOf(c.key).includes(day)).sort((a, b) => (at(a) && at(b) ? deskMin(at(a)) - deskMin(at(b)) : 0) || classLabel(a).localeCompare(classLabel(b), 'ko'));
+  const off = offNote(date);
+  let nextDay = '';
+  if (off) for (let i = 1; i <= 10 && !nextDay; i++) { const d = phShift(date, i), w = '일월화수목금토'[new Date(d + 'T12:00').getDay()]; if (!offNote(d) && now.some(c => daysOf(c.key).includes(w))) nextDay = d; }
   const card = c => {
     const [n, all] = typeof sentCount === 'function' && msgKind(c) ? sentCount(c, date) : [0, 0];
     const kids = membersOf(c.key), marks = kids.map(s => attMarkOf(c.key, s.id, date));
@@ -504,6 +509,7 @@ function phoneHome(cls, rest) {
       <details class="phatt" data-phopen="${esc(c.key)}"${(view.phopen ? view.phopen === c.key : teacher && todays[0] === c) ? ' open' : ''}><summary>출석 체크 <small>${marks.filter(Boolean).length}/${kids.length}${marks.includes('x') ? ' · 결석 ' + marks.filter(m => m === 'x').length : ''}</small></summary>
       ${kids.map((s, i) => `<p>${phName(c.key, s.id)}<span class="kmk">${mk(s, 'o', marks[i], '출석')}${mk(s, 'x', marks[i], '결석')}</span></p>`).join('')}</details></div>`;
   };
+  const top = typeof homeTop === 'function' ? homeTop() : '';
   const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return `<div class="home phone"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>
     <div class="phdate"><button type="button" data-phday="-1" aria-label="하루 전">◀</button><input type="date" data-phpick value="${date}" aria-label="날짜 고르기"><button type="button" data-phday="1" aria-label="하루 뒤">▶</button></div>
@@ -513,10 +519,10 @@ function phoneHome(cls, rest) {
       return `<button type="button" data-phgoto="${phShift(today(), -back)}" class="${w === day ? 'on' : ''}">${w}</button>`;
     }).join('')}</div>
     ${phoneNotes(now)}
-    <h3 class="hsec">${isToday ? '오늘' : attMd(date)} 수업 (${day}) <small>${todays.length}개 반</small></h3>
-    ${todays.length ? (teacher ? todays.map(card).join('') : `<details class="fold"${view.phopen ? ' open' : ''}><summary>전체 ${todays.length}개 반 보기</summary>${todays.map(card).join('')}</details>`) : '<p class="empty">이 날은 수업 반이 없습니다.</p>'}
-    <p class="phgo"><button type="button" data-page="msg">💬 문자 보내기</button><button type="button" data-page="cal">📅 일정·공지</button></p>
-    ${typeof homeTop === 'function' ? homeTop() : ''}
+    <h3 class="hsec">${isToday ? '오늘' : attMd(date)} 수업 (${day}) <small>${off ? '휴강' : todays.length + '개 반'}</small></h3>
+    ${off ? `<p class="tdnone">${esc(off)}</p>${nextDay ? `<p><button type="button" class="nextday" data-phgoto="${nextDay}">다음 수업 ${attMd(nextDay)} 보기 ›</button></p>` : ''}${todays.length ? `<details class="fold"><summary>휴강인데 수업한 반이 있으면 (${todays.length}개)</summary>${todays.map(card).join('')}</details>` : ''}` : todays.length ? (teacher ? todays.map(card).join('') : `<details class="fold"${view.phopen ? ' open' : ''}><summary>전체 ${todays.length}개 반 보기</summary>${todays.map(card).join('')}</details>`) : '<p class="empty">이 날은 수업 반이 없습니다.</p>'}
+    <p class="phgo">${top.includes('data-page="msg"') ? '' : '<button type="button" data-page="msg">💬 문자 보내기</button>'}<button type="button" data-page="cal">📅 일정·공지</button></p>
+    ${top}
     <details class="fold phmore"><summary>성적·분기·전체 반 보기</summary>${rest}</details>
     ${installed ? '' : '<p class="hint">📱 브라우저 메뉴의 [홈 화면에 추가]를 누르면 앱처럼 쓸 수 있습니다.</p>'}</div>`;
 }
@@ -573,13 +579,14 @@ function viewHome() {
   const prem = cls.filter(premium).length, rare = cls.filter(folded).length;
   const now = cls.filter(c => c.active);
   const tt = teacher && ttMonths().some(m => m.teachers[teacher]) ? `<button data-mytt="${esc(teacher)}">🗓 내 시간표 보기</button>` : '';
-  const tools = `<p class="others">${tt}${prem ? `<button data-quarter="premium:">⭐ 프리미엄관 ${prem}개 반</button>` : ''}<button data-page="msg">💬 문자 보내기</button>${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button>${rare ? '<button data-quarter="fold:">중대기·단과</button>' : ''}</p>`;
+  const tools = `<p class="others">${tt}${prem ? `<button data-quarter="premium:">⭐ 프리미엄관 ${prem}개 반</button>` : ''}${cls.some(c => /단과/.test(c.name)) ? '<button data-danga="1">📘 단과 문자</button>' : ''}<button data-page="cho">초등모의고사</button><button data-page="jung">중등모의고사</button>${rare ? '<button data-quarter="fold:">중대기·단과</button>' : ''}</p>`;
   if (isPhone()) return phoneHome(cls, `${tools}<h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
     <h3 class="hsec">지난 분기</h3><div class="qrow small">${homeQuarter(cls, 'gs', 2, 1, false)}${homeQuarter(cls, 'fit', 3, 1, false)}${homePL(cls, false)}</div>
     <h3 class="hsec">지금 ${teacher ? '내 ' : ''}반 <small>${now.length}개</small></h3>${homeDays(now)}${typeof histTeacherHtml === 'function' ? histTeacherHtml(db, teacher) : ''}`);
-  return `<div class="home wide"><div class="hhead"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>${tools}</div>
-    ${typeof homeTop === 'function' ? homeTop() : ''}<h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
-    <h3 class="hsec">지난 분기 <small>그때 반 이름으로 · 더 지난 분기는 반 화면의 ◀ 이전 분기</small></h3><div class="qrow small">${homeQuarter(cls, 'gs', 2, 1, false)}${homeQuarter(cls, 'fit', 3, 1, false)}${homePL(cls, false)}</div>
+  const top = typeof homeTop === 'function' ? homeTop() : '';
+  return `<div class="home wide"><div class="hhead"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>${top.includes('data-page="msg"') ? tools : tools.replace('<p class="others">', '<p class="others"><button data-page="msg">💬 문자 보내기</button>')}</div>
+    ${top}<h3 class="hsec">이번 분기</h3><div class="qrow big">${homeQuarter(cls, 'gs', 2, 2, true)}${homeQuarter(cls, 'fit', 3, 2, true)}${homePL(cls, true)}</div>
+    <details class="fold pastq"><summary>지난 분기 <small>그때 반 이름으로 · 더 지난 분기는 반 화면의 ◀ 이전 분기</small></summary><div class="qrow small">${homeQuarter(cls, 'gs', 2, 1, false)}${homeQuarter(cls, 'fit', 3, 1, false)}${homePL(cls, false)}</div></details>
     <h3 class="hsec">지금 ${teacher ? '내 ' : ''}반 <small>수업 요일별 · ${now.length}개 반 · 누르면 반 화면</small></h3>${homeDays(now)}
     ${typeof histTeacherHtml === 'function' ? histTeacherHtml(db, teacher) : ''}</div>`;
 }
@@ -649,22 +656,21 @@ function checkPast(units) {
     const cells = kinds.map(k => {
       if (!t.kinds.includes(k)) return '<td></td>';
       const list = u.exams.filter(e => e.kind === k && scored(e));
-      if (!list.length) return '<td class="none">✏️ 입력하기 ›</td>';
+      if (!list.length) return '<td class="none"><span class="st">아직</span></td>';
       const part = u.room && list.some(e => scored(e) < u.room);
-      return `<td class="${part ? 'part' : 'done'}">${list.length}회${part ? ' · ✏️ 빈칸 입력 ›' : ' ✓'}</td>`;
+      return `<td class="${part ? 'part' : 'done'}"><span class="st">${part ? '빈칸' : '✓'} ${list.length}회</span></td>`;
     }).join('');
     return `<tr data-cls="${esc(u.rep.key)}"><td>${esc(u.names.join(' · '))}${u.now ? `<br><small>지금 ${esc(classLabel(u.now))}</small>` : ''}</td><td>${t.group}</td><td>${esc(u.then.join(', '))}</td><td>${termShort(view.sel, selMonths())}</td>${cells}</tr>`;
   });
   return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} ${termShort(view.sel, selMonths())} 분기 입력 확인</h2>
     <p class="hint">그 분기 반 이름·담임으로 보입니다. 줄을 누르면 그 반(지금 이어지는 반)의 그 분기 점수로 갑니다.</p>
-    ${rows.length ? `<table class="list check"><tr><th>반(그때)</th><th>구분</th><th>담임(그때)</th><th>분기</th>${kinds.map(k => `<th>${KINDS[k].label}</th>`).join('')}</tr>${rows.join('')}</table>` : '<p class="empty">이 분기에 반이 없습니다.</p>'}`;
+    ${rows.length ? `<table class="list check input"><tr><th>반(그때)</th><th>구분</th><th>담임(그때)</th><th>분기</th>${kinds.map(k => `<th>${KINDS[k].label}</th>`).join('')}</tr>${rows.join('')}</table>` : '<p class="empty">이 분기에 반이 없습니다.</p>'}`;
 }
 
 function viewClass() {
   if (pastSel()) return viewPast();
   const cls = narrow(classList().filter(c => nowClass(c) || (view.term && c.key === view.cls)).filter(c => !view.prog || (view.prog === 'premium' ? premium(c) : progOf(c) === view.prog)), !view.prog);
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
-  if (!view.cls && limited() && cls.length) view.cls = cls[0].key;
   const group = {};
   cls.forEach(c => { group[c.key] = trackOf(db, c).group; });
   const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${otherBasic(c)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`;
@@ -674,9 +680,33 @@ function viewClass() {
       const mine = cls.filter(c => group[c.key] === g && !folded(c));
       return mine.length ? `<h3>${g === '단과·개별·PL' ? '개별·PL' : g === '프리미엄관' ? '⭐ 프리미엄관 <small>3개월 분기</small>' : g}</h3>` + mine.filter(c => !solo(c)).map(btn).join('') + byTeacher(mine.filter(solo), btn) : '';
     }).join('')) + foldList(cls.filter(folded), btn)) || '<p class="empty">없음</p>';
-  return `${pickedBar()}<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : canCheck() ? checkPage(cls.filter(c => c.active)) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
+  return `${pickedBar()}<div class="cols"><aside>${left}</aside><section>${view.cls ? classPage(db.classes[view.cls]) : (teacher || limited()) ? todayPage(cls.filter(c => c.active)) : canCheck() ? checkPage(cls.filter(c => c.active)) : '<h2>반별 성적</h2><p class="empty">왼쪽에서 반을 고르세요.</p>'}</section></div>`;
 }
 
+/* 선생님 담임반 첫 화면: 오늘 수업 (2026-12-26 시험) */
+function todayPage(cls) {
+  const W = '일월화수목금토', now = new Date(today() + 'T00:00:00');
+  const off = d => offNote(d);
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const on = d => off(iso(d)) ? [] : cls.filter(c => daysOf(c.key).includes(W[d.getDay()]));
+  const tm = (c, d) => ((window.TIMETABLE && TIMETABLE.classes[c.key]) || {})[W[d.getDay()]] || '';
+  const card = (c, d) => {
+    const months = trackOf(db, c).months;
+    let bl = 0;
+    if (months) { const cur = termInfo(termDay(), months).key; bl = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && termInfo(e.date, months).key === cur && examInClass(db, e, c.key)).reduce((n, e) => n + blanks(e), 0); }
+    const t = tm(c, d);
+    return `<div class="tdcard"><button class="tdmain" data-cls="${esc(c.key)}"><time>${esc(t.split('~')[0] || '-')}</time><span><b>${esc(classLabel(c))}</b><small>${esc(t)}${t ? ' · ' : ''}${countIn(c.key)}명 · 담임 ${esc(c.teacher)}</small>${bl ? `<em>△ 점수 빈칸 ${bl}</em>` : ''}</span></button><p class="tdgo"><button data-page="att" data-att="${esc(c.key)}">✅ 출석</button><button data-tomsg="${esc(c.key)}">💬 문자</button></p></div>`;
+  };
+  const mins = t => t ? ttMinutes(t.split('~')[0]) : 9999;
+  const block = d => on(d).sort((a, b) => mins(tm(a, d)) - mins(tm(b, d))).map(c => card(c, d)).join('');
+  const label = d => `${d.getMonth() + 1}/${d.getDate()} (${W[d.getDay()]})`;
+  let next = null;
+  for (let i = 1; i <= 10 && !next; i++) { const d = new Date(now); d.setDate(d.getDate() + i); if (on(d).length) next = d; }
+  const t = on(now).length, o = off(today());
+  return `<h2>오늘 수업 <small>${label(now)}</small></h2>
+    ${t ? block(now) : `<p class="tdnone">${o ? esc(o) : '오늘은 수업이 없어요'}</p>`}
+    ${next ? `<h3 class="tdnext">다음 수업 · ${label(next)}</h3>${block(next)}` : ''}`;
+}
 /* 이번 분기에 무엇을 넣었는지 한눈에 */
 function checkPage(cls) {
   const kinds = ['nm', 'hl', 'bg'];
@@ -694,15 +724,15 @@ function checkPage(cls) {
     const cells = kinds.map(k => {
       if (!t.kinds.includes(k)) return '<td></td>';
       const list = db.exams.filter(e => e.kind === k && examInClass(db, e, c.key) && termInfo(e.date, t.months).key === term && scored(e));
-      if (!list.length) return '<td class="none">✏️ 입력하기 ›</td>';
+      if (!list.length) return '<td class="none"><span class="st">아직</span></td>';
       const part = list.some(e => scored(e) < room);
-      return `<td class="${part ? 'part' : 'done'}">${list.length}회${part ? ' · ✏️ 빈칸 입력 ›' : ' ✓'}</td>`;
+      return `<td class="${part ? 'part' : 'done'}"><span class="st">${part ? '빈칸' : '✓'} ${list.length}회</span></td>`;
     }).join('');
     rows.push(`<tr data-cls="${esc(c.key)}"><td>${esc(classLabel(c))}${daysTag(c.key)}</td>${now === '전체' ? `<td>${g}</td>` : ''}<td>${esc(c.teacher)}</td><td>${view.sel ? termShort(view.sel, t.months) : termInfo(termDay(), t.months).label.replace(/^\d{4}년 /, '')}</td>${cells}</tr>`);
   }));
   return `<h2>${teacher ? esc(teacher) + ' 선생님' : '전체'} ${view.sel && view.sel !== termInfo(termDay(), view.prog === 'fit' ? 3 : 2).key ? termShort(view.sel, view.prog === 'fit' ? 3 : 2) : '이번'} 분기 입력 확인</h2>
-    <p class="hint">줄을 누르면 그 반으로 갑니다. GS 는 두 달, FIT 은 석 달 단위입니다.</p>
-    ${tabs}${rows.length ? `<table class="list check"><tr><th>반</th>${now === '전체' ? '<th>구분</th>' : ''}<th>담임</th><th>분기</th>${kinds.map(k => `<th>${KINDS[k].label}</th>`).join('')}</tr>${rows.join('')}</table>` : '<p class="empty">분기별로 입력하는 반이 없습니다.</p>'}`;
+    <p class="hint">줄을 누르면 그 반으로 갑니다. <b>✓</b> 다 넣음 · <b>빈칸</b> 안 넣은 학생 있음 · <b>아직</b> 시험 입력 없음 (GS 두 달, FIT 석 달)</p>
+    ${tabs}${rows.length ? `<table class="list check input"><tr><th>반</th>${now === '전체' ? '<th>구분</th>' : ''}<th>담임</th><th>분기</th>${kinds.map(k => `<th>${KINDS[k].label}</th>`).join('')}</tr>${rows.join('')}</table>` : '<p class="empty">분기별로 입력하는 반이 없습니다.</p>'}`;
 }
 
 const TABS = [['all', '같이 보기', ['nm', 'hl', 'bg']], ['nm', '누적모의고사(일일테스트)', ['nm']], ['hl', '학력평가·분기고사', ['hl', 'bg']]];
@@ -1220,6 +1250,7 @@ document.addEventListener('click', ev => {
     view = { ...view, page: d.page, exam: null, student: null, pop: prev === 'hub' || d.hub !== undefined }; notes = [];
     if (d.page === 'cls' && t.closest('#nav')) Object.assign(view, { prog: '', sel: '', term: '' });   // 위 [담임반] 탭은 늘 이번 분기
     if (d.page === 'paper' && d.hub !== undefined) view.ps = 'range';   // 메뉴에서 열면 항상 시험범위 화면부터
+    if (d.page === 'att' && d.att) view.cls = d.att;
     if (d.page === 'att' && view.cls) view.acls = view.cls;
     else if (prev === 'att' && ['cls', 'grow', 'card'].includes(d.page) && view.acls) view.cls = view.acls;
   }
@@ -1509,6 +1540,8 @@ document.addEventListener('click', ev => {
     const m = document.createElement('div');
     m.id = 'sidemenu';
     m.innerHTML = sideItems().map(([k, ic, name], i) => `<button data-page="${k}" data-hub="1" class="${view.page === k ? 'on' : ''}" style="animation-delay:${i * 60}ms"><span class="bub">${ic}</span><small>${name}</small></button>`).join('');
+    /* 실장: 맨 아래 줄의 계정·자료 단추를 여기로(cloud.js 가 채운다) */
+    (window.ADMIN_ITEMS || []).forEach(([ic, name, run]) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<span class="bub">${ic}</span><small>${typeof name === 'function' ? name() : name}</small>`; b.onclick = run; m.appendChild(b); });
     document.body.appendChild(m);
     const r = t.getBoundingClientRect(), w = m.offsetWidth;
     m.style.top = (r.bottom + 8) + 'px';
