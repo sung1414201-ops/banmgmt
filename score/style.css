@@ -1347,3 +1347,21 @@ details.mjbrief { margin-top: 8px; } details.mjbrief > summary { cursor: pointer
 .check.input .none .st { background: #eef0f3; color: #6b7480; }
 @media (max-width: 600px) { #app table.check.input tr > *:nth-last-child(4) { display: none; } #app table.check.input th, #app table.check.input td { padding: 8px 5px; font-size: 12px; white-space: normal; } .check.input .st { padding: 2px 6px; white-space: nowrap; } }
 #sidemenu { flex-wrap: wrap; justify-content: center; max-width: min(340px, calc(100vw - 16px)); }
+
+/* 2026-12-25 폰 정리 2 */
+.allin { display: block; width: 100%; min-height: 44px; margin: 6px 0; font-weight: 700; }
+.allin small { font-weight: 400; margin-left: 6px; color: #6b7686; }
+.dfold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 40px; cursor: pointer; }
+@media (max-width: 760px) {
+  #app .pickbar.big, #app .pickbar.xl { position: static; }
+  .subbar { flex-wrap: nowrap; overflow-x: auto; gap: 4px; }
+  #app .subbar button { padding: 6px 9px; white-space: nowrap; flex: none; font-size: 13.5px; }
+}
+@media (max-width: 600px) {
+  #app table.check.board, #app table.check.board tbody, #app table.check.board tr, #app table.check.board td { display: block; width: auto; }
+  #app table.check.board { border: 0; background: none; }
+  #app table.check.board tr:first-child { display: none; }
+  #app table.check.board tr { border: 1px solid #dfe5ec; border-radius: 12px; margin: 0 0 10px; padding: 8px 12px; background: #fff; }
+  #app table.check.board td { border: 0; padding: 5px 0; }
+  .board td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 700; color: #1968b3; }
+}

@@ -89,20 +89,22 @@ function viewCheck() {
   const count = t => checkMisses((days[yday] || {})[t]).length + olderOf(t).reduce((n, x) => n + x.list.length, 0);
   names.sort((a, b) => count(b) - count(a) || a.localeCompare(b, 'ko'));
 
+  const oneDay = x => `<div class="ck"><b>${md2(x.d)}</b> <small>${esc(x.list.join(', '))}</small></div>`;
+  const oldList = old => !old.length ? '-' : old.slice(0, 3).map(oneDay).join('') + (old.length > 3 ? `<details class="fold"><summary>${old.length - 3}일 더 보기</summary>${old.slice(3).map(oneDay).join('')}</details>` : '');
   const rows = names.map(t => {
     const old = olderOf(t);
     const oldest = old.length ? Math.round((Date.parse(now) - Date.parse(old[old.length - 1].d)) / 864e5) : 0;
     return `<tr><td><b>${esc(t)}</b>${old.length ? `<br><em class="b guess">${oldest}일 전 것도 안 함</em>` : ''}</td>
-      <td>${days[yday] ? checkCell(days[yday][t], false) : '<small class="empty">보기 전</small>'}</td>
-      <td>${checkCell((days[now] || {})[t], true)}</td>
-      <td>${old.map(x => `<div class="ck"><b>${md2(x.d)}</b> <small>${esc(x.list.join(', '))}</small></div>`).join('') || '-'}</td></tr>`;
+      <td data-l="어제 ${md2(yday)}">${days[yday] ? checkCell(days[yday][t], false) : '<small class="empty">보기 전</small>'}</td>
+      <td data-l="오늘 ${md2(now)}">${checkCell((days[now] || {})[t], true)}</td>
+      <td data-l="그 전 누락">${oldList(old)}</td></tr>`;
   }).join('');
 
   return `${ckBar}<h2>관리 <small>확인만 · 실장·간부에게만 보임</small></h2>${typeof usageHtml === 'function' ? usageHtml() : ''}
     ${(window.REPORTED || {}).at ? '' : '<p class="hint"><b>업무보고를 아직 모으지 않았습니다.</b> 밤 루틴(평일 21:50~22:30) 뒤에 채워집니다.</p>'}
     <p class="hint">업무보고 모은 때: <b>${esc((window.REPORTED || {}).at || '없음')}</b> · 매쏠로지 가져온 때: <b>${esc(db.mfAt || '없음')}</b><br>
       문자는 이 사이트에서 [복사]·[카카오 발송]을 누른 기록 기준입니다. 성적과 문자는 담임 앞으로 셉니다.</p>
-    <table class="list check"><tr><th>선생님</th><th>어제 ${md2(yday)}</th><th>오늘 ${md2(now)}</th><th>그 전 누락 <small>${md2(CHECK_FROM)}부터</small></th></tr>
+    <table class="list check board"><tr><th>선생님</th><th>어제 ${md2(yday)}</th><th>오늘 ${md2(now)}</th><th>그 전 누락 <small>${md2(CHECK_FROM)}부터</small></th></tr>
     ${rows || '<tr><td colspan="4">볼 기록이 없습니다.</td></tr>'}</table>${checkNotice()}${typeof todoDoneLog === 'function' ? todoDoneLog() : ''}`;
 }
 

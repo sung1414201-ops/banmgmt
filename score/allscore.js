@@ -140,7 +140,7 @@ function viewAllScores() {
 
 document.addEventListener('click', ev => {
   /* 관리 화면 위쪽 '현황 / 전체 성적' 탭: 2026-12-17 개편 때 추가된 버튼인데 누름 처리가 빠져 있었다(검수 중 발견) */
-  const ck = ev.target.closest('[data-ck]');
+  const ck = ev.target.closest('button[data-ck]');   // 종합관리 반 카드(data-ck)는 탭이 아니다
   if (ck) { view.ck = ck.dataset.ck; render(); return; }
   const tab = ev.target.closest('[data-astab]');
   if (tab) { view.asTab = tab.dataset.astab; view.pop = true; render(); return; }

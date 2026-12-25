@@ -84,7 +84,7 @@ function classCalendar(c, t) {
     const cls = ['cd', num ? 'has' : '', d === today() ? 'today' : '', d === view.cday ? 'on' : '', model.lessons.includes(d) ? 'rec' : '', tags.includes('휴강') ? 'off' : ''].filter(Boolean).join(' ');
     cells += `<button class="${cls}" data-cday="${d}"><b>${n}</b>${num ? `<small>${num}회</small>` : ''}${tags.map(x => `<em>${esc(x)}</em>`).join('')}</button>`;
   }
-  const open = view.calClosed !== c.key;
+  const open = typeof isPhone === 'function' && isPhone() ? view.calOpen === c.key : view.calClosed !== c.key;
   return `<details class="fold ccal" data-fold="cal"${open ? ' open' : ''}><summary>📅 진도 달력 <small>총 ${model.total}회</small></summary>
     <div class="calwrap"><div class="calbox">
       <p class="calnav"><button data-calm="${months[i - 1] || ''}"${i ? '' : ' disabled'}>◀</button><b>${y}년 ${m}월</b><button data-calm="${months[i + 1] || ''}"${i < months.length - 1 ? '' : ' disabled'}>▶</button></p>
@@ -240,7 +240,7 @@ addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.getEleme
 document.addEventListener('toggle', ev => {
   const box = ev.target;
   if (!box.dataset || !box.dataset.fold) return;
-  if (box.dataset.fold === 'cal') view.calClosed = box.open ? null : view.cls;
+  if (box.dataset.fold === 'cal') { view.calClosed = box.open ? null : view.cls; view.calOpen = box.open ? view.cls : null; }
   else (view.cfold = view.cfold || {})[box.dataset.fold] = box.open;
 }, true);
 /* 반 설정을 고치면 창 안의 값도 새로 그린다 */

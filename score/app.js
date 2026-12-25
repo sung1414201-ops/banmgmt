@@ -79,7 +79,7 @@ const sideItems = () => SIDE.filter(([k]) => k === 'check' ? canCheck() : ['mf',
 function subBar() {
   const p = view.page, mk = list => `<p class="subbar">${list.map(([k, v]) => `<button data-page="${k}" class="${p === k ? 'on' : ''}">${v}</button>`).join('')}</p>`;
   if (['cls', 'grow', 'card', 'att', 'msg'].includes(p) && !(window.ME && ROLE_PAGES[window.ME])) {   // 내 반: 성적·성적표·리포트·출석부·문자(반이 골라져 있으면 그 반 문자)
-    const bar = mk([['cls', '성적·기록'], ['msg', '💬 문자'], ['att', '출석부'], ['card', '성적표'], ['grow', '🎯 학생 리포트']]);
+    const bar = mk([['cls', '성적·기록'], ['msg', '💬 문자'], ['att', '출석부'], ['card', '성적표'], ['grow', '🎯 리포트']]);
     return view.cls && p !== 'msg' ? bar.replace('data-page="msg"', `data-tomsg="${esc(view.cls)}"`) : bar;
   }
   if (['cho', 'jung'].includes(p)) return mk([['cho', '초등모의'], ['jung', '중등모의']]);
@@ -507,6 +507,7 @@ function phoneHome(cls, rest) {
     return `<div class="phcard"><div class="phtop"><div><b>${esc(classLabel(c))}</b><small>${[at(c), teacher ? '' : c.teacher, kids.length + '명', n ? '문자 ' + n + '/' + all : ''].filter(Boolean).map(esc).join(' · ')}</small></div>
       <button type="button" class="primary" data-phmsg="${esc(c.key)}">문자·과제</button></div>
       <details class="phatt" data-phopen="${esc(c.key)}"${(view.phopen ? view.phopen === c.key : teacher && todays[0] === c) ? ' open' : ''}><summary>출석 체크 <small>${marks.filter(Boolean).length}/${kids.length}${marks.includes('x') ? ' · 결석 ' + marks.filter(m => m === 'x').length : ''}</small></summary>
+      ${kids.length && !ahead && marks.some(m => !m) ? `<button type="button" class="allin" data-phk="${esc(c.key)}@@*@@o">✅ 모두 출석 <small>결석만 따로 누르세요</small></button>` : ''}
       ${kids.map((s, i) => `<p>${phName(c.key, s.id)}<span class="kmk">${mk(s, 'o', marks[i], '출석')}${mk(s, 'x', marks[i], '결석')}</span></p>`).join('')}</details></div>`;
   };
   const top = typeof homeTop === 'function' ? homeTop() : '';
@@ -546,7 +547,8 @@ document.addEventListener('click', ev => {
     ev.preventDefault();
     const [k, sid, v] = t.dataset.phk.split('@@');
     view.phopen = k;
-    attSet(k, phDate(), sid, attMarkOf(k, sid, phDate()) === v ? null : v);
+    if (sid === '*') membersOf(k).forEach(s => { if (!attMarkOf(k, s.id, phDate())) attSet(k, phDate(), s.id, 'o'); });   // 모두 출석: 아직 안 누른 학생만
+    else attSet(k, phDate(), sid, attMarkOf(k, sid, phDate()) === v ? null : v);
     save();
     const y = window.scrollY; render(); window.scrollTo(0, y);
     return;

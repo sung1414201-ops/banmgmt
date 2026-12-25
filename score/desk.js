@@ -92,10 +92,22 @@ function deskClass(c, day) {
     body = `${deskLessons(c, null, 2)}<div class="dnames">${rows.map(r => `<span>${who(r.s)}</span>`).join('')}</div>
       ${some.length ? `<table class="dtab"><tbody>${some.map(r => `<tr><td class="nm">${who(r.s)}</td><td>${r.x}</td></tr>`).join('')}</tbody></table>` : ''}`;
   }
+  if (typeof isPhone === 'function' && isPhone()) {
+    const abs = room.filter(s => attMarkOf(c.key, s.id, deskDate()) === 'x').length;
+    return `<section class="dcls" data-ck="${esc(c.key)}"><details class="dfold"${(view.dopen || {})[c.key] ? ' open' : ''}><summary><span class="dtime">${esc(t || '시간 미정')}</span><span class="dk k-${kind}">${kind}</span><b class="dname">${esc(classLabel(c))}</b><small>${room.length}명</small>${abs ? `<span class="dabs">결석 ${abs}</span>` : ''}</summary>
+      <header><span>${deskTeach(c)}</span><span>${esc(daysOf(c.key))}</span><button type="button" data-dprint="${esc(c.key)}">🖨 분기 출석 인쇄</button></header>
+      ${body}</details></section>`;
+  }
   return `<section class="dcls" data-ck="${esc(c.key)}"><header><span class="dtime">${esc(t || '시간 미정')}</span><span class="dk k-${kind}">${kind}</span><b class="dname">${esc(classLabel(c))}</b>
       <span>${deskTeach(c)}</span><span>${room.length}명 · ${esc(daysOf(c.key))}</span><button type="button" data-dprint="${esc(c.key)}">🖨 분기 출석 인쇄</button></header>
     ${body}</section>`;
 }
+document.addEventListener('toggle', ev => {
+  const d = ev.target;
+  if (!d.classList || !d.classList.contains('dfold')) return;
+  view.dopen = view.dopen || {};
+  view.dopen[d.closest('[data-ck]').dataset.ck] = d.open;
+}, true);
 function deskDayList() {
   const day = deskDay(), list = deskOwn().filter(deskByT).filter(c => day === '전체' || (day === '미정' ? !daysOf(c.key) : daysOf(c.key).includes(day)))
     .sort((a, b) => deskMin(deskTime(a, day)) - deskMin(deskTime(b, day)) || classLabel(a).localeCompare(classLabel(b), 'ko'));
