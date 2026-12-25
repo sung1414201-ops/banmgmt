@@ -188,7 +188,7 @@ function applyExam(d) {
   const id = d.id, list = STATE.db.exams, i = list.findIndex(e => e.id === id);
   if (d.deleted) {
     if (i >= 0 && SENT[id] && !same(plainExam(list[i]), SENT[id]) && typeof showClash === 'function')
-      showClash('입력하던 시험이 삭제되었습니다. 방금 친 내용은 저장되지 않았습니다. 실장에게 알려 주세요.', true);
+      showClash('입력하던 시험이 삭제되었습니다. 방금 친 내용은 저장되지 않았습니다.', true);
     delete SENT[id];
     if (i < 0) return false;
     list.splice(i, 1);
@@ -688,7 +688,7 @@ function cloudLogin(msg = loginNote) {
     <input id="lcode" type="password" placeholder="코드" autocomplete="current-password" required>
     <label class="hint"><input type="checkbox" id="lkeep"> 이 컴퓨터에 이름·코드 저장 (본인 컴퓨터만)</label>
     <button class="primary">로그인</button></form>
-    ${msg ? `<p class="hint warnline">${msg}</p>` : ''}<p class="hint"><button id="signin">실장 · Google 로그인</button></p>`);
+    ${msg ? `<p class="hint warnline">${msg}</p>` : ''}<p class="hint"><button id="signin">Google 로그인</button></p>`);
   document.getElementById('signin').onclick = () => (localStorage.setItem(USED, Date.now()), FB.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
     .catch(e => cloudLogin('로그인하지 못했습니다 (' + (e.code || '') + ')')));
   const keep = document.getElementById('lkeep');
@@ -726,7 +726,7 @@ async function cloudStart() {
     used();
     if (isTeacherUser(user)) {
       const who = await FB.store.collection('scoreUsers').doc(user.uid).get();
-      if (!who.exists) { await cacheClear(); loginNote = '지금은 사용할 수 없는 코드입니다. 실장에게 문의해 주세요.'; await FB.auth.signOut(); return; }
+      if (!who.exists) { await cacheClear(); loginNote = '지금은 사용할 수 없는 코드입니다.'; await FB.auth.signOut(); return; }
       window.ME = who.data().name;
       FB.col = 'score';
     } else FB.col = await ownerPlace();
@@ -772,7 +772,7 @@ async function cloudStart() {
     else gate('<p>저장된 내용을 읽지 못했습니다.</p><button class="primary" onclick="location.reload()">다시 시도</button>');
     return;
   }
-  if (!STATE.data && window.ME) { gate('<p>아직 준비 중입니다. 실장에게 알려 주세요.</p>'); return; }
+  if (!STATE.data && window.ME) { gate('<p>아직 준비 중입니다.</p>'); return; }
   if (!STATE.data) {
     gate('<p>처음이시네요. <b>성적사이트_데이터.json</b> 파일을 골라 주세요.</p><input type="file" accept=".json" data-datafile>');
     return;

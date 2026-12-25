@@ -422,7 +422,7 @@ function showMyTimetable(who) {
     const m = ms[at] || {}, src = myTimetableImage(who, at);
     box.innerHTML = `<div class="ttbox"><p class="tthead"><b>🗓 ${esc(who)} 선생님 시간표</b><button data-ttclose="1">닫기 ✕</button></p>
       <p class="ttnav"><button data-ttgo="-1"${at <= 0 ? ' disabled' : ''} aria-label="이전 달">◀</button><b>${esc(m.label || '')}${m.draft && m.key > today().slice(0, 7) ? ' <small>예정 · 수정 중</small>' : ''}</b><button data-ttgo="1"${at >= ms.length - 1 ? ' disabled' : ''} aria-label="다음 달">▶</button></p>
-      ${src ? `<img src="${src}" alt="${esc(who)} 선생님 시간표" draggable="false">` : '<p class="empty">이 달 시간표에 이 선생님 수업이 없습니다.</p>'}<small>파란 칸 = 담임 반 · 베이지 칸 = 다른 반에 들어가는 수업. 고치려면 실장님께 말씀해 주세요.</small></div>`;
+      ${src ? `<img src="${src}" alt="${esc(who)} 선생님 시간표" draggable="false">` : '<p class="empty">이 달 시간표에 이 선생님 수업이 없습니다.</p>'}<small>파란 칸 = 담임 반 · 베이지 칸 = 다른 반에 들어가는 수업.</small></div>`;
   };
   draw();
   box.addEventListener('click', e => {
@@ -977,7 +977,7 @@ function viewEntry() {
     <tr class="foot"><td colspan="${e.cls ? 2 : 1}">${e.cls ? '반' : '학년'} 평균</td>${e.subjects.map((_, i) => `<td class="avg" data-i="${i}"></td>`).join('')}<td colspan="3" class="n"></td></tr></table>
     ${pickBar()}
     <details class="fold"><summary>${window.ME ? '공지사항' : '학생 추가 · 공지사항'}</summary>
-    ${window.ME ? '<p class="hint">명단에 없는 학생은 실장에게 알려 주세요.</p>' : '<p><input id="newstu" placeholder="명단에 없는 학생: 이름+학년숫자 (예: 홍길동8)" class="range"> <button data-addstu>학생 추가</button></p>'}
+    ${window.ME ? '' : '<p><input id="newstu" placeholder="명단에 없는 학생: 이름+학년숫자 (예: 홍길동8)" class="range"> <button data-addstu>학생 추가</button></p>'}
     <h3>공지사항 ${e.kind === 'hl' || e.kind === 'bg' ? '' : '(비우면 표시 안 함)'}</h3>
     <textarea id="notice" rows="4">${esc(notice)}</textarea></details>
     <p><button data-xlsx>엑셀 저장</button> ${!window.ME || !scored(e) ? '<button class="danger" data-delexam>시험 삭제</button>' : ''}</p>`;

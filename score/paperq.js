@@ -90,7 +90,7 @@ async function pqUpload(data) {
 const pqOwnerRow = () => window.ME ? '' : `<p class="hint">${PQ ? `시험지 자료 ${esc(PQ.made)} · ${PQ.list.length}종` : ''} · 새 시험지 자료 올리기 <input type="file" accept=".json" data-paperfile></p>`;
 function pqEmpty() {
   pqLoad();
-  if (pqState === 'none') return `<p class="empty">${window.ME ? '시험지 자료가 아직 없습니다. 실장에게 알려 주세요.' : '<b>데이터파일 \\ 성적사이트_시험지.json</b> 파일을 한 번 올려 주세요.'}</p>${pqOwnerRow()}`;
+  if (pqState === 'none') return `<p class="empty">${window.ME ? '시험지 자료가 아직 없습니다.' : '<b>데이터파일 \\ 성적사이트_시험지.json</b> 파일을 한 번 올려 주세요.'}</p>${pqOwnerRow()}`;
   return pqState === 'error' ? '<p class="empty">시험지 자료를 읽지 못했습니다. 새로고침해 주세요.</p>' : '<p class="empty">불러오는 중…</p>';
 }
 

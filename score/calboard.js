@@ -76,7 +76,7 @@ function viewCal() {
     <p class="tabs calpick">${[['e', '중학교 시험'], ['s', '중학교 학사일정']].map(([k, v]) => `<label><input type="checkbox" data-cshow="${k}" ${pref[k] ? 'checked' : ''}> ${v}</label>`).join('')}
       <span class="calnav"><button data-calmove="-1">◀</button> <b>${ym.slice(0, 4)}년 ${+ym.slice(5)}월</b> <button data-calmove="1">▶</button> <button data-calmove="0">오늘</button></span></p>
     <div class="calgrid">${'일월화수목금토'.split('').map(w => `<div class="calhead">${w}</div>`).join('')}${cells.join('')}</div>
-    <p class="hint">날짜를 누르면 그날 일정이 아래에 나오고, 다시 누르면 닫힙니다. 학력평가·분기고사 글자를 누르면 시험범위로 갑니다. 일정은 실장님이 월간 일정표를 받을 때 갱신합니다.</p>
+    <p class="hint">날짜를 누르면 그날 일정이 아래에 나오고, 다시 누르면 닫힙니다. 학력평가·분기고사 글자를 누르면 시험범위로 갑니다.</p>
     ${pick ? `<h3>${md(pick)} (${'일월화수목금토'[new Date(pick + 'T00:00:00Z').getUTCDay()]}) 일정</h3>${list || '<p class="empty">이 날은 일정이 없습니다.</p>'}` : '<p class="empty">날짜를 누르면 그날 일정이 여기에 나옵니다.</p>'}
     <p><button data-clist="1" class="cfold">이 달 일정 목록 ${pref.list ? '접기 ▴' : '펴기 ▾'}</button></p>${pref.list ? calMonthList(every, ym, dim) : ''}
     ${calSchoolTable(ym)}`;
