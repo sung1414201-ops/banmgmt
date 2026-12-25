@@ -100,7 +100,7 @@ function viewCheck() {
       <td data-l="그 전 누락">${oldList(old)}</td></tr>`;
   }).join('');
 
-  return `${ckBar}<h2>관리 <small>확인만 · 실장·간부에게만 보임</small></h2>${typeof usageHtml === 'function' ? usageHtml() : ''}
+  return `${ckBar}<h2>관리</h2>${typeof usageHtml === 'function' ? usageHtml() : ''}
     ${(window.REPORTED || {}).at ? '' : '<p class="hint"><b>업무보고를 아직 모으지 않았습니다.</b> 밤 루틴(평일 21:50~22:30) 뒤에 채워집니다.</p>'}
     <p class="hint">업무보고 모은 때: <b>${esc((window.REPORTED || {}).at || '없음')}</b> · 매쏠로지 가져온 때: <b>${esc(db.mfAt || '없음')}</b><br>
       문자는 이 사이트에서 [복사]·[카카오 발송]을 누른 기록 기준입니다. 성적과 문자는 담임 앞으로 셉니다.</p>

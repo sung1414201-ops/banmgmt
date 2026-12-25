@@ -625,7 +625,7 @@ function noticeTop() {
   const val = (k, fallback) => view['n' + k] !== undefined ? view['n' + k] : kept[k] || fallback;
   const week = new Date(Date.parse(today()) + 6 * 864e5).toISOString().slice(0, 10);
   const state = n ? `켜짐 · ${day(n.from)} ~ ${day(n.to)}` : kept.on && kept.from > today() ? `${day(kept.from)} 부터 켜집니다` : '꺼짐';
-  return `<details class="fold" id="ntcfold"${view.nopen ? ' open' : ''}><summary>📢 공지문자 <small>실장만 · ${state}</small></summary>
+  return `<details class="fold" id="ntcfold"${view.nopen ? ' open' : ''}><summary>📢 공지문자 <small>${state}</small></summary>
     <textarea id="ntext" rows="6" placeholder="선생님들이 문자에 함께 보낼 공지 글">${esc(val('text', ''))}</textarea>
     <p><label>기간 <input type="date" id="nfrom" value="${val('from', today())}"></label> ~ <input type="date" id="nto" value="${val('to', week)}"></p>
     <p><button class="primary" data-ntc="on">${kept.on ? '고친 내용 저장' : '켜기'}</button> ${kept.on ? '<button data-ntc="off">끄기</button>' : ''}</p>

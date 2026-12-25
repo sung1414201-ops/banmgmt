@@ -187,7 +187,7 @@ function cardSettings(e) {
   const c = commonOf(ym);
   const day = (k, label) => `<label>${label} <input type="date" data-cset="${k}" value="${c[k] || ''}"></label>`;
   const sample = e && e.date.slice(0, 7) === ym ? (e.notice == null ? commonNotice(e) : e.notice) : '';
-  return `<details class="fold"${view.csetOpen ? ' open' : ''} data-csetbox><summary>안내 문구 일정 설정 <small>실장만 보입니다</small></summary>
+  return `<details class="fold"${view.csetOpen ? ' open' : ''} data-csetbox><summary>안내 문구 일정 설정</summary>
     <p><label>어느 달 시험 <input type="month" id="cym" value="${ym}"></label></p>
     <p>학력평가 클리닉 ${day('cFrom', '시작')} ${day('cTo', '끝')}</p>
     <p>다음 분기고사 ${day('bFrom', '시작')} ${day('bTo', '끝')}</p>
