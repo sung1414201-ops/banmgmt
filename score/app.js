@@ -151,7 +151,7 @@ function render() {
   else if (view.page === 'hub') h = viewHub();
   else if (view.page === 'naesin') h = viewNaesin();
   else if (view.page === 'backup') h = viewBackup();
-  else if (view.page === 'msg') h = viewMsg();
+  else if (view.page === 'msg') h = typeof viewMsg === 'function' ? viewMsg() : '';   // 조교는 첫 그리기 때 msg.js 가 아직 없다
   else if (view.page === 'att') h = viewAtt();
   else if (view.page === 'desk') h = viewDesk();
   else if (view.page === 'ans') h = viewAns();

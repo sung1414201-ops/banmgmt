@@ -211,7 +211,12 @@ function dateBar(cls) {
 
 function personalBody(cls) {
   const kind = msgKind(cls);
-  if (view.msgCls !== view.cls) { view.msgCls = view.cls; view.date = today(); view.mstu = null; }
+  if (view.msgCls !== view.cls) {
+    view.msgCls = view.cls; view.date = today(); view.mstu = null;
+    /* 오늘이 수업 요일이 아니면 마지막 수업일을 먼저 보인다(다른 날짜에 출석·기록이 남지 않게) */
+    const days = String(((typeof rosterOf === 'function' && rosterOf(cls.key)) || {}).days || '').replace(/요일/g, '');
+    if (days && !days.includes('일월화수목금토'[new Date(today() + 'T00:00:00Z').getUTCDay()])) view.date = lessonDates(cls).find(d => d < today()) || today();
+  }
   const k = keyNow(), room = membersOf(view.cls);
   if (!room.some(s => s.id === view.mstu)) view.mstu = room.length ? room[0].id : null;
   const s = view.mstu && db.students[view.mstu];

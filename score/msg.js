@@ -346,7 +346,9 @@ document.addEventListener('toggle', ev => { if (ev.target.classList && ev.target
 function msgBody() {
   const cls = db.classes[view.cls], dates = datesOf(view.cls);
   if (msgKind(cls)) return personalBody(cls);
-  if (view.msgCls !== view.cls) { view.msgCls = view.cls; view.date = dates[0] || today(); view.mstu = null; }
+  const tdy = today(), classToday = daysOf(view.cls).includes('일월화수목금토'[new Date(tdy + 'T12:00').getDay()]) && !(typeof offNote === 'function' && offNote(tdy));
+  if (view.msgCls !== view.cls) { view.msgCls = view.cls; view.date = classToday ? tdy : dates[0] || tdy; view.mstu = null; }
+  const dayList = (classToday && !dates.includes(tdy) ? [tdy] : []).concat(dates);
   const k = keyNow(), room = membersOf(view.cls);
   if (!room.some(s => s.id === view.mstu)) view.mstu = room.length ? room[0].id : null;
 
@@ -362,6 +364,8 @@ function msgBody() {
       ${l.auto.length ? `<p class="hint">업무보고의 반: ${esc(join(l.auto.map(x => x.from + ' (' + x.teacher + ')')))}<br>맞춘 근거: ${esc(join(l.auto.map(x => x.why)))}</p>` : ''}
       ${Object.values(l.edited).some(Boolean) ? `<button data-m="reset" data-part="${part}">자동 내용으로 되돌리기</button>` : ''}</div>`;
   }).join('');
+
+  const lessonEmpty = PARTS.every(([part]) => { const l = lessonOf(k, part); return !l.progress && !l.homework; });
 
   const chips = room.map(s => {
     const a = isAbsent(k, s, room), done = MSG().copied[k + '||' + s.id];
@@ -380,7 +384,7 @@ function msgBody() {
 
   return `<h2>${esc(classLabel(cls))}${daysTag(cls.key)} <small>담임 ${esc(cls.teacher)}</small> <button data-pop="range:${esc(cls.key)}">📘 시험 범위·진도</button></h2>
     <p><label>수업일 <input type="date" id="mdate" value="${view.date}"></label>
-      ${dates.slice(0, 6).map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}</button>`).join(' ')}</p>
+      ${dayList.slice(0, 6).map(d => `<button data-m="date" data-d="${d}" class="${d === view.date ? 'on' : ''}">${+d.slice(5, 7)}/${+d.slice(8)}${d === tdy ? ' 오늘' : ''}</button>`).join(' ')}</p>
     ${isPhone() ? '' : `<div class="lessons">${boxes}</div>`}
     <h3>학생 <small>${room.length}명</small></h3>
     ${rawAbsent(k) ? `<p class="hint">업무보고의 결석생 칸: ${esc(rawAbsent(k))}</p>` : ''}
@@ -388,7 +392,7 @@ function msgBody() {
     ${s ? `<p class="attend"><b>${esc(s.name)}</b> 이 날
       <button data-m="present" class="${isAbsent(k, s, room) ? '' : 'on'}">출석</button>
       <button data-m="absent" class="${isAbsent(k, s, room) ? 'on' : ''}">결석</button></p>` : ''}
-    ${isPhone() ? `<details class="fold lessonfold"${view.lopen ? ' open' : ''}><summary>수업 진도·과제 고치기</summary><div class="lessons">${boxes}</div></details>` : ''}
+    ${isPhone() ? `<details class="fold lessonfold"${view.lopen || lessonEmpty ? ' open' : ''}><summary>수업 진도·과제 ${lessonEmpty ? '(업무보고 전 · 여기에 바로 쓰기)' : '고치기'}</summary><div class="lessons">${boxes}</div></details>` : ''}
     ${s ? `<div class="compose">
       <div>${scoreBox(s, room)}
         ${absent ? makeupBox(s, videoBox) : ''}
@@ -597,7 +601,7 @@ Log.ready.then(() => { if (!document.body.classList.contains('previewing')) rend
 
 /* ---- 공지문자: 실장이 기간을 정해 켜면, 그동안 문자에 체크칸이 생긴다. 한 번 받은 학생에게는 다시 붙지 않는다.
    db.notice = { id, text, from, to, on } (실장만 저장) / msg.ntc = 체크 여부, msg.ntcSent = 보낸 기록 (키: 반||날짜||학생) ---- */
-const noticeNow = () => { const n = db.notice; return n && n.on && (n.text || '').trim() && today() >= n.from && today() <= n.to ? n : null; };
+function noticeNow() { const n = db.notice; return n && n.on && (n.text || '').trim() && today() >= n.from && today() <= n.to ? n : null; }
 const noticeSentKeys = (n, id) => Object.entries(MSG().ntcSent || {}).filter(([k, v]) => v === n.id && k.endsWith('||' + id)).map(([k]) => k);
 function noticeOn(id) {
   const n = noticeNow();

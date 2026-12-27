@@ -4,7 +4,7 @@
    저장하는 것은 마침뿐(MSG().done, 키 = 반||날짜||종류||선생님). 2026-12-17 */
 const SCORE_DAYS = 7;    // 시험 본 날부터 입력 마감(실장 2026-12-17)
 const TODO_BACK = 14;    // 특이사항으로 거슬러 보는 날수
-const todoFrom = () => window.TODO_FROM || '2026-12-17';   // 이날부터 센다(2026-12-17 바로 쓰기 시작, 다음 분기에 다시 정함)
+const todoFrom = () => window.TODO_FROM || '2026-12-28';   // 이날부터 센다(2026-12-27 실장님: 선생님께 공지하고 쓰기 시작 — 12-28부터)
 const TYPE_LABEL = { msg: '문자', score: '성적', report: '업무보고' };
 
 const dDay = date => {
