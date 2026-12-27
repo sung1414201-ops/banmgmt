@@ -91,6 +91,8 @@ const TEST_DAYS = {
 };
 function testDays(c, term) {
   const fam = planFam(c), set = TEST_DAYS[term];
+  /* 중2 특별반(수요일만): 고등 달력의 '수' 표 (2026-12-27 확인) */
+  if (term === '2027-01' && set && /^중\s*2/.test(c.name) && daysOf(c.key) === '수') return set['고등 수'] || [];
   if (!set || !fam) return [];
   /* 프리미엄관(key 2|…)은 따로 진행: 27년 1월 분기부터의 테스트 달력 날짜를 붙이지 않는다 */
   if (term >= '2026-12' && /^2\|/.test(c.key)) return [];
