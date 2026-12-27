@@ -481,7 +481,12 @@ const ROLE_VIEW = { '조교': c => PL_CLASS.test(String(c.name || '')) && /[화�
 /* 조교는 지난 성적·학생 기록은 안 보고, 개별진도반 문자(그날 특이사항·점수·성취도 입력)만 쓴다(사용자 지시 2026-12-11) */
 /* 2026-12-12 사용자 "답지는 조교도 보게해줘" → 정규 빠른정답(ans) 추가 */
 const ROLE_PAGES = { '조교': ['msg', 'ans'] };
-const teaches = (db, c, name) => ROLE_VIEW[name] ? ROLE_VIEW[name](c) : c.teacher === name || deepTeachers(db, c).includes(name) || basicTeachers(c).includes(name);
+/* 서로 합을 맞추는 반 묶음(2026-12-27): 한 반을 맡은 선생님은 묶음의 다른 반 수업·성적도 함께 본다. 열쇠 앞부분(구분|반 이름|)으로 적는다 */
+const LINKED = [['1|중2-2|', '1|중 3-1|', '1|중 3-2|']];
+const ownClass = (db, c, name) => c.teacher === name || deepTeachers(db, c).includes(name) || basicTeachers(c).includes(name);
+const linkedClass = (db, c, name) => LINKED.some(g => g.some(k => String(c.key).startsWith(k))
+  && Object.values(db.classes).some(o => o.active && g.some(k => String(o.key).startsWith(k)) && ownClass(db, o, name)));
+const teaches = (db, c, name) => ROLE_VIEW[name] ? ROLE_VIEW[name](c) : ownClass(db, c, name) || linkedClass(db, c, name);
 
 /* 반 이름 옆에 적는 수업요일(개강명단 기준) */
 const daysOf = key => (rosterOf(key) || {}).days || '';
