@@ -84,36 +84,21 @@ function planLine(c) {
   if (!planData) return planError ? '읽지 못함' : '불러오는 중…';
   const list = plansOf(c);
   if (!list.length) return '이 반의 계획서가 아직 없습니다';
-  return list.map(p => { const r = p.rows[planAt(p)] || []; return `<b>${esc(p.course)}</b> ${r[0] ? md(r[0]) : ''} ${esc(short(r[1] || '-', 22))}`; }).join(' &nbsp;|&nbsp; ');
+  return list.map(p => { const r = p.rows[planAt(p)] || []; return `<b>${esc(p.course)}</b> ${planAt(p) + 1}/${p.rows.length}회 ${r[0] ? md(r[0]) : ''} ${esc(short(r[1] || '-', 22))}`; }).join(' &nbsp;|&nbsp; ');
 }
 
 function planBody(c) {
   const link = (window.PLAN || {}).url;
   const foot = `<p class="hint">${planData ? '읽은 시각 ' + new Date(planData.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' · ' : ''}<button data-planre>다시 읽기</button>${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">진도계획서 원본 열기</a>` : ''}</p>`;
   if (!planData) return `<p class="empty">${planError ? esc(planError) : '불러오는 중…'}</p>${foot}`;
-  const done = (window.LESSONS || []).filter(l => db.classes[l.cls] && db.classes[l.cls].gid === c.gid && (l.progress || '').trim());
-  const list = plansOf(c);
-  const tables = list.map(p => {
-    const at = planAt(p), from = Math.max(0, at - 2);
-    const rows = p.rows.slice(from, at + 4).map((r, i) => {
-      const real = done.filter(l => l.date === r[0]).map(l => `${esc(l.course)} ${esc(l.progress)}`).join('<br>');
-      return `<tr${from + i === at ? ' class="now"' : ''}><td>${r[0] ? md(r[0]) : '-'}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${real || (r[0] > today() ? '' : '<span class="empty">보고 없음</span>')}</td></tr>`;
-    }).join('');
-    return `<h4>${esc(p.course)} <small>${esc(p.teacher)} 선생님 · ${esc(p.days)}${p.book ? ' · ' + esc(p.book) : ''}</small></h4>
-      <div class="planwrap"><table class="list plan"><tr><th>날짜</th><th>계획</th><th>과제</th><th>실제(업무보고)</th></tr>${rows}</table></div>${planPeers(c, p)}`;
+  /* 보기만: 회차 · 날짜 · 진도, 지금 회차 표시(2026-12-27 실장) */
+  const tables = plansOf(c).map(p => {
+    const at = planAt(p), r = p.rows[at] || [], label = r[0] && r[0] > today() ? '다음' : '지금';
+    const rows = p.rows.map((x, i) => `<tr${i === at ? ' class="now"' : ''}><td>${i + 1}회${i === at ? ` <span class="plannow">${label}</span>` : ''}</td><td>${x[0] ? md(x[0]) + '(' + '일월화수목금토'[new Date(x[0] + 'T12:00').getDay()] + ')' : '-'}</td><td>${esc(x[1])}</td></tr>`).join('');
+    return `<h4>${esc(p.course)} <small>${esc(p.teacher)} 선생님 · ${label} ${at + 1}회 / 전체 ${p.rows.length}회</small></h4>
+      <div class="planwrap"><table class="list plan"><tr><th>회차</th><th>날짜</th><th>진도</th></tr>${rows}</table></div>`;
   }).join('');
-  const last = done.slice().sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 3);
-  const recent = last.length ? `<h4>최근 업무보고</h4><div class="planwrap"><table class="list plan">${last.map(l => `<tr><td>${md(l.date)}</td><td>${esc(l.course)}</td><td>${esc(l.progress)}</td></tr>`).join('')}</table></div>` : '';
-  return (tables || '<p class="empty">진도계획서에서 이 반(이름·요일)을 찾지 못했습니다.</p>') + recent + foot;
-}
-
-/* 같은 과정을 하는 다른 반이 지금 어디쯤인지 */
-function planPeers(c, p) {
-  const key = planCourse(p.course);
-  const others = planData.list.filter(o => o !== p && !/복사본/.test(o.name) && planNow(o) && planCourse(o.course) === key)
-    .map(o => ({ o, c: planOwner(o) })).filter(x => !x.c || x.c.key !== c.key);
-  if (!others.length) return '';
-  return `<p class="planpeer">같은 과정(${esc(p.course)}) 다른 반</p><div class="planwrap"><table class="list plan">${others.map(({ o }) => { const r = o.rows[planAt(o)] || []; return `<tr><td>${esc(o.name)} · ${esc(o.teacher)}</td><td>${r[0] ? md(r[0]) : '-'}</td><td>${esc(r[1] || '-')}</td></tr>`; }).join('')}</table></div>`;
+  return (tables || '<p class="empty">진도계획서에서 이 반(이름·요일)을 찾지 못했습니다.</p>') + foot;
 }
 
 /* 화면에 넣는 접이식 칸. 처음에는 접혀 있고, 한 줄 요약만 보인다 */

@@ -351,6 +351,8 @@ function homePL(cls, big) {
   return big ? `<button class="qcard" data-quarter="etc:"><small>PL·개별 · 회차 누적</small><b>PL·개별</b><em>${etc.length}개 반 · 분기 없이 회차로</em></button>`
     : `<button class="qcard" data-quarter="etc:"><small>PL·개별</small><b>지난 회차</b><em>반 화면에서</em></button>`;
 }
+/* 로그인한(고른) 선생님이 담임이 아니라 함께 맡는 반 — 색만 살짝 다르게(2026-12-27 실장) */
+function coCls(c) { return teacher && c.teacher !== teacher ? ' co' : ''; }
 /* 지금 내 반 한 칸: 이번 분기 입력 상태(빈칸 수) */
 function homeClassBtn(c) {
   const prog = progOf(c), months = trackOf(db, c).months;
@@ -362,7 +364,7 @@ function homeClassBtn(c) {
     tag = !ex.length ? '<i>시험 없음</i>' : bl ? `<i class="todo">빈칸 ${bl}</i>` : '<i class="ok">✓ 입력 완료</i>';
   }
   const sel = months ? termInfo(termDay(), months).key : '';
-  return `<button class="hcls${premium(c) ? ' prem' : ''}" data-quarter="${prog}:${sel}" data-pick="${esc(c.key)}"><b>${premium(c) ? '<span class="pstar" title="프리미엄관 · 3개월 분기">⭐</span>' : ''}${esc(classLabel(c))}</b><small>${esc(c.teacher)}${teacher && c.teacher !== teacher ? ' (함께)' : ''} · ${countIn(c.key)}명</small>${classTime(c.key)}${tag}</button>`;
+  return `<button class="hcls${premium(c) ? ' prem' : ''}${coCls(c)}" data-quarter="${prog}:${sel}" data-pick="${esc(c.key)}"><b>${premium(c) ? '<span class="pstar" title="프리미엄관 · 3개월 분기">⭐</span>' : ''}${esc(classLabel(c))}</b><small>${esc(c.teacher)}${teacher && c.teacher !== teacher ? ' (함께)' : ''} · ${countIn(c.key)}명</small>${classTime(c.key)}${tag}</button>`;
 }
 /* 시간표(12월 시간표에서 만든 window.TIMETABLE): 반 수업 시각 — 요일마다 같으면 한 번만 */
 function classTime(key) {
@@ -504,7 +506,7 @@ function phoneHome(cls, rest) {
     const [n, all] = typeof sentCount === 'function' && msgKind(c) ? sentCount(c, date) : [0, 0];
     const kids = membersOf(c.key), marks = kids.map(s => attMarkOf(c.key, s.id, date));
     const mk = (s, v, m, label) => `<button type="button" data-phk="${esc(c.key)}@@${esc(s.id)}@@${v}" class="${m === v ? 'on ' + v : ''}"${ahead ? ' disabled' : ''}>${label}</button>`;
-    return `<div class="phcard"><div class="phtop"><div><b>${esc(classLabel(c))}</b><small>${[at(c), teacher ? '' : c.teacher, kids.length + '명', n ? '문자 ' + n + '/' + all : ''].filter(Boolean).map(esc).join(' · ')}</small></div>
+    return `<div class="phcard${coCls(c)}"><div class="phtop"><div><b>${esc(classLabel(c))}</b><small>${[at(c), teacher ? '' : c.teacher, kids.length + '명', n ? '문자 ' + n + '/' + all : ''].filter(Boolean).map(esc).join(' · ')}</small></div>
       <button type="button" class="primary" data-phmsg="${esc(c.key)}">문자·과제</button></div>
       <details class="phatt" data-phopen="${esc(c.key)}"${(view.phopen ? view.phopen === c.key : teacher && todays[0] === c) ? ' open' : ''}><summary>출석 체크 <small>${marks.filter(Boolean).length}/${kids.length}${marks.includes('x') ? ' · 결석 ' + marks.filter(m => m === 'x').length : ''}</small></summary>
       ${kids.length && !ahead && marks.some(m => !m) ? `<button type="button" class="allin" data-phk="${esc(c.key)}@@*@@o">✅ 모두 출석 <small>결석만 따로 누르세요</small></button>` : ''}
@@ -675,7 +677,7 @@ function viewClass() {
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   const group = {};
   cls.forEach(c => { group[c.key] = trackOf(db, c).group; });
-  const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${otherBasic(c)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`;
+  const btn = c => `<button class="cls${coCls(c)} ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)}${otherBasic(c)}${deepTeachers(db, c).length ? ' · 심화 ' + esc(deepTeachers(db, c).join(',')) : ''} · ${countIn(c.key)}명${c.active ? '' : ' · 지난 반'}</small></button>`;
   const flat = view.prog === 'etc' || byMode() !== 'group';
   const left = (view.prog === 'fold' ? cls.map(btn).join('')
     : listTools(!view.prog, view.prog === 'etc') + (flat ? byPick(cls.filter(c => !folded(c)), btn) : GROUPS.map(g => {
@@ -697,7 +699,7 @@ function todayPage(cls) {
     let bl = 0;
     if (months) { const cur = termInfo(termDay(), months).key; bl = db.exams.filter(e => ['nm', 'hl', 'bg'].includes(e.kind) && termInfo(e.date, months).key === cur && examInClass(db, e, c.key)).reduce((n, e) => n + blanks(e), 0); }
     const t = tm(c, d);
-    return `<div class="tdcard"><button class="tdmain" data-cls="${esc(c.key)}"><time>${esc(t.split('~')[0] || '-')}</time><span><b>${esc(classLabel(c))}</b><small>${esc(t)}${t ? ' · ' : ''}${countIn(c.key)}명 · 담임 ${esc(c.teacher)}</small>${bl ? `<em>△ 점수 빈칸 ${bl}</em>` : ''}</span></button><p class="tdgo"><button data-page="att" data-att="${esc(c.key)}">✅ 출석</button><button data-tomsg="${esc(c.key)}">💬 문자</button></p></div>`;
+    return `<div class="tdcard${coCls(c)}"><button class="tdmain" data-cls="${esc(c.key)}"><time>${esc(t.split('~')[0] || '-')}</time><span><b>${esc(classLabel(c))}</b><small>${esc(t)}${t ? ' · ' : ''}${countIn(c.key)}명 · 담임 ${esc(c.teacher)}</small>${bl ? `<em>△ 점수 빈칸 ${bl}</em>` : ''}</span></button><p class="tdgo"><button data-page="att" data-att="${esc(c.key)}">✅ 출석</button><button data-tomsg="${esc(c.key)}">💬 문자</button></p></div>`;
   };
   const mins = t => t ? ttMinutes(t.split('~')[0]) : 9999;
   const block = d => on(d).sort((a, b) => mins(tm(a, d)) - mins(tm(b, d))).map(c => card(c, d)).join('');

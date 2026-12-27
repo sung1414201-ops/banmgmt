@@ -1365,3 +1365,8 @@ details.mjbrief { margin-top: 8px; } details.mjbrief > summary { cursor: pointer
   #app table.check.board td { border: 0; padding: 5px 0; }
   .board td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 700; color: #1968b3; }
 }
+
+/* 담임 반은 그대로, 함께 맡는 반(.co)은 왼쪽 보랏빛 선과 옅은 글자색으로만 구분(2026-12-27) */
+#app .daycol .hcls.co, #app .daypick .hcls.co, #app button.cls.co:not(.on), #app .tdcard.co, #app .phcard.co { border-left: 3px solid #b7a9dc; background: #fbfaff; }
+#app .hcls.co b, #app button.cls.co:not(.on), #app .tdcard.co b, #app .phcard.co .phtop b { color: #55488a; }
+.plannow { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: #1968b3; border-radius: 999px; padding: 1px 7px; margin-left: 4px; }

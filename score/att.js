@@ -179,7 +179,7 @@ function attPlGuests(clsKey, date) {
 function viewAtt() {
   const list = attClasses();
   if (!list.some(c => c.key === view.acls)) view.acls = list.length ? list[0].key : null;
-  const left = list.map(c => `<button class="cls ${view.acls === c.key ? 'on' : ''}" data-acls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)}${rosterOf(c.key) && rosterOf(c.key).days ? ' · ' + esc(rosterOf(c.key).days) : ''}</small></button>`).join('');
+  const left = list.map(c => `<button class="cls${coCls(c)} ${view.acls === c.key ? 'on' : ''}" data-acls="${esc(c.key)}">${esc(classLabel(c))}<small>${esc(c.teacher)}${rosterOf(c.key) && rosterOf(c.key).days ? ' · ' + esc(rosterOf(c.key).days) : ''}</small></button>`).join('');
   if (!view.acls) return '<p class="empty">반이 없습니다.</p>';
   const c = db.classes[view.acls];
   if (attSnap(c.key)) save();

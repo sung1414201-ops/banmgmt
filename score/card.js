@@ -127,7 +127,7 @@ function viewCard() {
   if (!view.cls && cls.length && (limited() || teacher)) view.cls = cls[0].key;
   const group = {};
   cls.forEach(c => { group[c.key] = trackOf(db, c).group; });
-  const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)} · ${countIn(c.key)}명</small></button>`;
+  const btn = c => `<button class="cls${coCls(c)} ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)} · ${countIn(c.key)}명</small></button>`;
   const left = listTools(true) + (byMode() !== 'group' ? byPick(cls, btn) : GROUPS.map(g => {
     const mine = cls.filter(c => group[c.key] === g);
     return mine.length ? `<h3>${g}</h3>` + mine.map(btn).join('') : '';
