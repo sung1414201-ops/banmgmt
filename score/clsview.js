@@ -38,13 +38,15 @@ function calModel(c, term, months) {
   const end = (tests.find(x => x[1] === '종강') || [last])[0];
   const days = daysOf(c.key), num = {};
   let n = 0;
-  for (let d = start; d <= end; d = addDay(d, 1)) {
+  /* 분기 첫 달 앞 주(12월 말)에 개강하는 반: 테스트 첫 날부터 센다 */
+  const early = tests.length && tests[0][0] < first && tests[0][0] >= addDay(first, -7) ? tests[0][0] : '';
+  for (let d = early || start; d <= end; d = addDay(d, 1)) {
     const off = offDay(d, fam) || (tag[d] || []).includes('휴강');
     if (days.includes(wdayOf(d)) && !off) num[d] = ++n;
   }
   if (open && start === open) (tag[open] = tag[open] || []).unshift('개강');
   OFF_DAYS.forEach(x => { for (let d = x.from; d <= x.to; d = addDay(d, 1)) if (d >= first && d <= last && offDay(d, fam) && !(tag[d] || []).includes('휴강')) (tag[d] = tag[d] || []).push('휴강'); });
-  return { first, last, tag, num, total: n, lessons: datesOf(c.key).filter(d => d >= first && d <= last) };
+  return { first, last, early, tag, num, total: n, lessons: datesOf(c.key).filter(d => d >= first && d <= last) };
 }
 
 function dayPanel(c, date, model) {
@@ -77,12 +79,13 @@ function classCalendar(c, t) {
   const [y, m] = ym.split('-').map(Number);
   const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
   const size = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  let cells = '<span></span>'.repeat(lead);
-  for (let n = 1; n <= size; n++) {
-    const d = `${ym}-${String(n).padStart(2, '0')}`;
+  let cells = '';
+  for (let n = 1 - lead; n <= size; n++) {
+    const d = n > 0 ? `${ym}-${String(n).padStart(2, '0')}` : addDay(`${ym}-01`, n - 1);
+    if (n <= 0 && !(i === 0 && model.early && d >= model.early)) { cells += '<span></span>'; continue; }
     const tags = model.tag[d] || [], num = model.num[d];
     const cls = ['cd', num ? 'has' : '', d === today() ? 'today' : '', d === view.cday ? 'on' : '', model.lessons.includes(d) ? 'rec' : '', tags.includes('휴강') ? 'off' : ''].filter(Boolean).join(' ');
-    cells += `<button class="${cls}" data-cday="${d}"><b>${n}</b>${num ? `<small>${num}회</small>` : ''}${tags.map(x => `<em>${esc(x)}</em>`).join('')}</button>`;
+    cells += `<button class="${cls}" data-cday="${d}"><b>${n > 0 ? n : +d.slice(5, 7) + '/' + +d.slice(8)}</b>${num ? `<small>${num}회</small>` : ''}${tags.map(x => `<em>${esc(x)}</em>`).join('')}</button>`;
   }
   const open = typeof isPhone === 'function' && isPhone() ? view.calOpen === c.key : view.calClosed !== c.key;
   return `<details class="fold ccal" data-fold="cal"${open ? ' open' : ''}><summary>📅 진도 달력 <small>총 ${model.total}회</small></summary>
