@@ -305,7 +305,9 @@ document.addEventListener('click', ev => {
     alert([`${r.done}명 연결했습니다.`, r.none.length ? '명단에서 못 찾음: ' + r.none.join(', ') : '', r.many.length ? '이름이 같아 넣지 않음(학생을 골라 직접 넣기): ' + r.many.join(', ') : ''].filter(Boolean).join('\n'));
   } else if (t.dataset.p === 'send') {
     const url = kakaoOf(s.id), to = isKakao(url) ? url : chatList();
-    copyOne(to ? () => window.open(to, '_blank', 'noopener') : () => alert('문자를 복사했습니다. 카카오 채널에서 학생을 찾아 붙여 넣으세요.'));
+    /* 카카오 창은 화면 오른쪽의 작은 창으로(2026-12-28). 휴대폰은 이 설정을 무시한다 */
+    const small = `popup,noopener,width=520,height=${Math.min(860, screen.availHeight - 40)},left=${(screen.availLeft || 0) + screen.availWidth - 540},top=20`;
+    copyOne(to ? () => window.open(to, '_blank', small) : () => alert('문자를 복사했습니다. 카카오 채널에서 학생을 찾아 붙여 넣으세요.'));
     return;
   }
   save();
