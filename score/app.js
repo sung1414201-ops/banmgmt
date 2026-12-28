@@ -352,7 +352,7 @@ function homePL(cls, big) {
     : `<button class="qcard" data-quarter="etc:"><small>PL·개별</small><b>지난 회차</b><em>반 화면에서</em></button>`;
 }
 /* 로그인한(고른) 선생님이 담임이 아니라 함께 맡는 반 — 색만 살짝 다르게(2026-12-27 실장) */
-function coCls(c) { return teacher && c.teacher !== teacher ? ' co' : ''; }
+function coCls(c) { return teacher && c.teacher === teacher ? ' co' : ''; }   // 보랏빛 = 담임반(2026-12-28)
 /* 지금 내 반 한 칸: 이번 분기 입력 상태(빈칸 수) */
 function homeClassBtn(c) {
   const prog = progOf(c), months = trackOf(db, c).months;
