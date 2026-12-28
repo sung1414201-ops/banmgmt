@@ -484,8 +484,10 @@ const ROLE_PAGES = { '조교': ['msg', 'ans'] };
 /* 서로 합을 맞추는 반 묶음(2026-12-27): 한 반을 맡은 선생님은 묶음의 다른 반 수업·성적도 함께 본다. 열쇠 앞부분(구분|반 이름|)으로 적는다 */
 const LINKED = [['1|중2-2|', '1|중 3-1|', '1|중 3-2|']];
 const ownClass = (db, c, name) => c.teacher === name || deepTeachers(db, c).includes(name) || basicTeachers(c).includes(name);
-const linkedClass = (db, c, name) => LINKED.some(g => g.some(k => String(c.key).startsWith(k))
-  && Object.values(db.classes).some(o => o.active && g.some(k => String(o.key).startsWith(k)) && ownClass(db, o, name)));
+/* 분기가 바뀌어 반 이름이 바뀌어도 같은 묶음(gid)의 옛 열쇠가 맞으면 계속 연계한다(2026-12-29) */
+const linkedIn = (db, c, g) => Object.values(db.classes).some(o => (o === c || (c.gid && o.gid === c.gid)) && g.some(k => String(o.key).startsWith(k)));
+const linkedClass = (db, c, name) => LINKED.some(g => linkedIn(db, c, g)
+  && Object.values(db.classes).some(o => o.active && ownClass(db, o, name) && linkedIn(db, o, g)));
 const teaches = (db, c, name) => ROLE_VIEW[name] ? ROLE_VIEW[name](c) : ownClass(db, c, name) || linkedClass(db, c, name);
 
 /* 반 이름 옆에 적는 수업요일(개강명단 기준) */

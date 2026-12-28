@@ -327,7 +327,7 @@ function repBody(c) {
 }
 
 function viewRep() {
-  const cls = narrow(classList(), true);
+  const cls = narrow(classList().filter(c => c.active || countIn(c.key)), true);   // 학생이 다 옮겨 간 지난 반은 뺀다(기록은 새 반 학생 리포트에 따라온다, 2026-12-29)
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   if (!view.cls && cls.length && (limited() || teacher)) view.cls = cls[0].key;
   const btn = c => `<button class="cls ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)} · ${countIn(c.key)}명</small></button>`;

@@ -122,12 +122,12 @@ function buildClassSheet(e, key, grow) {
 }
 
 function viewCard() {
-  const cls = narrow(classList(), true);
+  const cls = narrow(classList(), true).slice().sort((a, b) => !a.active - !b.active);   // 지난 반은 지난 성적표를 뽑을 수 있게 맨 아래에 남긴다(2026-12-29)
   if (view.cls && !cls.some(c => c.key === view.cls)) view.cls = null;
   if (!view.cls && cls.length && (limited() || teacher)) view.cls = cls[0].key;
   const group = {};
   cls.forEach(c => { group[c.key] = trackOf(db, c).group; });
-  const btn = c => `<button class="cls${coCls(c)} ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)} · ${countIn(c.key)}명</small></button>`;
+  const btn = c => `<button class="cls${coCls(c)} ${view.cls === c.key ? 'on' : ''}" data-cls="${esc(c.key)}">${esc(classLabel(c))}${daysTag(c.key)}<small>${esc(c.teacher)} · ${c.active ? countIn(c.key) + '명' : '지난 반'}</small></button>`;
   const left = listTools(true) + (byMode() !== 'group' ? byPick(cls, btn) : GROUPS.map(g => {
     const mine = cls.filter(c => group[c.key] === g);
     return mine.length ? `<h3>${g}</h3>` + mine.map(btn).join('') : '';

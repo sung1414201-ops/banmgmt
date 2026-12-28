@@ -143,7 +143,7 @@ function histRelabel(db, H) {
   db.exams.forEach(e => {
     if (!e.cls || !db.classes[e.cls] || db.classes[e.cls].hist) return;
     const term = termInfo(e.date, 2).key; let ti = T.findIndex(t => t.key === term);
-    const fitNov = term === '2026-11' && +e.date.slice(5, 7) === 11 && /^(FIT|MM|BM)/.test(db.classes[e.cls].name);   // 1월 분기가 붙은 뒤에도 11월 FIT 는 9월 반
+    const fitNov = term.slice(5) === '11' && +e.date.slice(5, 7) === 11 && /^(FIT|MM|BM)/.test(db.classes[e.cls].name);   // 1월 분기가 붙은 뒤에도 11월 FIT 는 9월 반
     if (fitNov) ti -= 1;
     if (ti < 0 || (ti >= last && !fitNov)) return;
     const tally = {};
@@ -168,7 +168,7 @@ function histClassOf(db, r) {
   const H = histData();
   if (!H || !window.__histKmap) return null;
   const term = termInfo(r.date, 2).key; let ti = H.terms.findIndex(t => t.key === term);
-  const novFit = term === '2026-11' && +r.date.slice(5, 7) === 11 && r.rows.some(p => /^(FIT|MM|BM)/.test(String(p.ban || '')));
+  const novFit = term.slice(5) === '11' && +r.date.slice(5, 7) === 11 && r.rows.some(p => /^(FIT|MM|BM)/.test(String(p.ban || '')));
   if (novFit) ti -= 1;   // FIT 는 9월 개강 분기가 11월까지(12월 개강 전)
   if (ti < 0 || (ti >= H.terms.length - 1 && !novFit)) return null;
   const names = new Set(r.rows.map(p => plainName(p.name)));
