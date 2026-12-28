@@ -190,6 +190,111 @@ function scoreState(k) {
   return { on: set.on !== undefined ? set.on : used, tab: set.tab === 'hand' ? 'hand' : 'exam' };
 }
 
+/* 개별 성적 그래프(2026-12-28): 성적 넣기에서 고른 시험을 그 학생 것만 그림 한 장으로. 다른 학생 이름·점수는 넣지 않는다 */
+const graphExams = s => !scoreState(keyNow()).on ? [] : chosen().map(id => db.exams.find(e => e.id === id))
+  .filter(e => e && stats(e).of(s.id).sub.some(x => x.score != null)).sort((a, b) => a.date < b.date ? -1 : 1);
+
+function graphCanvas(s, exams) {
+  const W = 680, H = 360, S = 2, cv = document.createElement('canvas');
+  cv.width = W * S; cv.height = H * exams.length * S;
+  const g = cv.getContext('2d'), fam = getComputedStyle(document.body).fontFamily;
+  g.scale(S, S);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H * exams.length);
+  const text = (t, x, y, size, color, align, bold) => { g.font = `${bold ? 'bold ' : ''}${size}px ${fam}`; g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(t, x, y); };
+  exams.forEach((e, n) => {
+    const me = stats(e).of(s.id), top = n * H, L = 44, T = top + 84, ph = H - 84 - 44, pw = W - L - 16;
+    const kinds = [['내 점수', '#15808f', x => x.score], [e.cls ? '반 평균' : '전체 평균', '#f0a23b', x => x.avg], ['최고 점수', '#cdd5df', x => x.max]];
+    const subs = e.subjects.map((x, i) => ({ name: x.name, v: me.sub[i] })).filter(x => x.v.score != null);
+    const max = Math.max(100, ...e.subjects.map(x => +x.max || 0), ...subs.map(x => +x.v.max || 0));
+    text(`${s.name} · ${KINDS[e.kind].label} (${+e.date.slice(5, 7)}/${+e.date.slice(8)})`, 16, top + 32, 18, '#14365c', 'left', true);
+    let lx = W - 16;
+    [...kinds].reverse().forEach(([name, color]) => {
+      g.font = `13px ${fam}`; lx -= g.measureText(name).width;
+      text(name, lx, top + 58, 13, '#333');
+      g.fillStyle = color; g.fillRect(lx - 18, top + 47, 12, 12); lx -= 34;
+    });
+    for (let i = 0; i <= 4; i++) {
+      const y = T + ph - ph * i / 4;
+      g.fillStyle = i ? '#e6e9ee' : '#b9c1cc'; g.fillRect(L, y, pw, 1);
+      text(String(Math.round(max * i / 4)), L - 8, y + 4, 11, '#6b7685', 'right');
+    }
+    const gw = pw / subs.length, bw = Math.min(56, gw * 0.75 / 3);
+    subs.forEach((sub, i) => {
+      const x0 = L + gw * i + (gw - bw * 3) / 2;
+      kinds.forEach(([, color, pick], j) => {
+        const v = pick(sub.v);
+        if (v == null) return;
+        const bh = ph * Math.min(v, max) / max;
+        g.fillStyle = color; g.fillRect(x0 + bw * j + 1, T + ph - bh, bw - 3, bh);
+        text(String(Math.round(v * 10) / 10), x0 + bw * j + bw / 2, T + ph - bh - 6, 13, '#222', 'center', !j);
+      });
+      text(sub.name, L + gw * i + gw / 2, T + ph + 24, 13, '#222', 'center', true);
+    });
+  });
+  return cv;
+}
+
+/* 누적 그래프: 100점 환산 평균을 선으로. cum = 학평·분기·모의(2개 넘게 체크하면 체크한 것만), day = 누적모의고사(일일테스트) 전체. 최근 12회 */
+function graphPoints(s, mode) {
+  if (!scoreState(keyNow()).on) return [];
+  const fit = e => mode === 'day' ? e.kind === 'nm' : e.kind !== 'nm';
+  const picked = mode === 'cum' ? chosen().map(id => db.exams.find(e => e.id === id)).filter(e => e && fit(e)) : [];
+  return (picked.length > 1 ? picked : db.exams.filter(fit)).map(e => {
+    const sub = stats(e).of(s.id).sub;
+    const pct = key => mean(e.subjects.map((x, i) => sub[i].score == null || sub[i][key] == null || !x.max ? null : sub[i][key] / realMax(+x.max, [sub[i].score, sub[i].max]) * 100).filter(v => v != null));
+    return { e, me: pct('score'), avg: pct('avg') };
+  }).filter(p => p.me != null).sort((a, b) => a.e.date < b.e.date ? -1 : 1).slice(-12);
+}
+
+function lineCanvas(s, pts, title) {
+  const W = 680, H = 380, S = 2, L = 44, T = 84, ph = H - T - 50, pw = W - L - 24, cv = document.createElement('canvas');
+  cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext('2d'), fam = getComputedStyle(document.body).fontFamily;
+  g.scale(S, S);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const text = (t, x, y, size, color, align, bold) => { g.font = `${bold ? 'bold ' : ''}${size}px ${fam}`; g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(t, x, y); };
+  text(`${s.name} · ${title}`, 16, 32, 18, '#14365c', 'left', true);
+  text('100점 환산', 16, 58, 12, '#6b7685');
+  text('● 내 점수', W - 120, 58, 13, '#15808f', 'right', true);
+  text('● 평균', W - 16, 58, 13, '#e08a1e', 'right', true);
+  for (let i = 0; i <= 4; i++) {
+    const y = T + ph - ph * i / 4;
+    g.fillStyle = i ? '#e6e9ee' : '#b9c1cc'; g.fillRect(L, y, pw, 1);
+    text(String(i * 25), L - 8, y + 4, 11, '#6b7685', 'right');
+  }
+  const x = i => L + pw * (i + .5) / pts.length, y = v => T + ph - ph * Math.min(v, 100) / 100;
+  [['avg', '#f0a23b', [6, 5]], ['me', '#15808f', []]].forEach(([key, color, dash]) => {
+    const on = pts.map((p, i) => [p[key], i]).filter(a => a[0] != null);
+    g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2.5; g.setLineDash(dash); g.beginPath();
+    on.forEach(([v, i], n) => n ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)));
+    g.stroke(); g.setLineDash([]);
+    on.forEach(([v, i]) => { g.beginPath(); g.arc(x(i), y(v), 4, 0, 7); g.fill(); });
+  });
+  pts.forEach((p, i) => {
+    text(String(Math.round(p.me)), x(i), y(p.me) + (p.avg != null && p.me < p.avg ? 20 : -10), 13, '#15808f', 'center', true);
+    text(`${+p.e.date.slice(5, 7)}/${+p.e.date.slice(8)}`, x(i), T + ph + 22, 11, '#333', 'center');
+  });
+  return cv;
+}
+
+/* 컴퓨터: 그림을 복사해 카카오 창에 Ctrl+V. 휴대폰: 공유 창. 둘 다 안 되면 파일로 저장 */
+function copyGraph(btn) {
+  const s = db.students[view.mstu], mode = btn.dataset.g;
+  const data = mode === 'one' ? graphExams(s) : graphPoints(s, mode);
+  if (!data.length) return;
+  const title = mode === 'day' ? '일일테스트 누적' : '누적 성적';
+  const cv = mode === 'one' ? graphCanvas(s, data) : lineCanvas(s, data, title), name = `${s.name}_${mode === 'one' ? '성적' : title.replace(' ', '')}.png`;
+  const blob = new Promise(ok => cv.toBlob(ok, 'image/png'));
+  const done = t => { btn.textContent = t; };
+  const download = () => blob.then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); URL.revokeObjectURL(a.href); done('그림 파일로 저장했습니다'); });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare) {
+    blob.then(b => { const files = [new File([b], name, { type: 'image/png' })]; return navigator.canShare({ files }) ? navigator.share({ files }) : download(); }).catch(err => { if (!err || err.name !== 'AbortError') download(); });
+  } else if (navigator.clipboard && window.ClipboardItem) {
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => done('✓ 복사됨 · 카카오 창에 Ctrl+V'), download);
+  } else download();
+}
+document.addEventListener('click', ev => { const b = ev.target.closest('button[data-g]'); if (b) copyGraph(b); });
+
 function scoreLines(s) {
   const out = [];
   if (!scoreState(keyNow()).on) return out;
@@ -400,7 +505,7 @@ function msgBody() {
         <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea>${window.MJ ? MJ.brief(s.name, k + '||' + s.id) : ''}</div>
       <div><div class="pvhead"><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3>${noticeCheck(s)}</div><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 위 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
-        <p class="sendbar"><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
+        <p class="sendbar"><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> ${graphExams(s).length ? '<button data-g="one">📊 그래프 복사</button> ' : ''}${graphPoints(s, 'cum').length > 1 ? '<button data-g="cum">📈 누적 그래프 복사</button> ' : ''}${graphPoints(s, 'day').length > 1 ? '<button data-g="day">📈 일일테스트 누적 복사</button> ' : ''}<button data-m="next">다음 학생</button></p>
         ${linkLine(s.id)}
         ${kept ? `<details><summary>이 날 복사해 둔 글 (${esc(kept.at)})</summary><pre class="kept">${esc(kept.text)}</pre></details>` : ''}</div>
     </div>` : '<p class="empty">이 반에 학생이 없습니다.</p>'}
