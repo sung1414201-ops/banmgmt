@@ -1370,3 +1370,11 @@ details.mjbrief { margin-top: 8px; } details.mjbrief > summary { cursor: pointer
 #app .daycol .hcls.co, #app .daypick .hcls.co, #app button.cls.co:not(.on), #app .tdcard.co, #app .phcard.co { border-left: 3px solid #b7a9dc; background: #fbfaff; }
 #app .hcls.co b, #app button.cls.co:not(.on), #app .tdcard.co b, #app .phcard.co .phtop b { color: #55488a; }
 .plannow { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: #1968b3; border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+
+/* 문항 정오표 */
+.oxwrap { overflow-x: auto; }
+table.oxtab { width: auto; }
+table.oxtab th, table.oxtab td { text-align: center; padding: 3px 8px; white-space: nowrap; }
+table.oxtab td.o { color: #1a7f5a; }
+table.oxtab td.x { color: #c62828; background: #fdecec; font-weight: bold; }
+table.oxtab td.x small { display: block; font-weight: normal; color: #8a4b4b; }

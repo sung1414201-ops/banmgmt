@@ -921,6 +921,36 @@ function roundBox(k, gs) {
 const pickBar = () => `<div class="pickbar"><b>성적표</b> <span class="pickedinfo"></span>
   <button class="primary" data-rep="view">미리보기</button> <button data-rep="png">이미지로 받기</button> <button data-rep="pdf">PDF로 받기</button> <button data-rep="print">미리보기+인쇄</button></div>`;
 
+/* 문항 정오표(2026-12-29 실장): 시험을 열면 탭으로 펼친다. 이번 분기 시험만 — 분기가 지나면 안 보이고, 약한 단원(e.weak)만 리포트에 남는다 */
+function oxLive(e) {
+  if (!e.items || !e.ox) return false;
+  const m = (e.cls && db.classes[e.cls] && trackOf(db, db.classes[e.cls]).months) || 2;
+  return termInfo(e.date, m).key === termInfo(termDay(), m).key;
+}
+const oxAns = a => [].concat(a == null ? '' : a).map(v => typeof v === 'number' || /^[1-5]$/.test(v) ? '①②③④⑤'[v - 1] : String(v).replace(/⟦\{(.*?)\} over \{(.*?)\}⟧/g, '$1/$2').replace(/[⟦⟧]/g, '')).join(' ');
+function oxPanel(e, room) {
+  if (!oxLive(e)) return '';
+  const tabs = `<p class="tabs">${e.items.map((x, i) => `<button data-ox="${i}" class="${view.ox === e.id + i ? 'on' : ''}">📋 ${esc(x.name)} 정오표</button>`).join('')}</p>`;
+  const i = e.items.findIndex((x, n) => view.ox === e.id + n);
+  if (i < 0) return tabs;
+  const who = room.filter(s => (e.ox[s.id] || [])[i]);
+  if (!who.length) return tabs + '<p class="empty">이 반에는 문항 기록이 없습니다.</p>';
+  const rows = e.items[i].q.map((q, n) => {
+    const got = who.map(s => e.ox[s.id][i]), ok = got.filter(g => g.s[n] === '1').length;
+    return `<tr><th>${esc(q.no)}</th><td>${esc(oxAns(q.ans))}</td><td><small>${esc(q.unit || '')}</small></td>${got.map(g => g.s[n] === '1' ? '<td class="o">○</td>'
+      : `<td class="x">✕${g.a && g.a[n] ? `<small>${esc(oxAns(g.a[n]))}</small>` : ''}</td>`).join('')}<td><small>${Math.round(ok / got.length * 100)}%</small></td></tr>`;
+  }).join('');
+  return tabs + `<div class="oxwrap"><table class="list oxtab"><tr><th>번호</th><th>정답</th><th>단원</th>${who.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>정답률</th></tr>${rows}</table></div>
+    <p class="hint">✕ 아래 작은 글씨는 학생이 적은 답입니다. 이 정오표는 이번 분기에만 보입니다.</p>`;
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-ox]');
+  if (!b) return;
+  const key = view.exam + b.dataset.ox;
+  view.ox = view.ox === key ? '' : key;
+  render();
+});
+
 function viewEntry() {
   const e = db.exams.find(x => x.id === view.exam);
   let room = roomOf(db, e, true);
@@ -970,7 +1000,7 @@ function viewEntry() {
     <details class="fold setup"${view.openSetup ? ' open' : ''}><summary>시험일·과목·범위 <small>${e.date}${planDay(db, e.kind, e.cls) === e.date ? ' (일정표 기준)' : ''} · ${esc(e.subjects.map(s => `${s.name} ${s.max}점`).join(' / '))}</small></summary>
     <p><label>시험일 <input type="date" id="date" value="${e.date}"></label></p>
     ${subs}${e.subjects.length < 3 ? '<button data-addsub>+ 과목</button>' : ''}</details>
-    ${classTabs}<p class="blankbar"><button class="todo" data-blank></button> <button data-naall>남은 빈칸은 미응시로 마감</button></p>
+    ${classTabs}${oxPanel(e, room)}<p class="blankbar"><button class="todo" data-blank></button> <button data-naall>남은 빈칸은 미응시로 마감</button></p>
     <p class="hint">${window.firebase ? '노란 칸에 점수를 쓰고 아래 <b>[저장하기]</b>를 누르세요. 다른 화면으로 가도 저장됩니다.' : '노란 칸에 점수를 쓰면 바로 저장됩니다.'} Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
     ${pickBar()}
     <table class="list entry"><tr><th><label><input type="checkbox" id="pickall"> 이름</label></th>${e.cls ? '<th>학년</th>' : ''}${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${stats(e).useSum ? '총점' : '평균'}</th><th>석차</th><th></th></tr>

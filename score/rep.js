@@ -77,9 +77,13 @@ function repReports(s, names) {
 /* 결석 한 줄: 결석(사유) - 보강 … */
 function repAbsences(s) {
   const out = [];
-  s.classes.forEach(cls => attDates(cls).forEach(d => {
-    const x = attCell(cls, d, s.id);
+  const seen = new Set();   // 옮긴 반의 지난 결석도 학생을 따라온다
+  [...s.classes, ...(s.past || [])].forEach(now => attDates(now).forEach(d => {
+    const x = attCell(now, d, s.id);
     if (x.kind !== 'x' && x.kind !== 'mk') return;
+    const cls = attKey(now, d).split('||')[1];
+    if (seen.has(cls + '||' + d)) return;
+    seen.add(cls + '||' + d);
     const raw = rawAbsent(cls + '||' + d), m = raw.match(new RegExp(s.name + '\\s*(?:\\(([^)]*)\\)|[-:]\\s*([^,/]+))'));
     const why = m ? (m[1] || m[2] || '').trim() : '', mk = slot('mk')[cls + '||' + d + '||' + s.id];
     let plan = '보강 미정', note = why;
@@ -106,8 +110,8 @@ function repEvents(s, names) {
     const p = k.split('||'); if (p.length !== 3 || p[2] !== s.id || !v || !(v.progress || v.homework)) return;
     out.push({ d: p[1], src: '진도', t: [v.progress, v.homework ? '과제 ' + v.homework : ''].filter(Boolean).join(' / '), by: (db.classes[p[0]] || {}).teacher || '' });
   });
-  s.classes.forEach(cls => {
-    const pre = attKey(cls, 'memo') + '||';
+  [...new Set([...s.classes, ...(s.past || [])].flatMap(attSibs))].forEach(cls => {
+    const pre = 'att||' + cls + '||memo||';
     Object.entries(ATT()).forEach(([k, v]) => { if (k.startsWith(pre) && v && v.sid === s.id) out.push({ d: v.d, src: '출석부', t: v.t, by: '' }); });
   });
   const pre = `care||${s.id}||m||`;
@@ -140,6 +144,10 @@ function repHoles(s, rows, lv) {
   repSheets(s.id).forEach(([, v]) => v.subs.filter(x => x.lv === lv).forEach(x => (x.types || []).forEach(([t, w, n]) => {
     if (w >= 2 && (n - w) / n < 0.7) list.push({ id: `${lv}|정오표|${v.d}|${x.name}|${t}`, src: '정오표', t, v: `${Math.round((n - w) / n * 100)}% (${n - w}/${n}, ${repMd(v.d)})` });
   })));
+  /* 문항 정오표에서 남긴 약한 단원(2026-12-29): 분기가 지나 정오표가 안 보여도 여기 남는다 */
+  db.exams.forEach(e => ((e.weak || {})[s.id] || []).forEach(w => {
+    if (w.l === lv && w.n >= 2 && w.c / w.n < 0.7) list.push({ id: `${lv}|정오표|${e.date}|${w.t}`, src: '정오표', t: w.t, v: `${Math.round(w.c / w.n * 100)}% (${w.c}/${w.n}, ${repMd(e.date)})` });
+  }));
   const last = {};
   rows.filter(r => r.lv === lv).forEach(r => {
     const deep = /심화/.test(r.name);
@@ -168,7 +176,7 @@ const repAchPct = list => list.length ? Math.round(list.reduce((p, x) => p + x.v
 /* 과정별 평균은 누적모의 · 학력평가 · 분기고사를 따로, 전체 기록으로(2026-12-21) */
 const REP_AV = [['nm', '누적', '누적모의'], ['hl', '학평', '학력평가'], ['bg', '분기', '분기고사']];
 const repAvg = (rows, lv) => REP_AV.map(([k, short, label]) => { const l = rows.filter(r => r.lv === lv && r.kind === k); return l.length ? { short, label, n: new Set(l.map(r => r.d)).size, p: repAchPct(l) } : null; }).filter(Boolean);
-const repHas = (s, rows, lv) => rows.some(r => r.lv === lv) || repPast(s.id).x.some(x => x[3] === lv) || repSheets(s.id).some(([, v]) => v.subs.some(x => x.lv === lv)) || !!((((window.WEAK || {}).types || {})[s.id] || {})[lv] || []).length;
+const repHas = (s, rows, lv) => rows.some(r => r.lv === lv) || db.exams.some(e => ((e.weak || {})[s.id] || []).some(w => w.l === lv)) || repPast(s.id).x.some(x => x[3] === lv) || repSheets(s.id).some(([, v]) => v.subs.some(x => x.lv === lv)) || !!((((window.WEAK || {}).types || {})[s.id] || {})[lv] || []).length;
 
 /* 학교 내신(본인 점수): 이름이 같고 그때 학년이 지금 학년과 맞는 기록만. 같은 시험에 학교가 둘이면(동명이인) 넣지 않는다. 2026-12-21
    과정 = 중학년-학기. 결과 { '2-1': [{ex:'중간', sc, y, sch}, …] } */
