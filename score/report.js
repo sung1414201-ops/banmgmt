@@ -104,7 +104,7 @@ function fitHtml(make) {
 /* 학력평가·분기고사·초중등 모의 성적표(A4): 핵심 숫자 → 과목별 표 → 비교 그래프 → 추이 → 공지 */
 function compareChart(names, me, max, h) {
   const w = 680, L = 36, T = 44, B = 30, pw = w - L - 8, ph = h - T - B;
-  const kinds = [['내 점수', 'var(--main)', x => x.score], ['전체 평균', '#b8c2cf', x => x.avg], ['최고 점수', '#dfe5ec', x => x.max]];
+  const kinds = [['내 점수', 'var(--main)', x => x.score], ['전체 평균', '#f0a23b', x => x.avg], ['최고 점수', '#cdd5df', x => x.max]];
   let g = '';
   for (let i = 0; i <= 4; i++) {
     const y = T + ph - ph * i / 4;
