@@ -352,6 +352,8 @@ function homePL(cls, big) {
     : `<button class="qcard" data-quarter="etc:"><small>PL·개별</small><b>지난 회차</b><em>반 화면에서</em></button>`;
 }
 /* 로그인한(고른) 선생님이 담임이 아니라 함께 맡는 반 — 색만 살짝 다르게(2026-12-27 실장) */
+/* 초·중등 모의 화면이 처음 여는 달: 1월 개강 첫 주(12/28~31)에 본 모의는 2027년 1월 시험(2026-12-28 실장) */
+function mockMonth() { const t = today(); return t >= '2026-12-28' && t <= '2026-12-31' ? '2027-01' : t.slice(0, 7); }
 function coCls(c) { return teacher && c.teacher === teacher ? ' co' : ''; }   // 보랏빛 = 담임반(2026-12-28)
 /* 지금 내 반 한 칸: 이번 분기 입력 상태(빈칸 수) */
 function homeClassBtn(c) {
@@ -897,7 +899,7 @@ function viewGrade() {
 
 /* 분기 시작 때: 한 달을 고르고 전 학년 시험을 한 번에 만든 뒤, 학년 줄을 눌러 입력한다 */
 function roundBox(k, gs) {
-  const month = view.gm || today().slice(0, 7);
+  const month = view.gm || mockMonth();
   const rows = gs.map(g => {
     const list = db.exams.filter(e => e.kind === k && e.grade === g && e.date.slice(0, 7) === month);
     const e = list[0];
@@ -1280,7 +1282,7 @@ document.addEventListener('click', ev => {
   else if (d.grade) view.grade = +d.grade;
   else if (d.exam) { view.exam = d.exam; view.ec = ''; view.openSetup = false; view.pick = {}; }
   else if (d.newone) {
-    const month = view.gm || today().slice(0, 7);
+    const month = view.gm || mockMonth();
     view.exam = newExam(db, view.page, { grade: +d.newone, date: month === today().slice(0, 7) ? today() : month + '-15' }).id;
     view.ec = ''; view.pick = {};
     save();
@@ -1305,7 +1307,7 @@ document.addEventListener('click', ev => {
     if (d.foldall === 'close') keys.forEach(k => view.efold[k] = true);
   }
   else if (d.newall) {
-    const k = d.newall, month = view.gm || today().slice(0, 7);
+    const k = d.newall, month = view.gm || mockMonth();
     const date = month === today().slice(0, 7) ? today() : month + '-15';
     let made = 0;
     KINDS[k].grades.forEach(g => {
@@ -1318,7 +1320,7 @@ document.addEventListener('click', ev => {
     else alert('이 달 시험은 이미 모두 만들어져 있습니다.');
   }
   else if (d.fillcho) {
-    const month = view.gm || today().slice(0, 7);
+    const month = view.gm || mockMonth();
     const [yy, mm] = month.split('-').map(Number);
     const groups = (window.CHO || []).filter(g => g.y === yy && g.m === mm);
     if (!groups.length) { alert('이 달 CHO 자료가 없습니다.'); return; }
