@@ -6,7 +6,13 @@
      att||반||날짜||학생    {d:'보강한 날', v:1(영상 보강)}
      att||반||memo||번호    {d:날짜, sid:학생, t:특이사항} */
 const ATT = () => slot('att');
-const attKey = (cls, ...p) => ['att', cls, ...p].join('||');
+/* 분기가 바뀌어 반 이름이 바뀌어도(같은 gid) 지난 출결은 옛 반 키에 남아 있어 함께 읽고, 지난 날은 그 키에 고쳐 적는다 (2026-12-28) */
+const attSibs = cls => { const c = db.classes[cls]; return c && c.gid ? [cls, ...Object.keys(db.classes).filter(k => k !== cls && !db.classes[k].active && db.classes[k].gid === c.gid)] : [cls]; };
+const attKey = (cls, ...p) => {
+  const key = k => ['att', k, ...p].join('||');
+  const has = k => ATT()[key(k)] || (p.length > 1 && p[0] !== 'memo' && ATT()[['att', k, p[0]].join('||')]);
+  return key(has(cls) ? cls : attSibs(cls).find(has) || cls);
+};
 const attWeek = d => '일월화수목금토'[new Date(d + 'T00:00:00Z').getUTCDay()];
 const attMd = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 
@@ -38,8 +44,9 @@ function attSnapAll() {
 
 /* 이 반의 수업한 날(옮겨 적은 것 + 지금 업무보고) */
 function attDates(cls) {
-  const pre = 'att||' + cls + '||';
-  return Object.keys(ATT()).filter(k => k.startsWith(pre) && /^\d{4}-\d\d-\d\d$/.test(k.slice(pre.length))).map(k => k.slice(pre.length)).sort();
+  const pres = attSibs(cls).map(k => 'att||' + k + '||');
+  return [...new Set(Object.keys(ATT()).map(k => { const pre = pres.find(x => k.startsWith(x)); return pre ? k.slice(pre.length) : ''; })
+    .filter(d => /^\d{4}-\d\d-\d\d$/.test(d)))].sort();
 }
 
 const attMonths = c => (trackOf(db, c).months) || 3;
@@ -81,10 +88,10 @@ function attStudents(cls, dates) {
 }
 
 function attMemos(cls, dates) {
-  const pre = attKey(cls, 'memo') + '||', set = new Set(dates);
+  const pres = attSibs(cls).map(k => 'att||' + k + '||memo||'), set = new Set(dates);
   const lo = dates[0] || '', hi = dates[dates.length - 1] || '';
-  return Object.entries(ATT()).filter(([k, v]) => k.startsWith(pre) && v && (set.has(v.d) || (v.d >= lo && v.d <= hi)))
-    .map(([k, v]) => ({ id: k.slice(pre.length), ...v })).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  return Object.entries(ATT()).map(([k, v]) => { const pre = pres.find(x => k.startsWith(x)); return pre && v ? { id: k.slice(pre.length), ...v } : null; })
+    .filter(v => v && (set.has(v.d) || (v.d >= lo && v.d <= hi))).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
 }
 
 const cellHtml = (x, click) => {
