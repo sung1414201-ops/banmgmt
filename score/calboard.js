@@ -95,6 +95,27 @@ function boardNames() {
   return [...t].sort((a, b) => a.localeCompare(b, 'ko'));
 }
 
+/* 공지 본문의 「■ 제목」마다 접는 칸(2026-12-29 실장). 제목에 날짜(12/29, 12/30~1/1)가 있으면 오늘 칸만 펼치고 지남·예정을 적는다 */
+function boardSpan(head, posted) {
+  const m = head.match(/(\d{1,2})\/(\d{1,2})(?:\s*\([^)]*\))?(?:\s*~\s*(?:(\d{1,2})\/)?(\d{1,2}))?/);
+  if (!m) return null;
+  const y = +posted.slice(0, 4), pm = +posted.slice(5, 7);
+  const iso = (mo, d) => `${mo < pm - 6 ? y + 1 : y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const a = iso(+m[1], +m[2]);
+  return [a, m[4] ? iso(+(m[3] || m[1]), +m[4]) : a];
+}
+function boardBody(b) {
+  const html = t => esc(t).replace(/(https:\/\/[^\s<]+?)(?=\)|\s|<|$)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>');
+  const parts = String(b.text || '').split(/^■\s*/m);
+  if (parts.length < 2) return `<div class="ntext">${html(b.text || '')}</div>`;
+  const lead = parts.shift().trim(), now = today();
+  return (lead ? `<div class="ntext">${html(lead)}</div>` : '') + parts.map(p => {
+    const [head, ...rest] = p.split('\n'), sp = boardSpan(head, b.d);
+    const st = !sp ? '' : sp[1] < now ? 'past' : sp[0] > now ? 'next' : 'now';
+    return `<details class="nsec ${st}"${st === 'now' ? ' open' : ''}><summary>${esc(head)}${st ? ` <em>${st === 'past' ? '지남' : st === 'next' ? '예정' : '지금'}</em>` : ''}</summary><div class="ntext">${html(rest.join('\n').trim())}</div></details>`;
+  }).join('');
+}
+
 function viewBoard() {
   const me = boardMe(), list = boardAll(), fresh = new Set(boardUnread(me).map(b => b.k));
   if (fresh.size) { fresh.forEach(k => { slot('bread')[`${k}||${me}`] = 1; }); save(); }
@@ -102,13 +123,13 @@ function viewBoard() {
   const form = canPost() ? `<div class="boardform"><h3>공지 쓰기 <small>모든 선생님에게 보입니다</small></h3>
       <input id="btitle" placeholder="제목" maxlength="80"><textarea id="btext" rows="4" placeholder="내용"></textarea>
       <p><button class="primary" data-bpost>공지 올리기</button></p></div>` : '';
-  const items = list.map(b => {
+  const items = list.map((b, i) => {
     const read = names.filter(n => slot('bread')[boardReadKey(b, n)]), left = names.filter(n => !read.includes(n));
     const mine = !window.ME || b.by === me;
     const status = canPost() ? `<details class="fold"><summary>읽음 ${read.length}/${names.length}명</summary><p><small>아직 안 읽음: ${left.map(esc).join(', ') || '없음'}</small></p></details>` : '';
-    return `<article class="note${b.pin ? ' pin' : ''}${fresh.has(b.k) ? ' fresh' : ''}"><h4>${b.pin ? '📌 ' : ''}${esc(b.title || '(제목 없음)')}${fresh.has(b.k) ? ' <em>새 글</em>' : ''}</h4>
-      <p class="meta">${md2(b.d)} · ${esc(b.by || '')}</p><div class="ntext">${esc(b.text || '').replace(/\n/g, '<br>')}</div>${status}
-      ${canPost() && mine ? `<p class="acts"><button data-bpin="${esc(b.k)}">${b.pin ? '고정 풀기' : '맨 위 고정'}</button> <button class="danger" data-bdel="${esc(b.k)}">삭제</button></p>` : ''}</article>`;
+    return `<details class="note${b.pin ? ' pin' : ''}${fresh.has(b.k) ? ' fresh' : ''}"${!i || b.pin || fresh.has(b.k) ? ' open' : ''}><summary><h4>${b.pin ? '📌 ' : ''}${esc(b.title || '(제목 없음)')}${fresh.has(b.k) ? ' <em>새 글</em>' : ''}</h4>
+      <span class="meta">${md2(b.d)} · ${esc(b.by || '')}</span></summary>${boardBody(b)}${status}
+      ${canPost() && mine ? `<p class="acts"><button data-bpin="${esc(b.k)}">${b.pin ? '고정 풀기' : '맨 위 고정'}</button> <button class="danger" data-bdel="${esc(b.k)}">삭제</button></p>` : ''}</details>`;
   }).join('');
   return `<h2>공지</h2>${form}${items || '<p class="empty">공지가 없습니다.</p>'}`;
 }

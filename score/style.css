@@ -1378,3 +1378,11 @@ table.oxtab th, table.oxtab td { text-align: center; padding: 3px 8px; white-spa
 table.oxtab td.o { color: #1a7f5a; }
 table.oxtab td.x { color: #c62828; background: #fdecec; font-weight: bold; }
 table.oxtab td.x small { display: block; font-weight: normal; color: #8a4b4b; }
+
+/* 공지 접기·기간별 칸 */
+details.note > summary { cursor: pointer; } details.note > summary h4 { display: inline; } details.note > summary .meta { margin-left: 8px; color: #6b7685; font-size: 13px; }
+.nsec { border: 1px solid #e3e8ef; border-radius: 8px; margin: 6px 0; padding: 6px 10px; background: #fff; }
+.nsec > summary { cursor: pointer; font-weight: 700; } .nsec > summary em { font-style: normal; font-size: 12px; font-weight: 400; margin-left: 6px; color: #6b7685; }
+.nsec.now { border-color: #1c6fd1; background: #f3f8ff; } .nsec.now > summary em { color: #1c6fd1; font-weight: 700; }
+.nsec.past > summary { color: #8a94a3; font-weight: 400; }
+.nsec .ntext { padding-top: 6px; line-height: 1.65; overflow-wrap: anywhere; }
