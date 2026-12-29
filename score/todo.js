@@ -30,6 +30,17 @@ function evChip(x) {
   return `<span class="evchip${x.off ? ' off' : ''}${inside ? ' now' : ''}${past ? ' past' : ''}"><b>${tag}</b> ${esc(x.label)} <small>${evRange(x)}</small></span>`;
 }
 
+/* 홈 위 일정은 한 줄: 오늘(진행 중) + 다음 두 날짜. 같은 날은 묶고, 나머지와 지난 일정은 접어 둔다 */
+function evLine(evs, extra) {
+  const now = today(), live = evs.filter(x => x.from <= now && now <= x.to), next = evs.filter(x => x.from > now), past = evs.filter(x => x.to < now);
+  const days = [...new Set(next.map(x => x.from))].slice(0, 2);
+  const item = (tag, list, cls, date) => `<span class="evitem ${cls}${list.some(x => x.off) ? ' off' : ''}"><b>${tag}</b> ${list.map(x => esc(x.label)).join(' · ')}${date ? ` <small>${date}</small>` : ''}</span>`;
+  const main = (live.length ? item('오늘', live, 'now', '') : '') + days.map(d => item(dDay(d), next.filter(x => x.from === d), '', md(d))).join('');
+  const rest = [...next.filter(x => !days.includes(x.from)), ...past.slice().reverse()];
+  const more = rest.length ? `<details class="evmore"><summary>일정 ${rest.length}개 더</summary><div class="evbar">${rest.map(evChip).join('')}</div></details>` : '';
+  return main || more || extra ? `<div class="evline">${extra || ''}${main}${more}</div>` : '';
+}
+
 /* 한 선생님의 최근 TODO_BACK 일: { today, pending, notes, okMsg, okScore, report } */
 function todoScan(t) {
   const now = today(), rep = reportedDays(), ws = weekStart(now), done = doneMap();
@@ -68,10 +79,7 @@ function todoHtml() {
   const t = teacher ? plainTeacher(teacher) : '';
   if (!t) { const d = deskInbox(''); return d ? `<div class="todo"><section class="tcard">${d}</section></div>` : ''; }
   const now = today(), s = todoScan(t), evs = todoEvents(t), nt = typeof noticeNow === 'function' ? noticeNow() : null;
-  const bar = [
-    nt ? `<span class="evchip notice"><b>📢 공지사항이 있습니다</b> <small>${md(nt.to)}까지 · 문자에 함께 나갑니다</small></span>` : '',
-    ...evs.map(evChip)
-  ].filter(Boolean).join('');
+  const bar = evLine(evs, nt ? `<span class="evitem notice"><b>📢 문자 공지</b> 문자에 함께 나갑니다 <small>${md(nt.to)}까지</small></span>` : '');
 
   const todayRows = s.today.map(x => x.ok
     ? `<div class="trow ok"><span class="did">✓</span> 문자 <b>${esc(x.cls)}</b> <small>${esc(x.note)}</small></div>`
@@ -87,7 +95,7 @@ function todoHtml() {
 
   const week = `<div class="tweek"><span>이번주 문자 <b>${s.okMsg}</b>회 완료</span><span>성적 입력 <b>${s.okScore}</b>건 완료</span></div>`;
   return `<div class="todo">
-    ${bar ? `<div class="evbar">${bar}</div>` : ''}
+    ${bar}
     <div class="tgrid">
       <section class="tcard"><h3>오늘 할 일 <small>${md2(now)}</small> <button class="primary tbig" data-page="msg">💬 문자 보내기</button></h3>
         ${todayRows || '<p class="empty">오늘 수업 반이 없거나 휴강입니다.</p>'}${report}${pend ? `<h4>성적 입력</h4>${pend}` : ''}${week}</section>

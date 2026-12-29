@@ -514,9 +514,9 @@ function phoneHome(cls, rest) {
       ${kids.length && !ahead && marks.some(m => !m) ? `<button type="button" class="allin" data-phk="${esc(c.key)}@@*@@o">✅ 모두 출석 <small>결석만 따로 누르세요</small></button>` : ''}
       ${kids.map((s, i) => `<p>${phName(c.key, s.id)}<span class="kmk">${mk(s, 'o', marks[i], '출석')}${mk(s, 'x', marks[i], '결석')}</span></p>`).join('')}</details></div>`;
   };
-  const top = typeof homeTop === 'function' ? homeTop() : '';
+  const board = typeof boardBanner === 'function' ? boardBanner() : '', top = typeof todoHtml === 'function' ? todoHtml() : '';   // 공지는 휴대폰에선 맨 위
   const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  return `<div class="home phone"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>
+  return `<div class="home phone"><h2>${teacher ? esc(teacher) + ' 선생님' : '전체 선생님'}</h2>${board}
     <div class="phdate"><button type="button" data-phday="-1" aria-label="하루 전">◀</button><input type="date" data-phpick value="${date}" aria-label="날짜 고르기"><button type="button" data-phday="1" aria-label="하루 뒤">▶</button></div>
     <div class="phdays">${[['어제', phShift(today(), -1)], ['오늘', today()]].map(([l, d]) => `<button type="button" data-phgoto="${d}" class="${d === date ? 'on' : ''}">${l}</button>`).join('')}${[...'월화수목금토일'].map(w => {
       /* 요일 단추: 오늘까지에서 가장 가까운 그 요일 */

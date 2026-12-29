@@ -1386,3 +1386,25 @@ details.note > summary { cursor: pointer; } details.note > summary h4 { display:
 .nsec.now { border-color: #1c6fd1; background: #f3f8ff; } .nsec.now > summary em { color: #1c6fd1; font-weight: 700; }
 .nsec.past > summary { color: #8a94a3; font-weight: 400; }
 .nsec .ntext { padding-top: 6px; line-height: 1.65; overflow-wrap: anywhere; }
+
+/* 홈 일정 한 줄 + 공지 요약 (2026-12-29) */
+.evline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 10px; padding: 8px 14px; background: #fff; border: 1px solid #dde5f0; border-radius: 12px; font-size: 13px; line-height: 1.4; }
+.evitem b { display: inline-block; margin-right: 5px; padding: 1px 8px; border-radius: 999px; background: #1d4f9c; color: #fff; font-size: 12px; }
+.evitem.now b { background: #1c7a34; }
+.evitem.off b { background: #c0392b; }
+.evitem.notice b { background: #b7791f; }
+.evitem small { color: #5b6b82; }
+.evmore { margin-left: auto; }
+.evmore[open] { flex-basis: 100%; margin-left: 0; }
+.evmore summary { cursor: pointer; color: #1d4f9c; font-size: 12px; }
+.evmore .evbar { margin: 8px 0 0; }
+.hnotice { margin-bottom: 10px; padding: 8px 14px; background: #fffaec; border: 1px solid #eed58f; border-radius: 12px; }
+.hnotice header { font-weight: 700; font-size: 13px; color: #8a5a12; }
+.hnotice header small { font-weight: 400; }
+.hnrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; width: 100%; padding: 6px 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.hnrow + .hnrow { border-top: 1px solid #f1e2b4; }
+.hnrow em { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #c0392b; color: #fff; }
+.hnrow small { flex-basis: 100%; color: #5b6b82; }
+.hnrow small i { font-style: normal; font-weight: 700; color: #1c7a34; margin-right: 4px; }
+.bdone { margin-top: 22px; }
+.buntil input { font: inherit; }

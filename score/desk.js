@@ -303,7 +303,7 @@ document.addEventListener('click', ev => {
 const deskAgo = n => new Date(Date.parse(today() + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 /* 공지 게시판(일정·공지 → 공지): 읽기만 */
 function deskBoard() {
-  const list = typeof boardAll === 'function' ? boardAll().slice(0, 5) : [];
+  const list = typeof boardLive === 'function' ? boardLive().slice(0, 5) : [];
   return `<section class="dcls"><header><b class="dname">📌 공지</b></header>${list.length ? list.map(b => `<details class="dpost"><summary>${b.pin ? '📌 ' : ''}${esc(b.title || '(제목 없음)')} <small>${md(b.d)} ${esc(b.by || '')}</small></summary>${boardBody(b)}</details>`).join('') : '<p class="dnone">공지가 없습니다</p>'}</section>`;
 }
 /* 선생님별 특이사항(담임 기준): 데스크 전달 · 오늘 결석 · 잡힌 보강 · 문자 특이사항·출석부 메모(최근 14일) */

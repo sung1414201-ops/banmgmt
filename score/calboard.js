@@ -88,7 +88,13 @@ const canPost = () => !window.ME || FULL_VIEW.includes(window.ME);
 const boardAll = () => Object.entries(slot('board')).filter(([, v]) => v).map(([k, v]) => Object.assign({ k, d: k.split('||')[1], id: k.split('||')[2] }, v))
   .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || String(b.at).localeCompare(String(a.at)));
 const boardReadKey = (b, who) => `${b.k}||${who}`;
-const boardUnread = who => boardAll().filter(b => !slot('bread')[boardReadKey(b, who)]);
+const boardUnread = who => boardLive().filter(b => !slot('bread')[boardReadKey(b, who)]);
+/* 공지가 끝나는 날: 글 쓸 때 고른 「게시 종료일」, 없으면 제목의 날짜(12/28~1/8). 둘 다 없으면 계속 남는다.
+   끝난 날 뒤 2일까지는 그대로 보이고, 그다음부터 홈에서 빠져 공지 탭 아래 「지난 공지」로 간다. 지난 공지는 지우지 않는다(2028년 준비 기록) */
+const BOARD_GRACE = 2;
+function boardEnd(b) { if (b.until) return b.until; const sp = boardSpan(String(b.title || ''), b.d); return sp ? sp[1] : ''; }
+function boardEnded(b) { const e = boardEnd(b); return !!e && checkShift(e, BOARD_GRACE) < today(); }
+function boardLive() { return boardAll().filter(b => !boardEnded(b)); }
 function boardNames() {
   const t = new Set(FULL_VIEW);
   Object.values(db.classes).filter(c => c.active && c.teacher).forEach(c => t.add(plainTeacher(c.teacher)));
@@ -117,28 +123,46 @@ function boardBody(b) {
 }
 
 function viewBoard() {
-  const me = boardMe(), list = boardAll(), fresh = new Set(boardUnread(me).map(b => b.k));
+  const me = boardMe(), list = boardLive(), done = boardAll().filter(boardEnded), fresh = new Set(boardUnread(me).map(b => b.k));
   if (fresh.size) { fresh.forEach(k => { slot('bread')[`${k}||${me}`] = 1; }); save(); }
   const names = boardNames();
   const form = canPost() ? `<div class="boardform"><h3>공지 쓰기 <small>모든 선생님에게 보입니다</small></h3>
       <input id="btitle" placeholder="제목" maxlength="80"><textarea id="btext" rows="4" placeholder="내용"></textarea>
+      <p><label class="buntil">게시 종료일 <input type="date" id="buntil" min="${today()}"></label> <small>비워 두면 제목의 날짜까지, 날짜가 없으면 계속 보입니다. 끝나고 2일 뒤 「지난 공지」로 넘어갑니다</small></p>
       <p><button class="primary" data-bpost>공지 올리기</button></p></div>` : '';
-  const items = list.map((b, i) => {
+  const note = (b, i, ended) => {
     const read = names.filter(n => slot('bread')[boardReadKey(b, n)]), left = names.filter(n => !read.includes(n));
     const mine = !window.ME || b.by === me;
     const status = canPost() ? `<details class="fold"><summary>읽음 ${read.length}/${names.length}명</summary><p><small>아직 안 읽음: ${left.map(esc).join(', ') || '없음'}</small></p></details>` : '';
-    return `<details class="note${b.pin ? ' pin' : ''}${fresh.has(b.k) ? ' fresh' : ''}"${!i || b.pin || fresh.has(b.k) ? ' open' : ''}><summary><h4>${b.pin ? '📌 ' : ''}${esc(b.title || '(제목 없음)')}${fresh.has(b.k) ? ' <em>새 글</em>' : ''}</h4>
-      <span class="meta">${md2(b.d)} · ${esc(b.by || '')}</span></summary>${boardBody(b)}${status}
-      ${canPost() && mine ? `<p class="acts"><button data-bpin="${esc(b.k)}">${b.pin ? '고정 풀기' : '맨 위 고정'}</button> <button class="danger" data-bdel="${esc(b.k)}">삭제</button></p>` : ''}</details>`;
-  }).join('');
-  return `<h2>공지</h2>${form}${items || '<p class="empty">공지가 없습니다.</p>'}`;
+    return `<details class="note${b.pin ? ' pin' : ''}${fresh.has(b.k) ? ' fresh' : ''}"${!ended && (!i || b.pin || fresh.has(b.k)) ? ' open' : ''}><summary><h4>${b.pin ? '📌 ' : ''}${esc(b.title || '(제목 없음)')}${fresh.has(b.k) ? ' <em>새 글</em>' : ''}</h4>
+      <span class="meta">${md2(b.d)} · ${esc(b.by || '')}${boardEnd(b) ? ` · ${md(boardEnd(b))}까지` : ''}</span></summary>${boardBody(b)}${status}
+      ${!ended && canPost() && mine ? `<p class="acts"><button data-bpin="${esc(b.k)}">${b.pin ? '고정 풀기' : '맨 위 고정'}</button> <button class="danger" data-bdel="${esc(b.k)}">삭제</button></p>` : ''}</details>`;
+  };
+  const items = list.map((b, i) => note(b, i, false)).join('');
+  /* 지난 공지: 분기(두 달)별로 묶어 최근 분기부터 */
+  const terms = {};
+  done.forEach(b => { const t = termInfo(boardEnd(b), 2); (terms[t.key] = terms[t.key] || { label: t.label, list: [] }).list.push(b); });
+  const old = done.length ? `<section class="bdone"><h3>지난 공지 <small>${done.length}건 · 분기별 기록</small></h3>${Object.keys(terms).sort().reverse().map(k => `<details class="fold"><summary>${terms[k].label} · ${terms[k].list.length}건</summary>${terms[k].list.sort((a, b) => b.d.localeCompare(a.d)).map((b, i) => note(b, i, true)).join('')}</details>`).join('')}</section>` : '';
+  return `<h2>공지</h2>${form}${items || '<p class="empty">진행 중인 공지가 없습니다.</p>'}${old}`;
 }
 
-/* 홈 맨 위: 새 공지 띠 + 선생님 홈 */
+/* 홈 맨 위: 진행 중인 공지 요약(읽은 뒤에도 끝날 때까지 남는다) + 선생님 홈 */
+/* 오늘에 해당하는 「■」칸 가운데 기간이 가장 짧은 것의 첫 줄들 */
+function boardToday(b) {
+  const now = today();
+  const secs = String(b.text || '').split(/^■\s*/m).slice(1).map(p => { const [head, ...rest] = p.split('\n'); return { head: head.trim(), rest, sp: boardSpan(head, b.d) }; })
+    .filter(x => x.sp && x.sp[0] <= now && now <= x.sp[1])
+    .sort((x, y) => (Date.parse(x.sp[1]) - Date.parse(x.sp[0])) - (Date.parse(y.sp[1]) - Date.parse(y.sp[0])));
+  if (!secs.length) return '';
+  const lines = secs[0].rest.map(l => l.replace(/^\s*[·•\-]\s*/, '').replace(/https:\/\/\S+/g, '').trim()).filter(Boolean);
+  return lines.slice(0, 2).join(' · ') + (lines.length > 2 ? ` 외 ${lines.length - 2}건` : '');
+}
 function boardBanner() {
-  const un = boardUnread(boardMe());
-  if (!un.length) return '';
-  return `<div class="evbar"><button class="evchip notice" data-page="board"><b>📌 새 공지 ${un.length}건</b> <small>${esc(un[0].title || '')} · 누르면 읽습니다</small></button></div>`;
+  const list = boardLive();
+  if (!list.length) return '';
+  const fresh = new Set(boardUnread(boardMe()).map(b => b.k));
+  const rows = list.slice(0, 3).map(b => { const t = boardToday(b); return `<button type="button" class="hnrow" data-page="board"><b>${esc(b.title || '(제목 없음)')}</b>${fresh.has(b.k) ? '<em>새 글</em>' : ''}${t ? `<small><i>오늘</i> ${esc(t)}</small>` : ''}</button>`; }).join('');
+  return `<section class="hnotice${fresh.size ? ' fresh' : ''}"><header>📌 공지${list.length > 3 ? ` <small>${list.length}건 중 3건</small>` : ''}</header>${rows}</section>`;
 }
 const homeTop = () => boardBanner() + (typeof todoHtml === 'function' ? todoHtml() : '');
 
@@ -155,7 +179,7 @@ document.addEventListener('click', ev => {
     const title = ($('#btitle').value || '').trim(), text = ($('#btext').value || '').trim();
     if (!title && !text) { alert('제목이나 내용을 적어 주세요.'); return; }
     const id = Date.now().toString(36);
-    slot('board')[`board||${today()}||${id}`] = { title, text, by: boardMe(), at: new Date().toISOString(), pin: false };
+    slot('board')[`board||${today()}||${id}`] = { title, text, by: boardMe(), at: new Date().toISOString(), pin: false, until: $('#buntil').value || '' };
     slot('bread')[`board||${today()}||${id}||${boardMe()}`] = 1;
     save(); render();
   } else if ('bdel' in d) { if (confirm('이 공지를 지울까요?')) { delete slot('board')[d.bdel]; save(); render(); } }
