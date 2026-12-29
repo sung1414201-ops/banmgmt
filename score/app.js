@@ -219,7 +219,7 @@ const scored = e => Object.values(e.scores).filter(v => nums(v).length).length;
 function examRows(list, key) {
   if (!list.length) return '<p class="empty">아직 시험이 없습니다. 위의 버튼으로 새 시험을 만드세요.</p>';
   return `<table class="list"><tr><th>시험일</th><th>종류</th><th>과목</th><th>입력</th><th></th></tr>${
-    list.sort((a, b) => a.date < b.date ? 1 : -1).map(e => `<tr data-exam="${e.id}"><td>${e.date}</td><td>${KINDS[e.kind].label}${key && e.cls !== key ? ` <small>당시 ${esc(classLabel(db.classes[e.cls]))}</small>` : ''}</td>
+    list.sort((a, b) => a.date < b.date ? 1 : -1).map(e => `<tr data-exam="${e.id}"><td>${e.date}</td><td>${KINDS[e.kind].label}${e.prog ? ` ${esc(e.prog)}` : ''}${key && e.cls !== key ? ` <small>당시 ${esc(classLabel(db.classes[e.cls]))}</small>` : ''}</td>
       <td>${esc(e.subjects.map(s => s.name).join(' · '))}</td><td>${scored(e)}명</td><td>${openButton(e)}</td></tr>`).join('')}</table>`;
 }
 
@@ -900,14 +900,16 @@ function viewGrade() {
 /* 분기 시작 때: 한 달을 고르고 전 학년 시험을 한 번에 만든 뒤, 학년 줄을 눌러 입력한다 */
 function roundBox(k, gs) {
   const month = view.gm || mockMonth();
-  const rows = gs.map(g => {
+  /* 한 학년에 G·GS 처럼 시험지가 둘이면 줄을 따로 */
+  const rows = gs.flatMap(g => {
     const list = db.exams.filter(e => e.kind === k && e.grade === g && e.date.slice(0, 7) === month);
-    const e = list[0];
+    return (list.length ? list : [null]).map(e => [g, e]);
+  }).map(([g, e]) => {
     const n = e ? roomOf(db, e).length : Object.values(db.students).filter(s => s.status === '재원' && s.grade && s.grade - examShift(db, month + '-01') === g).length;
     if (!n) return '';
     const done = e ? scored(e) : 0;
     const state = !e ? '<td class="none">아직 안 만듦</td>' : `<td class="${done >= n ? 'done' : done ? 'part' : 'none'}">${done} / ${n}명${done >= n ? ' ✓' : ''}</td>`;
-    return `<tr${e ? ` data-exam="${e.id}"` : ''}><td>${gradeLabel(g)}</td><td>${n}명</td>${state}<td>${e ? openButton(e) : `<button class="todo" data-newone="${g}">✏️ 점수 입력하기</button>`}</td></tr>`;
+    return `<tr${e ? ` data-exam="${e.id}"` : ''}><td>${gradeLabel(g)}${e && e.prog ? ` ${esc(e.prog)}` : ''}</td><td>${n}명</td>${state}<td>${e ? openButton(e) : `<button class="todo" data-newone="${g}">✏️ 점수 입력하기</button>`}</td></tr>`;
   }).join('');
   const [yy, mm] = month.split('-').map(Number);
   const choHere = k === 'cho' && (window.CHO || []).some(g => g.y === yy && g.m === mm);
@@ -985,7 +987,7 @@ function viewEntry() {
     const cnt = room.filter(x => ((classOf(x) || {}).key || '-') === key).length;
     return `<tr class="classrow"><td colspan="${e.subjects.length + 4}"><label><input type="checkbox" data-pickclass="${esc(key)}"> <span>${esc(name)}${c ? ` · ${esc(c.teacher)}` : ''}</span> <small>이 반 모두 고르기</small></label>${foldable ? ` <button class="foldbtn" data-foldcls="${esc(key)}">${collapsed ? `▶ 펼치기 (${cnt}명)` : '▼ 접기'}</button>` : ''}</td></tr>`;
   };
-  const where = e.cls ? classLabel(db.classes[e.cls]) + ' · ' + db.classes[e.cls].teacher : gradeLabel(e.grade);
+  const where = e.cls ? classLabel(db.classes[e.cls]) + ' · ' + db.classes[e.cls].teacher : gradeLabel(e.grade) + (e.prog ? ' ' + e.prog + '반 시험지' : '');
   const subs = e.subjects.map((s, i) => `<div class="subedit">
       <input data-sub="${i}" data-f="name" value="${esc(s.name)}" placeholder="과목">
       <input data-sub="${i}" data-f="range" value="${esc(s.range)}" placeholder="범위" class="range">

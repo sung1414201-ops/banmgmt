@@ -40,7 +40,7 @@ function viewScores(k, gs) {
       ${rows.map(r => `<tr${r.mine ? ' class="mine"' : ''}><td>${esc(r.s.name)}</td><td>${r.c ? esc(classLabel(r.c)) : ''}</td>${e.subjects.map((s, i) => `<td>${r.v[i] == null || r.v[i] === '' ? '' : f0(+r.v[i])}</td>`).join('')}${many ? `<td>${r.value == null ? '' : f1(r.value)}</td>` : ''}<td>${r.rank ? r.rank + '/' + r.n : '-'}</td></tr>`).join('')}
       <tr class="foot"><td>평균</td><td></td>${e.subjects.map((s, i) => `<td>${st.subs[i].avg == null ? '' : f1(st.subs[i].avg)}</td>`).join('')}${many ? `<td>${total == null ? '' : f1(total)}</td>` : ''}<td></td></tr></table>`;
   };
-  return `${tabs}${list.length ? list.map((e, i) => `<details class="fold"${i ? '' : ' open'}><summary>${esc(e.date)} <small>${scored(e)}명</small></summary>${table(e)}</details>`).join('') : '<p class="empty">이 학년에 입력된 점수가 아직 없습니다.</p>'}`;
+  return `${tabs}${list.length ? list.map((e, i) => `<details class="fold"${i ? '' : ' open'}><summary>${esc(e.date)}${e.prog ? ` <b>${esc(e.prog)}반 시험지</b>` : ''} <small>${scored(e)}명</small></summary>${table(e)}</details>`).join('') : '<p class="empty">이 학년에 입력된 점수가 아직 없습니다.</p>'}`;
 }
 
 const choAvg = (g, i) => {

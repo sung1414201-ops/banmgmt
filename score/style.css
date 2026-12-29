@@ -1408,3 +1408,10 @@ details.note > summary { cursor: pointer; } details.note > summary h4 { display:
 .hnrow small i { font-style: normal; font-weight: 700; color: #1c7a34; margin-right: 4px; }
 .bdone { margin-top: 22px; }
 .buntil input { font: inherit; }
+
+/* 우리 반 학생 지난 기록: 분기·학평·일테 묶음 (2026-12-29) */
+.kidg { display: flex; gap: 8px; align-items: flex-start; }
+.kidg + .kidg { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #dde5f0; }
+.kidg > b { flex: none; min-width: 34px; color: #1d4f9c; font-size: 12px; padding-top: 2px; }
+.kidg ul { margin: 0; flex: 1; }
+table.hist .kidex li, table.hist td { white-space: normal; }

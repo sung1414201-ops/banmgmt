@@ -600,6 +600,8 @@ function roomOf(db, e, withOut) {
   const ids = new Set([...e.extra, ...Object.keys(e.scores).filter(id => nums(e.scores[id]).length)]);
   if (!withOut) ids.forEach(id => { if (isOutIn(e, id)) ids.delete(id); });
   const years = e.cls ? 0 : examShift(db, e.date);
+  /* 프로그램(G·GS)별로 시험지가 다른 모의고사(e.prog)는 본 학생만 */
+  if (!e.cls && e.prog) return [...ids].map(id => db.students[id]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   Object.values(db.students).forEach(s => {
     if (s.status !== '재원' || (!withOut && isOutIn(e, s.id))) return;
     if (e.cls ? s.classes.some(k => db.classes[k] && db.classes[k].gid === e.gid) : s.grade && s.grade - years === e.grade) ids.add(s.id);

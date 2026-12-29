@@ -253,7 +253,9 @@ function histPastHtml(db, c) {
 
 /* ───────── 반 화면: 우리 반 학생 지난 기록(학생 한 명씩) ─────────
    지금 이 반 학생마다 지난 분기별 그때 반·담임(개강명단)과 그 분기에 본 시험 전부(어느 반에 붙은 시험이든).
-   새로 온 학생의 이전을 지금 담임이 조사하는 용도. 반은 섞여 보일 수 있다(학생 기준). */
+   새로 온 학생의 이전을 지금 담임이 조사하는 용도. 반은 섞여 보일 수 있다(학생 기준).
+   분기도 시험도 최신이 위. 시험은 분기·학평·일테·모의로 묶는다(2026-12-29 실장) */
+const KID_GROUPS = [['bg', '분기'], ['hl', '학평'], ['nm', '일테'], ['', '모의']];
 function histKidsHtml(db, c) {
   const kids = Object.values(db.students).filter(s => s.status === '재원' && s.classes.includes(c.key))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -261,7 +263,7 @@ function histKidsHtml(db, c) {
   const nowKey = termInfo(termDay(), 2).key;
   const ids = new Set(kids.map(s => s.id)), took = {};
   db.exams.forEach(e => {
-    if (!KINDS[e.kind] || !e.date || termInfo(e.date, 2).key >= nowKey) return;
+    if (!KINDS[e.kind] || !e.date || termInfo(e.date, 2).key > nowKey) return;
     Object.keys(e.scores).forEach(id => { if (ids.has(id) && nums(e.scores[id] || []).length) (took[id] = took[id] || []).push(e); });
   });
   const who = x => `${esc(x.name)}${x.teacher ? `(${esc(x.teacher)})` : ''}`;
@@ -275,22 +277,29 @@ function histKidsHtml(db, c) {
       t.exams.push(e);
       if (x && !t.names.includes(who({ name: classLabel(x), teacher: x.teacher }))) t.extra = [...(t.extra || []), who({ name: classLabel(x), teacher: x.teacher })];
     });
-    const keys = Object.keys(terms).sort().reverse();
+    if (terms[nowKey] && !terms[nowKey].names.length) terms[nowKey].names = s.classes.map(k => db.classes[k]).filter(Boolean).map(x => who({ name: classLabel(x), teacher: x.teacher }));
+    const keys = Object.keys(terms).sort().reverse(), before = keys.filter(k => k < nowKey);
     /* 이름 옆 요약: 분기마다 그때 반, 같은 반이 이어지면 한 번만 */
     const chain = [];
-    keys.forEach(k => { const n = (terms[k].names.length ? terms[k].names : terms[k].extra || []).join('·'); if (n && chain[chain.length - 1] !== n) chain.push(n); });
+    before.forEach(k => { const n = (terms[k].names.length ? terms[k].names : terms[k].extra || []).join('·'); if (n && chain[chain.length - 1] !== n) chain.push(n); });
     const past = (s.past || []).map(k => db.classes[k]).filter(Boolean);
-    const isNew = keys.length && !past.some(x => x.gid === c.gid);
+    const isNew = before.length && !past.some(x => x.gid === c.gid);
     if (isNew) fresh++;
     const body = keys.map(k => {
       const t = terms[k], label = histTermLabel(k).replace(/^\d{4}년 /, '');
-      const list = t.exams.sort((a, b) => (a.date < b.date ? -1 : 1)).map(e => {
-        const me = stats(e).of(s.id), x = db.classes[e.cls];
-        const sc = scoreWithRank(e, me);
-        return `<li>${md(e.date)} ${esc(KINDS[e.kind].label)}${x ? ` <small>(${esc(classLabel(x))}${x.teacher ? ' ' + esc(x.teacher) : ''})</small>` : ''} — ${sc}</li>`;
+      const sorted = [...t.exams].sort((a, b) => b.date.localeCompare(a.date));
+      const list = KID_GROUPS.map(([kind, label]) => {
+        const items = sorted.filter(e => kind ? e.kind === kind : !['bg', 'hl', 'nm'].includes(e.kind)).map(e => {
+          const me = stats(e).of(s.id), x = db.classes[e.cls];
+          return `<li>${md(e.date)} ${kind ? '' : esc(KINDS[e.kind].label) + ' '}${x ? `<small>(${esc(classLabel(x))}${x.teacher ? ' ' + esc(x.teacher) : ''})</small> ` : ''}— ${scoreWithRank(e, me)}</li>`;
+        });
+        /* 사이트에 일테 가 없는 예전 분기는 성적표 파일의 일일테ST 기록(월 단위) */
+        if (kind === 'nm' && !items.length) (((window.PAST || {})[s.id] || {}).x || []).filter(x => x[1] === '일' && x[0].slice(5) !== '00' && termInfo(x[0] + '-01', 2).key === k)
+          .sort((a, b) => b[0].localeCompare(a[0])).forEach(x => items.push(`<li>${+x[0].slice(5)}월 <small>(${esc(x[2])})</small> — ${x[4].map(q => `${esc(q[0])} <b>${q[1]}</b>`).join(' · ')}</li>`));
+        return items.length ? `<div class="kidg"><b>${label}</b><ul class="kidex">${items.join('')}</ul></div>` : '';
       }).join('');
       const names = t.names.length ? t.names.join(' · ') : (t.extra || []).join(' · ') + ' <small>(시험 기준)</small>';
-      return `<tr><td>${label}<br><small>${k.slice(0, 4)}</small></td><td>${names || '-'}</td><td>${list ? `<ul class="kidex">${list}</ul>` : '<small>시험 기록 없음</small>'}</td></tr>`;
+      return `<tr><td>${label}<br><small>${k.slice(0, 4)}</small></td><td>${names || '-'}</td><td>${list || '<small>시험 기록 없음</small>'}</td></tr>`;
     }).join('');
     return `<details class="kid"><summary><b>${esc(s.name)}</b>${typeof attKidBtns === 'function' ? attKidBtns(c.key, s.id) : ''}${isNew ? ' <span class="moved">새로 옴</span>' : ''} <small>${chain.length ? chain.slice(0, 4).join(' ← ') + (chain.length > 4 ? ' …' : '') : '지난 기록 없음'}</small></summary>${body ? `<table class="list hist"><tr><th>분기</th><th>그때 반(담임)</th><th>그 분기 시험·점수</th></tr>${body}</table>` : '<p class="empty">지난 분기 기록이 없습니다.</p>'}</details>`;
   }).join('');
