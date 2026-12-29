@@ -101,7 +101,7 @@ function repEvents(s, names) {
   const out = [];
   Object.entries(MSG().note || {}).forEach(([k, v]) => {
     const [cls, date, sid] = k.split('||');
-    if (sid !== s.id || !String(v || '').trim()) return;
+    if ((sid !== s.id && !(sid === '전체' && s.classes.includes(cls))) || !String(v || '').trim()) return;
     out.push({ d: date, src: '문자', t: repShort(v), full: v, by: (db.classes[cls] || {}).teacher || '' });
   });
   out.push(...repReports(s, names), ...repAbsences(s));

@@ -1415,3 +1415,18 @@ details.note > summary { cursor: pointer; } details.note > summary h4 { display:
 .kidg > b { flex: none; min-width: 34px; color: #1d4f9c; font-size: 12px; padding-top: 2px; }
 .kidg ul { margin: 0; flex: 1; }
 table.hist .kidex li, table.hist td { white-space: normal; }
+
+/* 특이사항 반 전체 고정 (2026-12-29) */
+.pinall { margin: 6px 0 10px; }
+.pinall label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; font-weight: 700; color: #1d4f9c; cursor: pointer; }
+.pinall label input { width: 18px; height: 18px; margin: 0; }
+.pinall textarea { width: 100%; box-sizing: border-box; background: #fffbe8; border: 1px solid #e3c65a; }
+.pinall small { display: block; color: #6b7686; }
+
+/* 문자 그래프 칸: 미리보기 위 (2026-12-29) */
+.gbox { border: 1px solid #cfe0f5; background: #f5f9ff; border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; }
+.gbox h4 { margin: 0 0 4px; font-size: 14px; color: #14365c; } .gbox h4 small { font-weight: 400; color: #6b7686; }
+.gbox .grow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 0; border-top: 1px dashed #d5e3f5; }
+.gbox .grow b { min-width: 92px; font-size: 13px; }
+.gbox .grow small { color: #8a94a3; }
+#app .gbox button.gall { margin-left: auto; font-weight: 700; color: #1d4f9c; border-color: #9dbbe6; }

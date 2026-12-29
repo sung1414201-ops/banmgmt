@@ -234,66 +234,128 @@ function graphCanvas(s, exams) {
   return cv;
 }
 
-/* 누적 그래프: 100점 환산 평균을 선으로. cum = 학평·분기·모의(2개 넘게 체크하면 체크한 것만), day = 누적모의고사(일일테스트) 전체. 최근 12회 */
-function graphPoints(s, mode) {
+/* 일테 분기 누적 그래프(2026-12-29 실장): 누적은 일일테스트만, 수업일이 속한 분기 것만(지난 분기 없음). 학평·분기는 이번 시험 그래프만.
+   막대 = 그 시험 내 점수, 점선 = 평균, 실선 = 분기 누적 평균(100점 환산). 많으면 최근 20회 */
+const graphTerm = () => termInfo(view.date, (trackOf(db, db.classes[view.cls]) || {}).months || 2);
+function graphPoints(s) {
   if (!scoreState(keyNow()).on) return [];
-  const fit = e => mode === 'day' ? e.kind === 'nm' : e.kind !== 'nm';
-  const picked = mode === 'cum' ? chosen().map(id => db.exams.find(e => e.id === id)).filter(e => e && fit(e)) : [];
-  return (picked.length > 1 ? picked : db.exams.filter(fit)).map(e => {
+  const term = graphTerm(), months = (trackOf(db, db.classes[view.cls]) || {}).months || 2;
+  const fit = e => e.kind === 'nm' && termInfo(e.date, months).key === term.key && e.date <= view.date;
+  const pts = db.exams.filter(fit).map(e => {
     const sub = stats(e).of(s.id).sub;
     const pct = key => mean(e.subjects.map((x, i) => sub[i].score == null || sub[i][key] == null || !x.max ? null : sub[i][key] / realMax(+x.max, [sub[i].score, sub[i].max]) * 100).filter(v => v != null));
     return { e, me: pct('score'), avg: pct('avg') };
-  }).filter(p => p.me != null).sort((a, b) => a.e.date < b.e.date ? -1 : 1).slice(-12);
+  }).filter(p => p.me != null).sort((a, b) => a.e.date < b.e.date ? -1 : 1);
+  let sum = 0;
+  pts.forEach((p, i) => { sum += p.me; p.cum = sum / (i + 1); });
+  return pts.slice(-20);
 }
 
 function lineCanvas(s, pts, title) {
-  const W = 680, H = 380, S = 2, L = 44, T = 84, ph = H - T - 50, pw = W - L - 24, cv = document.createElement('canvas');
+  const W = 680, H = 400, S = 2, L = 44, T = 118, ph = H - T - 56, pw = W - L - 24, cv = document.createElement('canvas');
   cv.width = W * S; cv.height = H * S;
   const g = cv.getContext('2d'), fam = getComputedStyle(document.body).fontFamily;
   g.scale(S, S);
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   const text = (t, x, y, size, color, align, bold) => { g.font = `${bold ? 'bold ' : ''}${size}px ${fam}`; g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(t, x, y); };
+  const last = pts[pts.length - 1];
   text(`${s.name} · ${title}`, 16, 32, 18, '#14365c', 'left', true);
-  text('100점 환산', 16, 58, 12, '#6b7685');
-  text('● 내 점수', W - 120, 58, 13, '#15808f', 'right', true);
-  text('● 평균', W - 16, 58, 13, '#e08a1e', 'right', true);
+  text(`${graphTerm().label} · ${pts.length}회 · 100점 환산`, 16, 56, 12, '#6b7685');
+  text(`누적 평균 ${Math.round(last.cum * 10) / 10}점`, W - 16, 34, 17, '#14365c', 'right', true);
+  let lx = W - 16;
+  [['누적 평균', '#1d4f9c', 'line'], ['전체 평균', '#f0a23b', 'dash'], ['내 점수', '#7cc3cc', 'bar']].forEach(([name, color, type]) => {
+    g.font = `13px ${fam}`; lx -= g.measureText(name).width;
+    text(name, lx, 82, 13, '#333');
+    g.fillStyle = color; g.strokeStyle = color; g.lineWidth = 3;
+    if (type === 'bar') g.fillRect(lx - 18, 71, 12, 12);
+    else { g.setLineDash(type === 'dash' ? [5, 4] : []); g.beginPath(); g.moveTo(lx - 28, 77); g.lineTo(lx - 6, 77); g.stroke(); g.setLineDash([]); }
+    lx -= type === 'bar' ? 34 : 44;
+  });
   for (let i = 0; i <= 4; i++) {
     const y = T + ph - ph * i / 4;
     g.fillStyle = i ? '#e6e9ee' : '#b9c1cc'; g.fillRect(L, y, pw, 1);
     text(String(i * 25), L - 8, y + 4, 11, '#6b7685', 'right');
   }
-  const x = i => L + pw * (i + .5) / pts.length, y = v => T + ph - ph * Math.min(v, 100) / 100;
-  [['avg', '#f0a23b', [6, 5]], ['me', '#15808f', []]].forEach(([key, color, dash]) => {
+  const gw = pw / pts.length, bw = Math.min(54, gw * 0.6);
+  const x = i => L + gw * (i + .5), y = v => T + ph - ph * Math.min(v, 100) / 100;
+  pts.forEach((p, i) => {
+    g.fillStyle = '#7cc3cc'; g.fillRect(x(i) - bw / 2, y(p.me), bw, T + ph - y(p.me));
+    /* 점수는 막대 안 아래쪽: 선과 겹치지 않게 */
+    text(String(Math.round(p.me)), x(i), T + ph - 8, bw < 24 ? 11 : 13, '#0d3f47', 'center', true);
+    text(`${+p.e.date.slice(5, 7)}/${+p.e.date.slice(8)}`, x(i), T + ph + 20, 11, '#333', 'center');
+    if (pts.length <= 10) text(p.e.kind === 'nm' ? '일테' : KINDS[p.e.kind].label.replace('고사', ''), x(i), T + ph + 36, 10, '#8a94a3', 'center');
+  });
+  [['avg', '#f0a23b', [6, 5], 2], ['cum', '#1d4f9c', [], 3]].forEach(([key, color, dash, width]) => {
     const on = pts.map((p, i) => [p[key], i]).filter(a => a[0] != null);
-    g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2.5; g.setLineDash(dash); g.beginPath();
+    g.strokeStyle = color; g.fillStyle = color; g.lineWidth = width; g.setLineDash(dash); g.beginPath();
     on.forEach(([v, i], n) => n ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)));
     g.stroke(); g.setLineDash([]);
-    on.forEach(([v, i]) => { g.beginPath(); g.arc(x(i), y(v), 4, 0, 7); g.fill(); });
+    on.forEach(([v, i]) => { g.beginPath(); g.arc(x(i), y(v), key === 'cum' ? 4.5 : 3.5, 0, 7); g.fill(); });
   });
-  pts.forEach((p, i) => {
-    text(String(Math.round(p.me)), x(i), y(p.me) + (p.avg != null && p.me < p.avg ? 20 : -10), 13, '#15808f', 'center', true);
-    text(`${+p.e.date.slice(5, 7)}/${+p.e.date.slice(8)}`, x(i), T + ph + 22, 11, '#333', 'center');
-  });
+  pts.forEach((p, i) => { if (pts.length <= 12 || i === pts.length - 1) text(String(Math.round(p.cum)), x(i), y(p.cum) - 10, 12, '#1d4f9c', 'center', true); });
   return cv;
+}
+
+/* 그래프 그림: 한 장에는 그 학생 것만. 파일 이름 = 반_학생_종류_수업일 (2026-12-29 실장) */
+const GRAPHS = [['one', '이번 시험', '성적'], ['day', '일테 누적', '일테누적']];
+const graphData = (s, mode) => mode === 'one' ? graphExams(s) : graphPoints(s);
+function graphFile(s, mode) {
+  const data = graphData(s, mode);
+  if (!data.length) return null;
+  const cv = mode === 'one' ? graphCanvas(s, data) : lineCanvas(s, data, '일테 분기 누적');
+  const kind = GRAPHS.find(g => g[0] === mode)[2];
+  const name = [classLabel(db.classes[view.cls]), s.name, kind, view.date.slice(5).replace('-', '')].join('_').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '') + '.png';
+  return { name, cv, get blob() { return new Promise(ok => cv.toBlob(ok, 'image/png')); } };
+}
+/* 바로 만들어 받는다(toBlob 은 창이 뒤에 있으면 늦어져 일괄 저장이 멈춘다) */
+function saveGraph(f) {
+  const a = document.createElement('a');
+  a.href = f.cv.toDataURL('image/png'); a.download = f.name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function graphBox(s, room) {
+  const rows = GRAPHS.map(([mode, label]) => {
+    const mine = graphData(s, mode).length, n = room.filter(x => graphData(x, mode).length).length;
+    if (!n) return '';
+    return `<div class="grow"><b>${label}</b>${mine
+      ? `<button data-g="${mode}">📋 복사</button><button data-gsave="${mode}">💾 저장</button>`
+      : '<small>이 학생은 기록 없음</small>'}<button class="gall" data-gbulk="${mode}">📥 ${n}명 따로따로 저장</button></div>`;
+  }).join('');
+  return rows ? `<div class="gbox"><h4>📊 그래프 <small>학생마다 한 장 · 파일 이름은 반_이름</small></h4>${rows}</div>` : '';
 }
 
 /* 컴퓨터: 그림을 복사해 카카오 창에 Ctrl+V. 휴대폰: 공유 창. 둘 다 안 되면 파일로 저장 */
 function copyGraph(btn) {
-  const s = db.students[view.mstu], mode = btn.dataset.g;
-  const data = mode === 'one' ? graphExams(s) : graphPoints(s, mode);
-  if (!data.length) return;
-  const title = mode === 'day' ? '일일테스트 누적' : '누적 성적';
-  const cv = mode === 'one' ? graphCanvas(s, data) : lineCanvas(s, data, title), name = `${s.name}_${mode === 'one' ? '성적' : title.replace(' ', '')}.png`;
-  const blob = new Promise(ok => cv.toBlob(ok, 'image/png'));
+  const file = graphFile(db.students[view.mstu], btn.dataset.g);
+  if (!file) return;
+  const { name } = file, blob = file.blob;
   const done = t => { btn.textContent = t; };
-  const download = () => blob.then(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); URL.revokeObjectURL(a.href); done('그림 파일로 저장했습니다'); });
+  const download = () => { saveGraph(file); done('파일로 저장함'); };
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare) {
     blob.then(b => { const files = [new File([b], name, { type: 'image/png' })]; return navigator.canShare({ files }) ? navigator.share({ files }) : download(); }).catch(err => { if (!err || err.name !== 'AbortError') download(); });
   } else if (navigator.clipboard && window.ClipboardItem) {
-    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => done('✓ 복사됨 · 카카오 창에 Ctrl+V'), download);
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => done('✓ 복사됨 · Ctrl+V'), download);
   } else download();
 }
-document.addEventListener('click', ev => { const b = ev.target.closest('button[data-g]'); if (b) copyGraph(b); });
+/* 반 학생 수만큼 파일을 하나씩 받는다. 여러 명 기록을 한 장에 담지 않는다 */
+async function saveGraphs(btn) {
+  const mode = btn.dataset.gbulk, room = membersOf(view.cls), files = room.map(s => graphFile(s, mode)).filter(Boolean);
+  btn.disabled = true;
+  for (let i = 0; i < files.length; i++) {
+    btn.textContent = `저장 중 ${i + 1}/${files.length}`;
+    saveGraph(files[i]);
+    await new Promise(ok => setTimeout(ok, 400));
+  }
+  btn.disabled = false;
+  btn.textContent = `✓ ${files.length}개 저장함` + (room.length > files.length ? ` · 기록 없는 ${room.length - files.length}명 제외` : '');
+}
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button[data-g], button[data-gsave], button[data-gbulk]');
+  if (!t) return;
+  if (t.dataset.g) copyGraph(t);
+  else if (t.dataset.gbulk) saveGraphs(t);
+  else { const f = graphFile(db.students[view.mstu], t.dataset.gsave); if (f) { saveGraph(f); t.textContent = '✓ 저장함'; } }
+});
 
 function scoreLines(s) {
   const out = [];
@@ -325,6 +387,23 @@ function itemLines(text, course, label) {
 
 /* 결석 보강: video(영상, 기본) · direct(직접 보강 날짜·시간) · hold(안 넣음) */
 const makeupOf = (k, id) => Object.assign({ t: 'video', d: '', tm: '' }, slot('mk')[k + '||' + id]);
+
+/* 특이사항 반 전체 고정(2026-12-29): 그 반·그 날짜의 모든 학생 문자에 같이 들어간다. 칸이 있으면 고정 상태 */
+const ALL_SID = '전체';
+const pinned = k => MSG().note[k + '||' + ALL_SID] !== undefined;
+const classNote = k => (MSG().note[k + '||' + ALL_SID] || '').trim();
+const noteFor = (k, sid) => [classNote(k), (MSG().note[k + '||' + sid] || '').trim()].filter(Boolean).join('\n');
+function pinBox(k) {
+  return `<div class="pinall"><label><input type="checkbox" id="mpin" ${pinned(k) ? 'checked' : ''}> 📌 반 전체에 고정</label>${pinned(k)
+    ? `<textarea id="mnoteall" rows="4" placeholder="이 반 모든 학생 문자에 들어갈 말">${esc(MSG().note[k + '||' + ALL_SID] || '')}</textarea><small>이 날짜의 이 반 전체 문자에 들어갑니다. 위 칸은 이 학생에게만 덧붙입니다.</small>` : ''}</div>`;
+}
+/* 켜면 지금 학생 칸의 글을 반 전체 칸으로 옮기고, 끄면 지금 학생 칸으로 되돌린다 */
+function togglePin(k, sid, on) {
+  const all = k + '||' + ALL_SID, own = k + '||' + sid;
+  const joined = [(MSG().note[all] || '').trim(), (MSG().note[own] || '').trim()].filter(Boolean).join('\n');
+  if (on) { MSG().note[all] = joined; delete MSG().note[own]; }
+  else { delete MSG().note[all]; if (joined) MSG().note[own] = joined; }
+}
 
 function textFor(s, room) {
   const body = lessonText(s, room), n = noticeNow();
@@ -362,8 +441,8 @@ function lessonText(s, room) {
       out.push('', '■ 결석 보강 (직접 보강)', `· 일시: ${day.getMonth() + 1}/${day.getDate()}(${'일월화수목금토'[day.getDay()]})${mk.tm ? ' ' + mk.tm : ''}`);
     }
   }
-  const note = (MSG().note[k + '||' + s.id] || '').trim();
-  if (note) out.push('', '■ 전달사항', note);
+  const note = noteFor(k, s.id);
+  if (note) out.push('', '■ 안내 말씀', note);
   return out.join('\n');
 }
 
@@ -501,11 +580,11 @@ function msgBody() {
     ${s ? `<div class="compose">
       <div>${scoreBox(s, room)}
         ${absent ? makeupBox(s, videoBox) : ''}
-        <h3>${esc(s.name)} 특이사항 <small>문자에 '전달사항'으로 들어갑니다</small></h3>
-        <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea>${window.MJ ? MJ.brief(s.name, k + '||' + s.id) : ''}</div>
-      <div><div class="pvhead"><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3>${noticeCheck(s)}</div><textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
+        <h3>${esc(s.name)} 특이사항 <small>문자에 '안내 말씀'으로 들어갑니다</small></h3>
+        <textarea id="mnote" rows="6" placeholder="이 학생에게만 들어갈 말">${esc(MSG().note[k + '||' + s.id] || '')}</textarea>${pinBox(k)}${window.MJ ? MJ.brief(s.name, k + '||' + s.id) : ''}</div>
+      <div><div class="pvhead"><h3>문자 미리보기 <small>여기서 바로 고칠 수 있습니다</small></h3>${noticeCheck(s)}</div>${graphBox(s, room)}<textarea id="mpreview" rows="18">${esc(shownText(s, room))}</textarea>
         <p id="medited" class="hint"${edited(s) === undefined ? ' hidden' : ''}>직접 고친 글입니다. 위 칸을 바꿔도 반영되지 않습니다. <button data-m="auto">자동 문구로 되돌리기</button></p>
-        <p class="sendbar"><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> ${graphExams(s).length ? '<button data-g="one">📊 그래프 복사</button> ' : ''}${graphPoints(s, 'cum').length > 1 ? '<button data-g="cum">📈 누적 그래프 복사</button> ' : ''}${graphPoints(s, 'day').length > 1 ? '<button data-g="day">📈 일일테스트 누적 복사</button> ' : ''}<button data-m="next">다음 학생</button></p>
+        <p class="sendbar"><button class="kakao" data-p="send">💬 카카오 발송</button> <button data-m="copy">복사만</button> <button data-m="next">다음 학생</button></p>
         ${linkLine(s.id)}
         ${kept ? `<details><summary>이 날 복사해 둔 글 (${esc(kept.at)})</summary><pre class="kept">${esc(kept.text)}</pre></details>` : ''}</div>
     </div>` : '<p class="empty">이 반에 학생이 없습니다.</p>'}
@@ -566,6 +645,7 @@ function refreshMsg(at) {
     put(el, from[name] || '');
   });
   put($('#mnote'), MSG().note[id] || '');
+  put($('#mnoteall'), MSG().note[k + '||' + ALL_SID] || '');
   put($('#mhscore'), slot('handScore')[id] || '');
   put($('#mhname'), slot('handName')[k] || '');
   if (at.id !== 'mpreview' || edited(db.students[view.mstu]) === undefined) preview();
@@ -654,6 +734,7 @@ document.addEventListener('input', ev => {
     const key = keyNow() + '||' + t.dataset.part;
     (MSG().edit[key] = MSG().edit[key] || {})[t.dataset.mf] = t.value;
   } else if (t.id === 'mnote') MSG().note[keyNow() + '||' + view.mstu] = t.value;
+  else if (t.id === 'mnoteall') MSG().note[keyNow() + '||' + ALL_SID] = t.value;
   else if (t.id === 'mhscore') slot('handScore')[keyNow() + '||' + view.mstu] = t.value;
   else if (t.id === 'mhname') slot('handName')[keyNow()] = t.value;
   else if (t.id === 'mpreview') {
@@ -671,6 +752,7 @@ document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'mdate' && t.value) { view.date = t.value; view.mstu = null; }
   else if (t.id === 'mpw') MSG().pw = t.checked;
+  else if (t.id === 'mpin') togglePin(keyNow(), view.mstu, t.checked);
   else if (t.id === 'msc') slot('sc')[keyNow()] = Object.assign({}, slot('sc')[keyNow()], { on: t.checked });
   else if (t.id === 'mkd' || t.id === 'mktm') {
     const key = keyNow() + '||' + view.mstu;
