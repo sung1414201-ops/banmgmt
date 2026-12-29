@@ -195,7 +195,7 @@ function buildCard(db, e, s, grow) {
       <div class="who"><b>${esc(s.name)}</b><span>${esc(studentClass(db, s, e))}${byGrade ? ' · ' + gradeLabel(e.grade) : ''}</span></div>
     </header>
     <div class="kpis">
-      ${kpi(st.useSum ? '총점' : '평균', f1(me.value), st.useSum ? `${e.subjects.reduce((a, x) => a + x.max, 0)}점 만점` : '점')}
+      ${kpi(avgName(e), f1(me.value), st.useSum ? `${e.subjects.reduce((a, x) => a + x.max, 0)}점 만점` : avgName(e) === '환산평균' ? '100점 환산' : '점')}
       ${kpi('석차', me.rank || '-', `/ ${me.n}명`)}
       ${kpi('석차 백분율', me.rank ? f1(me.rank / me.n * 100) : '-', '% (작을수록 앞)')}
       ${kpi('전체 평균 대비', signed(gap), '점', tone(gap))}

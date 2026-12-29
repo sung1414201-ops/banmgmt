@@ -104,6 +104,9 @@ function promoteGrades(db, at) {
 
 /* 그 시험 뒤로 학년이 몇 번 올라갔는지 */
 const yearsSince = (db, date) => (db.promotions || []).filter(at => at > date).length;
+/* 학년별 모의고사: 명단의 학년이 몇 년도 학년인지(올리기 전 = 2026). 1월 시험은 학년을 올리기 전이라도 한 학년 위로 본다(실장 2026-12-29) */
+const gradeYear = db => { const p = [...(db.promotions || [])].sort().pop(); return p ? +p.slice(0, 4) + (+p.slice(5, 7) >= 11 ? 1 : 0) : 2026; };
+const examShift = (db, date) => gradeYear(db) - +date.slice(0, 4);
 
 function mergeRoster(db, roster) {
   ensureGroups(db);
@@ -402,7 +405,7 @@ function fillChoExams(db, groups, month) {
     const subIdx = g.subjects.map(s => e.subjects.findIndex(x => x.name === s.name));
     g.rows.forEach(row => {
       const name = row[0];
-      const cand = Object.values(db.students).filter(s => s.name === name && s.grade - yearsSince(db, date) === g.grade);
+      const cand = Object.values(db.students).filter(s => s.name === name && s.grade - examShift(db, date) === g.grade);
       if (!cand.length) { unmatched.push(name); return; }
       if (cand.length > 1) { ambiguous.push(name); return; }
       const arr = e.scores[cand[0].id] = e.scores[cand[0].id] || [];
@@ -596,17 +599,20 @@ function setOut(db, s, on) {
 function roomOf(db, e, withOut) {
   const ids = new Set([...e.extra, ...Object.keys(e.scores).filter(id => nums(e.scores[id]).length)]);
   if (!withOut) ids.forEach(id => { if (isOutIn(e, id)) ids.delete(id); });
-  const years = e.cls ? 0 : yearsSince(db, e.date);
+  const years = e.cls ? 0 : examShift(db, e.date);
   Object.values(db.students).forEach(s => {
     if (s.status !== '재원' || (!withOut && isOutIn(e, s.id))) return;
-    if (e.cls ? s.classes.some(k => db.classes[k] && db.classes[k].gid === e.gid) : s.grade - years === e.grade) ids.add(s.id);
+    if (e.cls ? s.classes.some(k => db.classes[k] && db.classes[k].gid === e.gid) : s.grade && s.grade - years === e.grade) ids.add(s.id);
   });
   return [...ids].map(id => db.students[id]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
 
-/* 과목 만점이 서로 다르면(교과 100·경시 50) 평균 대신 총점으로 석차를 낸다. */
+/* 초·중등 모의고사는 과목마다 100점으로 환산한 평균(교과 100·경시 50 → (교과 + 경시×2) ÷ 2)으로 석차를 낸다(실장 2026-12-29).
+   그 밖의 시험은 과목 만점이 서로 다르면 평균 대신 총점으로 석차를 낸다. */
+const gradeExam = e => e.kind === 'cho' || e.kind === 'jung';
+const avgName = e => gradeExam(e) ? (new Set(e.subjects.map(s => s.max)).size > 1 ? '환산평균' : '평균') : new Set(e.subjects.map(s => s.max)).size > 1 ? '총점' : '평균';
 function stats(e) {
-  const useSum = new Set(e.subjects.map(s => s.max)).size > 1;
+  const useSum = !gradeExam(e) && new Set(e.subjects.map(s => s.max)).size > 1;
   /* 퇴원 표시된 학생은 평균·석차·인원에서 뺀다(기록은 남음) */
   const live = Object.entries(e.scores).filter(([id]) => !isOutIn(e, id));
   const subs = e.subjects.map((_, i) => {
@@ -614,11 +620,17 @@ function stats(e) {
     return { all, avg: mean(all), max: all.length ? Math.max(...all) : null, n: all.length };
   });
   const overall = {};
+  /* 모의고사: 누군가 본 과목을 모두 본 학생끼리만 석차 */
+  const cols = subs.map((s, i) => s.n ? i : -1).filter(i => i >= 0);
   live.forEach(([id, v]) => {
     const mine = nums(e.subjects.map((_, i) => v[i]));
     if (!mine.length) return;
     /* 총점 석차는 모든 과목을 본 학생끼리만 */
     if (useSum && mine.length < e.subjects.length) return;
+    if (gradeExam(e)) {
+      if (cols.every(i => v[i] != null && v[i] !== '')) overall[id] = mean(cols.map(i => +v[i] / (e.subjects[i].max || 100) * 100));
+      return;
+    }
     overall[id] = useSum ? mine.reduce((a, b) => a + b, 0) : mean(mine);
   });
   const allO = Object.values(overall);

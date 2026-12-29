@@ -903,7 +903,7 @@ function roundBox(k, gs) {
   const rows = gs.map(g => {
     const list = db.exams.filter(e => e.kind === k && e.grade === g && e.date.slice(0, 7) === month);
     const e = list[0];
-    const n = e ? roomOf(db, e).length : Object.values(db.students).filter(s => s.status === '재원' && s.grade === g).length;
+    const n = e ? roomOf(db, e).length : Object.values(db.students).filter(s => s.status === '재원' && s.grade && s.grade - examShift(db, month + '-01') === g).length;
     if (!n) return '';
     const done = e ? scored(e) : 0;
     const state = !e ? '<td class="none">아직 안 만듦</td>' : `<td class="${done >= n ? 'done' : done ? 'part' : 'none'}">${done} / ${n}명${done >= n ? ' ✓' : ''}</td>`;
@@ -1003,7 +1003,7 @@ function viewEntry() {
     ${classTabs}${oxPanel(e, room)}<p class="blankbar"><button class="todo" data-blank></button> <button data-naall>남은 빈칸은 미응시로 마감</button></p>
     <p class="hint">${window.firebase ? '노란 칸에 점수를 쓰고 아래 <b>[저장하기]</b>를 누르세요. 다른 화면으로 가도 저장됩니다.' : '노란 칸에 점수를 쓰면 바로 저장됩니다.'} Enter 는 아래 칸으로, 엑셀에서 복사한 점수 열을 첫 칸에 붙여넣을 수 있습니다. 결시는 비워 두세요.</p>
     ${pickBar()}
-    <table class="list entry"><tr><th><label><input type="checkbox" id="pickall"> 이름</label></th>${e.cls ? '<th>학년</th>' : ''}${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${stats(e).useSum ? '총점' : '평균'}</th><th>석차</th><th></th></tr>
+    <table class="list entry"><tr><th><label><input type="checkbox" id="pickall"> 이름</label></th>${e.cls ? '<th>학년</th>' : ''}${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}<th>${avgName(e)}</th><th>석차</th><th></th></tr>
     ${room.map((s, r) => { const gkey = (classOf(s) || {}).key || '-'; const hidden = foldable && (view.efold || {})[gkey]; return `${head(s)}<tr data-sid="${s.id}" data-g="${esc(gkey)}"${hidden ? ' style="display:none"' : ''}${isOutIn(e, s.id) ? ' class="outrow"' : ''}><td><label><input type="checkbox" class="pick" ${(view.pick || {})[s.id] ? 'checked' : ''}> ${esc(s.name)}</label>${isOutIn(e, s.id) ? ' <em class="out">퇴원</em>' : s.status !== '재원' ? ' <em>명단에 없음</em>' : s.manual ? ' <em>직접 추가</em>' : isNewIn(s, e) ? ' <em class="new">신입</em>' : ''}</td>
       ${e.cls ? `<td>${gradeLabel(s.grade)}</td>` : ''}
       ${e.subjects.map((_, i) => `<td><input class="score num" inputmode="decimal" data-r="${r}" data-i="${i}" value="${(e.scores[s.id] || [])[i] ?? ''}" placeholder="${naOf(e, s) || '입력'}"></td>`).join('')}
@@ -1176,7 +1176,7 @@ function csv() {
     if (/^[=+\-@]/.test(t)) t = "'" + t;
     return '"' + t.replace(/"/g, '""') + '"';
   };
-  const rows = [['이름', '반', ...e.subjects.map(s => s.name), st.useSum ? '총점' : '평균', '석차']];
+  const rows = [['이름', '반', ...e.subjects.map(s => s.name), avgName(e), '석차']];
   roomOf(db, e).forEach(s => {
     const me = st.of(s.id);
     rows.push([s.name, studentClass(db, s, e), ...me.sub.map(x => x.score), me.value == null ? '' : f1(me.value), me.rank]);

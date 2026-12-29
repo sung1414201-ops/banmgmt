@@ -63,7 +63,7 @@ function cardExams(key) {
   }).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 }
 const examName = e => `${md(e.date)} ${KINDS[e.kind].label}`;
-const fullMark = e => stats(e).useSum ? e.subjects.reduce((a, x) => a + x.max, 0) : e.subjects[0].max;
+const fullMark = e => gradeExam(e) ? 100 : stats(e).useSum ? e.subjects.reduce((a, x) => a + x.max, 0) : e.subjects[0].max;
 
 function scoreBars(e, list, h = 230) {
   const st = stats(e), got = list.filter(s => st.of(s.id).value != null);
@@ -113,7 +113,7 @@ function buildClassSheet(e, key, grow) {
   return `<section class="page rep-sum"><div class="pbody">
     <h1>${esc(classLabel(c))} 반 성적표 <small>${e.date} ${KINDS[e.kind].label} · 담임 ${esc(c.teacher)} · 응시 ${list.length}명</small></h1>
     ${scoreBars(e, list, Math.max(150, Math.round(230 + chartGrow * (trend ? 0.65 : 1))))}
-    <table class="grid${list.length > 14 ? ' tight' : ''}" style="--pad:${pad}px"><tr><th>이름</th>${e.subjects.map(x => `<th>${esc([x.range, x.name].filter(Boolean).join(' '))}</th>`).join('')}<th>${st.useSum ? '총점' : '평균'}</th><th>석차</th></tr>
+    <table class="grid${list.length > 14 ? ' tight' : ''}" style="--pad:${pad}px"><tr><th>이름</th>${e.subjects.map(x => `<th>${esc([x.range, x.name].filter(Boolean).join(' '))}</th>`).join('')}<th>${avgName(e)}</th><th>석차</th></tr>
     ${list.map(s => { const m = st.of(s.id); return `<tr><td>${esc(s.name)}</td>${m.sub.map(x => `<td>${f0(x.score)}</td>`).join('')}<td><b>${f1(m.value)}</b></td><td>${m.rank ? m.rank + ' / ' + m.n : '-'}</td></tr>`; }).join('')}</table>
     ${trend}
     <div class="pfill"></div>

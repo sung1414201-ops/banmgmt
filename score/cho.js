@@ -23,38 +23,42 @@ function viewChoPast() {
     <div class="pastgrid">${mine.filter(g => g.y * 100 + g.m === view.om).map(choTable).join('')}</div></div>`;
 }
 
-/* 성적 보기: 이 사이트에 입력된 모의고사 점수(초등·중등). 내 반 학생이 위, 그다음 합계순. 2026-12-19 */
+/* 성적 보기: 이 사이트에 입력된 모의고사 점수(초등·중등). 석차(환산평균) 순, 내 반 학생은 색으로 표시. 2026-12-29 */
 function viewScores(k, gs) {
   const me = teacher || window.ME || '';
   const list = db.exams.filter(e => e.kind === k && e.grade === view.grade && scored(e)).sort((a, b) => b.date.localeCompare(a.date));
   const tabs = `<p class="tabs">${gs.map(g => `<button data-grade="${g}" class="${g === view.grade ? 'on' : ''}">${gradeLabel(g)}</button>`).join('')}</p>`;
   const table = e => {
+    const st = stats(e);
     const rows = Object.entries(e.scores).filter(([, v]) => nums(v).length).map(([id, v]) => {
-      const s = db.students[id], c = s && mainClass(db, s);
-      return { s, c, v, sum: nums(v).reduce((a, x) => a + +x, 0), mine: !!(me && c && teaches(db, c, me)) };
-    }).filter(r => r.s).sort((a, b) => (b.mine - a.mine) || (b.sum - a.sum));
-    const avg = i => { const x = rows.map(r => r.v[i]).filter(n => n != null && n !== '').map(Number); return x.length ? f1(x.reduce((a, b) => a + b, 0) / x.length) : ''; };
+      const s = db.students[id], c = s && mainClass(db, s), r = st.of(id);
+      return { s, c, v, value: r.value, rank: r.rank, n: r.n, mine: !!(me && c && teaches(db, c, me)) };
+    }).filter(r => r.s).sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9) || a.s.name.localeCompare(b.s.name, 'ko'));
     const many = e.subjects.length > 1;
-    return `<table class="list term"><tr><th>이름</th><th>반</th>${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}${many ? '<th>합계</th>' : ''}</tr>
-      ${rows.map(r => `<tr${r.mine ? ' class="mine"' : ''}><td>${esc(r.s.name)}</td><td>${r.c ? esc(classLabel(r.c)) : ''}</td>${e.subjects.map((s, i) => `<td>${r.v[i] == null || r.v[i] === '' ? '' : f0(+r.v[i])}</td>`).join('')}${many ? `<td>${f0(r.sum)}</td>` : ''}</tr>`).join('')}
-      <tr class="foot"><td>평균</td><td></td>${e.subjects.map((s, i) => `<td>${avg(i)}</td>`).join('')}${many ? '<td></td>' : ''}</tr></table>`;
+    const total = mean(rows.map(r => r.value).filter(v => v != null));
+    return `<table class="list term"><tr><th>이름</th><th>반</th>${e.subjects.map(s => `<th>${esc(s.name)}</th>`).join('')}${many ? `<th>${avgName(e)}</th>` : ''}<th>석차</th></tr>
+      ${rows.map(r => `<tr${r.mine ? ' class="mine"' : ''}><td>${esc(r.s.name)}</td><td>${r.c ? esc(classLabel(r.c)) : ''}</td>${e.subjects.map((s, i) => `<td>${r.v[i] == null || r.v[i] === '' ? '' : f0(+r.v[i])}</td>`).join('')}${many ? `<td>${r.value == null ? '' : f1(r.value)}</td>` : ''}<td>${r.rank ? r.rank + '/' + r.n : '-'}</td></tr>`).join('')}
+      <tr class="foot"><td>평균</td><td></td>${e.subjects.map((s, i) => `<td>${st.subs[i].avg == null ? '' : f1(st.subs[i].avg)}</td>`).join('')}${many ? `<td>${total == null ? '' : f1(total)}</td>` : ''}<td></td></tr></table>`;
   };
   return `${tabs}${list.length ? list.map((e, i) => `<details class="fold"${i ? '' : ' open'}><summary>${esc(e.date)} <small>${scored(e)}명</small></summary>${table(e)}</details>`).join('') : '<p class="empty">이 학년에 입력된 점수가 아직 없습니다.</p>'}`;
 }
 
-const choSum = row => row.slice(1).reduce((a, x) => a + (x || 0), 0);
 const choAvg = (g, i) => {
   const v = g.rows.map(r => r[i + 1]).filter(x => x != null);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 };
 const choHead = g => g.subjects.map(s => `<th>${esc(s.name)}${s.range ? ` <small>${esc(s.range)}</small>` : ''}</th>`).join('');
 
+/* 지난 기록도 100점 환산 평균으로. 파일에 있던 「평균」 열은 계산에서 뺀다 */
 function choTable(g) {
-  const rows = [...g.rows].sort((a, b) => choSum(b) - choSum(a));
+  const cols = g.subjects.map((s, i) => !/평균/.test(s.name) && g.rows.some(r => r[i + 1] != null) ? i : -1).filter(i => i >= 0);
+  const conv = r => cols.length && cols.every(i => r[i + 1] != null) ? cols.reduce((a, i) => a + r[i + 1] / (g.subjects[i].max || 100) * 100, 0) / cols.length : null;
+  const all = g.rows.map(conv).filter(v => v != null);
+  const rows = g.rows.map(r => ({ r, v: conv(r) })).sort((a, b) => (b.v == null ? -1 : b.v) - (a.v == null ? -1 : a.v));
   return `<div><h3>${esc(g.prog || '초등모의고사')} <small>${rows.length}명</small></h3>
-    <table class="list"><tr><th>이름</th>${choHead(g)}<th>합계</th></tr>
-    ${rows.map(r => `<tr><td>${esc(r[0])}</td>${g.subjects.map((s, i) => `<td>${r[i + 1] == null ? '' : f0(r[i + 1])}</td>`).join('')}<td>${f0(choSum(r))}</td></tr>`).join('')}
-    <tr class="foot"><td>평균</td>${g.subjects.map((s, i) => `<td>${choAvg(g, i) == null ? '' : f1(choAvg(g, i))}</td>`).join('')}<td></td></tr></table></div>`;
+    <table class="list"><tr><th>이름</th>${choHead(g)}<th>환산평균</th><th>석차</th></tr>
+    ${rows.map(({ r, v }) => `<tr><td>${esc(r[0])}</td>${g.subjects.map((s, i) => `<td>${r[i + 1] == null ? '' : f0(r[i + 1])}</td>`).join('')}<td>${v == null ? '' : f1(v)}</td><td>${v == null ? '-' : rankIn(v, all) + '/' + all.length}</td></tr>`).join('')}
+    <tr class="foot"><td>평균</td>${g.subjects.map((s, i) => `<td>${choAvg(g, i) == null ? '' : f1(choAvg(g, i))}</td>`).join('')}<td>${all.length ? f1(all.reduce((a, b) => a + b, 0) / all.length) : ''}</td><td></td></tr></table></div>`;
 }
 
 /* 한 학생의 지난 점수를 달 순서로 */
