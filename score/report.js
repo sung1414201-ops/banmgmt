@@ -220,7 +220,7 @@ function buildCard(db, e, s, grow) {
 }
 const reportCard = (db, e, s) => fitHtml(g => buildCard(db, e, s, g));
 
-/* 회차별 성장 그래프(누적모의고사): 기본·심화 두 줄(100점 환산, 그 회차 과목 평균), 옅은 점선 = 반 평균.
+/* 회차별 누적 성적 그래프(누적모의고사): 기본·심화 두 줄(100점 환산, 그 회차 과목 평균), 옅은 점선 = 반 평균.
    아래에는 회차와 과정(2-2, 3-1 …)만 적는다 */
 function growthChart(items, sid, h) {   // items: [{r: 시험, k: 반 회차 번호(0부터)}]
   const parts = [['기본', '#3f78d1', '#a9c1ea', false], ['심화', '#e5704f', '#f2b8a7', true]];
@@ -271,7 +271,7 @@ function growthChart(items, sid, h) {   // items: [{r: 시험, k: 반 회차 번
 
 function buildCumul(db, e, s, grow) {
   const st = stats(e), me = st.of(s.id), cu = cumulative(db, e), mc = cu.of(s.id);
-  /* 회차별 표·성장 그래프는 이 학생이 본 회차만(반 회차 번호는 그대로) */
+  /* 회차별 표·누적 성적 그래프는 이 학생이 본 회차만(반 회차 번호는 그대로) */
   const took = cu.rounds.map((r, k) => ({ r, k })).filter(x => nums(x.r.scores[s.id] || []).length);
   const sts = took.map(({ r, k }) => ({ r, k, st: stats(r) }));
   const max = Math.max(...e.subjects.map(x => x.max));
@@ -307,7 +307,7 @@ function buildCumul(db, e, s, grow) {
     ${charts}
     <h2>회차별 누적 성적</h2>
     ${cum}
-    ${took.length > 1 ? `<h2>성장 그래프</h2>${growthChart(took, s.id, h2)}` : barChart(groups, max, 680, h2, e.subjects.map((x, i) => [names[i], col[i].bar]))}
+    ${took.length > 1 ? `<h2>누적 성적 그래프</h2>${growthChart(took, s.id, h2)}` : barChart(groups, max, 680, h2, e.subjects.map((x, i) => [names[i], col[i].bar]))}
     ${sayBox(db, e, s)}
     <div class="pfill"></div>
     ${logo()}
@@ -322,7 +322,7 @@ function reportFor(db, e, s) {
 
 
 /* ───────── 학생 개인 성적표(사용자 요청 2026-12-11) ─────────
-   반 화면에서 이름을 누르면: ① 이번 분기 성적표(그 분기에 본 정규 시험 전부) ② 전체 분기 누적 성적표(분기마다 한 줄 + 성장 그래프).
+   반 화면에서 이름을 누르면: ① 이번 분기 성적표(그 분기에 본 정규 시험 전부) ② 전체 분기 누적 성적표(분기마다 한 줄 + 누적 성적 그래프).
    경시·중대기 시험은 정규 기록과 섞지 않고 아래에 따로 적는다. */
 const scoreNum = v => v === '' || v == null || isNaN(+v) ? null : +v;
 const tookExam = (e, sid) => (e.scores[sid] || []).some(v => scoreNum(v) != null);
@@ -419,7 +419,7 @@ function buildStuAll(db, s, grow) {
     <h1>학생 전체 누적 성적표 <small>${terms.length ? esc(termLabel(by[terms[0]][0])) + ' ~ ' + esc(termLabel(by[terms[terms.length - 1]][0])) : ''}</small></h1>
     <div class="minis"><table class="mini"><tr class="h"><td>이름</td><td>지금 반</td><td>분기</td><td>전체 평균</td></tr><tr><td><b>${esc(s.name)}</b></td><td>${esc(classLabel(mainClass(db, s)))}</td><td>${terms.length}개</td><td><b>${f1(kAvg(reg))}</b></td></tr></table></div>
     ${terms.length ? `<table class="grid stu"><tr><th>분기</th><th>그때 반</th><th>과정</th><th>누적모의</th><th>학력평가</th><th>분기고사</th><th>분기 평균</th><th>시험 수</th></tr>${rows}</table><p class="hint">점수는 모두 100점 환산 평균입니다.</p>` : '<p class="empty">정규 시험 기록이 없습니다.</p>'}
-    ${pts.length > 1 ? `<h2>성장 그래프 <small>분기마다 · 아래는 과정</small></h2>${stuLine(pts, h)}` : ''}
+    ${pts.length > 1 ? `<h2>누적 성적 그래프 <small>분기마다 · 아래는 과정</small></h2>${stuLine(pts, h)}` : ''}
     ${stuSideTable(db, s, side)}
     <div class="pfill"></div>
     ${logo()}

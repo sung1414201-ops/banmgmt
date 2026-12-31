@@ -1,4 +1,4 @@
-/* 성장 그래프(2026-12-19, 12-20 부터 학생 리포트 안에서 rep.js 가 그린다): 학생 한 명씩 학력평가·분기고사 / 누적모의(일일테스트) / 전체를 합친 흐름.
+/* 누적 성적 그래프(2026-12-19, 12-20 부터 학생 리포트 안에서 rep.js 가 그린다): 학생 한 명씩 학력평가·분기고사 / 누적모의(일일테스트) / 전체를 합친 흐름.
    점수는 100점 환산, 선은 내 점수·시험 평균(그 시험을 본 사람)·누적 평균. 화면 그림 그대로 PNG 로 저장한다. */
 const GROW_KINDS = [['all', '전체 (합친 흐름)', ['nm', 'hl', 'bg', 'cho', 'jung']], ['hl', '학력평가·분기고사', ['hl', 'bg']], ['nm', '누적모의고사(일일테스트)', ['nm']], ['mo', '초·중등 모의고사', ['cho', 'jung']]];
 const GROW_SUBS = [['avg', '전체 평균', null], ['basic', '기본', /기본/], ['deep', '심화', /심화/]];
@@ -63,9 +63,9 @@ function growSvg(s, c, pts, kindName, subName, W) {
       + (shown ? t(X(i), cy + ch + 24, md(p.date), 13, '#33415a', 'text-anchor="middle"') + t(X(i), cy + ch + 42, p.kind, 12, '#8a94a6', 'text-anchor="middle"') + (p.lv ? t(X(i), cy + ch + 58, p.lv, 12, p.lv === '심화' ? '#b45f06' : '#1d5fae', 'text-anchor="middle" font-weight="700"') : '') : '');
   }).join('');
   const H = cy + ch + 96;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="'Malgun Gothic','Apple SD Gothic Neo',sans-serif" role="img" aria-label="${esc(s.name)} 성장 그래프">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="'Malgun Gothic','Apple SD Gothic Neo',sans-serif" role="img" aria-label="${esc(s.name)} 누적 성적 그래프">
     <rect width="${W}" height="${H}" rx="18" fill="#ffffff"/><rect x="${pad}" y="26" width="6" height="42" rx="3" fill="#2a78d6"/>
-    ${t(pad + 18, 46, `${s.name} 성장 그래프`, 26, '#14365c', 'font-weight="700"')}
+    ${t(pad + 18, 46, `${s.name} 누적 성적 그래프`, 26, '#14365c', 'font-weight="700"')}
     ${t(pad + 18, 70, `${c ? classLabel(c) + (c.teacher ? ' · 담임 ' + c.teacher : '') + ' · ' : ''}${kindName}${subName === '전체 평균' ? '' : ' · ' + subName}`, 14, '#6b7a90')}
     ${tileSvg}${legend}${grid}${path('avg', '#8a94a6', '6 5', 2.5)}${path('cum', '#1baf7a', '2 4', 3)}${path('me', '#2a78d6', '', 3.5)}${dots}
     ${t(pad, H - 14, '100점 환산 · 시험 평균과 등수는 그 시험을 본 사람 기준 · CREVERSE CMS 서초', 12, '#9aa5b6')}
@@ -86,7 +86,7 @@ function growPng(g) {
       const x = cv.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
       x.drawImage(img, 0, 0, cv.width, cv.height);
-      cv.toBlob(b => { if (!b) return fail(new Error('png')); saveBlob(`${g.c ? classLabel(g.c) + ' ' : ''}${g.s.name} 성장그래프.png`, b); ok(); }, 'image/png');
+      cv.toBlob(b => { if (!b) return fail(new Error('png')); saveBlob(`${g.c ? classLabel(g.c) + ' ' : ''}${g.s.name} 누적성적그래프.png`, b); ok(); }, 'image/png');
     };
     img.onerror = () => fail(new Error('svg'));
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);

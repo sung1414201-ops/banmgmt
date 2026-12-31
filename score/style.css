@@ -1446,3 +1446,26 @@ table.hist .kidex li, table.hist td { white-space: normal; }
 .rep .rtag { display: inline-block; font-size: 12px; border-radius: 8px; padding: 2px 8px; background: #eef1f6; color: #4b5563; white-space: nowrap; }
 .rep .rtag.again, .rep .rtag.down { background: #fdecea; color: #b0413a; } .rep .rtag.low { background: #fff1d6; color: #8a5a00; }
 .rep .rtag.up, .rep .rtag.good { background: #e8f5ee; color: #0b7a4b; }
+
+/* 학생 리포트 2차(2026-12-31): 근거 팝업 · 접기 · 칸 넘침 */
+#app .rep .rstrip .rlv { height: auto; align-items: center; }
+#app .rep .rlv > span small { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.rep .rhas { position: relative; cursor: help; }
+.rep .rtip { display: none; position: absolute; left: 0; top: 100%; z-index: 30; width: max-content; max-width: min(280px, 78vw); max-height: 260px; overflow: auto;
+  background: #1f2a3d; color: #fff; border-radius: 10px; padding: 8px 10px; text-align: left; font-size: 12px; font-weight: 400; white-space: normal; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.rep .rtip i { display: block; font-style: normal; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.15); } .rep .rtip i:last-child { border-bottom: 0; }
+.rep .rtip small, .rep .rtip b { color: inherit; } .rep .rtip small { display: block; opacity: .7; }
+.rep .rhas:hover > .rtip, .rep .rhas:focus > .rtip { display: block; }
+.rep .runit td:nth-child(3) .rtip { left: auto; right: 0; }
+#app .rep table.runit, #app .rep table.runit tbody, #app .rep table.runit tr, #app .rep .rfold, #app .rep .rfbody { overflow: visible; }
+.rep .runit { width: 100%; } .rep .runit td { white-space: normal; word-break: keep-all; }
+.rep .rtag { white-space: normal; }
+.rep .rfold > summary { cursor: pointer; font-weight: 700; padding: 8px 2px; }
+.rep .rfold.anim[open] > .rfbody { animation: rdrop .28s ease-out; }
+@media (max-width: 560px) {
+  .rep .runit, .rep .runit tbody { display: block; } .rep .runit tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; border-bottom: 1px solid #e5e9f0; padding: 4px 0; }
+  .rep .runit tr:first-child { display: none; } .rep .runit td { border: 0; padding: 3px 6px; }
+  .rep .runit td:first-child, .rep .runit td:last-child { grid-column: 1 / -1; font-weight: 700; }
+  .rep .runit td:nth-child(2)::before { content: '기본 '; color: #6b7685; } .rep .runit td:nth-child(3)::before { content: '심화 '; color: #6b7685; }
+}
+@keyframes rdrop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
