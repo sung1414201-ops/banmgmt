@@ -198,7 +198,7 @@ function repDiag(s, rows, nae) {
   if (rel != null && was != null) say.push(rel - was >= 4 ? `그 전 석 달(평균 대비 ${repSign(was)})보다 <b>위치가 올라갔습니다</b>.` : rel - was <= -4 ? `그 전 석 달(평균 대비 ${repSign(was)})보다 <b>위치가 내려갔습니다</b>.` : `그 전 석 달(평균 대비 ${repSign(was)})과 큰 차이가 없습니다.`);
   const b = repRel(rec.filter(r => !r.deep)), d = repRel(rec.filter(r => r.deep));
   if (b != null && d != null) say.push(`기본은 평균 대비 ${repSign(b)}, 심화는 ${repSign(d)}${b - d >= 7 ? ' — <b>심화에서 차이가 납니다</b>. 기본은 유지하고 심화 문제를 늘릴 때입니다.' : d - b >= 7 ? ' — 어려운 문제보다 <b>기본에서 점수를 놓칩니다</b>. 계산·개념 확인이 먼저입니다.' : ' 로 고른 편입니다.'}`);
-  const tr = repTracks(rows).filter(t => t.last > back(120));
+  const tr = repTracks(rows).filter(t => t.last > back(120) && t.unit !== '단원 표시 없음');
   const pick = (f, sort) => tr.filter(f).sort(sort).slice(0, 3);
   const good = pick(t => t.now >= 8, (x, y) => y.now - x.now);
   const up = pick(t => t.k === 'up', (x, y) => (y.now - y.old) - (x.now - x.old));
