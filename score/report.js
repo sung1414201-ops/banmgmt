@@ -404,8 +404,7 @@ function buildStuAll(db, s, grow) {
   const terms = Object.keys(by).sort();
   const kAvg = (list, k) => { const v = nums(list.filter(e => !k || e.kind === k).map(e => pct100(e, s.id))); return v.length ? mean(v) : null; };
   const kAvgCls = list => { const v = nums(list.map(e => avg100(e))); return v.length ? mean(v) : null; };
-  const grade = s.grade || 0;
-  const courseLabel = course => !course ? '' : (+course[0] >= 4 ? '초' : grade >= 4 ? '중' : '초') + course;   // 4-1 이상은 초등 과정, 1~3 은 초4 이상이면 중학 과정
+  const courseLabel = course => !course ? '' : (+course[0] >= 4 ? '초' : '중') + course;   // 4-1 이상은 초등, 1-1~3-2 는 중등(지금 학년으로 판단하지 않는다, 2026-12-31)
   const rows = terms.map(t => {
     const list = by[t], c = [...new Set(list.map(e => e.cls && db.classes[e.cls] ? classLabel(db.classes[e.cls]) : '').filter(Boolean))].join(', ');
     const course = courseOf(list);
